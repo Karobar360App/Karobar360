@@ -1,0 +1,57 @@
+# Flutter and Dart output
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/build/
+**/coverage/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/ephemeral/
+**/android/local.properties
+**/android/**/key.properties
+**/*.iml
+**/.idea/
+
+# Python environments and generated files for the future backend
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.venv/
+**/venv/
+
+# Local configuration and credentials; commit placeholders only
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/*credentials*.json
+**/*service-account*.json
+**/*.jks
+**/*.keystore
+**/*.p12
+
+# Business data, local databases, exports and backups
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.dump
+**/*.backup
+**/business-data/
+**/private-data/
+**/backups/
+**/archives/
+**/exports/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.log

@@ -1,0 +1,976 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/products/product_repository.dart';
+import '../../features/products/products_page.dart';
+import '../../features/suppliers/supplier_repository.dart';
+import '../../core/database/database_providers.dart';
+import '../../core/database/local_database.dart';
+import 'purchase_repository.dart';
+
+class PurchasesPage extends ConsumerStatefulWidget {
+  const PurchasesPage({required this.isUrdu, super.key});
+  final bool isUrdu;
+  @override
+  ConsumerState<PurchasesPage> createState() => _PurchasesPageState();
+}
+
+class _PurchasesPageState extends ConsumerState<PurchasesPage> {
+  bool get ur => widget.isUrdu;
+  @override
+  Widget build(BuildContext context) {
+    final suppliers = ref.watch(suppliersProvider);
+    final products = ref.watch(productsProvider);
+    final title = ur ? 'خریداری' : 'Purchases';
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            color: Theme.of(context).colorScheme.tertiaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                ur
+                    ? 'مقامی اندراج · سرور کی تصدیق باقی'
+                    : 'Local record · Pending authoritative server validation',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => _newOrder(
+                  context,
+                  suppliers.value ?? const [],
+                  products.value ?? const [],
+                ),
+                icon: const Icon(Icons.playlist_add),
+                label: Text(ur ? 'آرڈر بنائیں' : 'New order'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: () => _newReceipt(
+                  context,
+                  suppliers.value ?? const [],
+                  products.value ?? const [],
+                ),
+                icon: const Icon(Icons.add),
+                label: Text(ur ? 'رسید درج کریں' : 'Record receipt'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 104,
+            child: StreamBuilder<List<PurchaseOrder>>(
+              stream: ref
+                  .watch(localDatabaseProvider)
+                  .select(ref.watch(localDatabaseProvider).purchaseOrders)
+                  .watch(),
+              builder: (context, snapshot) {
+                final orders = (snapshot.data ?? const <PurchaseOrder>[])
+                    .where((order) => order.status != 'received')
+                    .toList();
+                if (orders.isEmpty) {
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      ur ? 'کھلے خریداری آرڈر نہیں' : 'No open purchase orders',
+                    ),
+                  );
+                }
+                return ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final order in orders)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ActionChip(
+                          avatar: const Icon(Icons.inventory),
+                          label: Text(
+                            '${order.number} · ${ur ? 'وصول کریں' : 'Receive goods'}',
+                          ),
+                          onPressed: () => _newReceipt(
+                            context,
+                            suppliers.value ?? const [],
+                            products.value ?? const [],
+                            order: order,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<List<PurchaseReceipt>>(
+              stream: ref
+                  .watch(localDatabaseProvider)
+                  .select(ref.watch(localDatabaseProvider).purchaseReceipts)
+                  .watch(),
+              builder: (context, snapshot) {
+                final receipts = snapshot.data ?? const <PurchaseReceipt>[];
+                if (receipts.isEmpty) {
+                  return Center(
+                    child: Text(
+                      ur
+                          ? 'ابھی کوئی خریداری محفوظ نہیں'
+                          : 'No purchases recorded yet',
+                    ),
+                  );
+                }
+                return ListView.builder(
+                  itemCount: receipts.length,
+                  itemBuilder: (context, index) {
+                    final receipt = receipts[index];
+                    return Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.receipt_long),
+                        title: Text(receipt.invoiceNumber),
+                        subtitle: Text(
+                          '${ur ? 'کل' : 'Total'}: ${_money(receipt.totalPaisa)} · ${ur ? 'تصدیق باقی' : 'Pending server validation'}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_date(receipt.receivedAt)),
+                            IconButton(
+                              tooltip: ur
+                                  ? 'واپسی درج کریں'
+                                  : 'Purchase return',
+                              icon: const Icon(
+                                Icons.assignment_return_outlined,
+                              ),
+                              onPressed: () => _returnReceipt(
+                                context,
+                                receipt,
+                                products.value ?? const [],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _newOrder(
+    BuildContext context,
+    List<Supplier> suppliers,
+    List<ProductRecord> products,
+  ) async {
+    if (suppliers.isEmpty || products.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ur
+                ? 'پہلے سپلائر اور مصنوعات شامل کریں'
+                : 'Add a supplier and product first',
+          ),
+        ),
+      );
+      return;
+    }
+    final quantity = TextEditingController(text: '1');
+    final rate = TextEditingController(
+      text: _rupees(products.first.product.purchasePricePaisa),
+    );
+    Supplier? supplier = suppliers.first;
+    ProductRecord? product = products.first;
+    var selectedUnit = product.product.baseUnit;
+    var selectedFactor = quantityScale;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(ur ? 'خریداری کا آرڈر' : 'Purchase order'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<Supplier>(
+                  initialValue: supplier,
+                  decoration: InputDecoration(
+                    labelText: ur ? 'سپلائر' : 'Supplier',
+                  ),
+                  items: suppliers
+                      .map(
+                        (s) => DropdownMenuItem(value: s, child: Text(s.name)),
+                      )
+                      .toList(),
+                  onChanged: (v) => setDialogState(() => supplier = v),
+                ),
+                DropdownButtonFormField<ProductRecord>(
+                  initialValue: product,
+                  decoration: InputDecoration(
+                    labelText: ur ? 'مصنوعہ' : 'Product',
+                  ),
+                  items: products
+                      .map(
+                        (p) => DropdownMenuItem(
+                          value: p,
+                          child: Text(p.product.name),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setDialogState(() {
+                    product = v;
+                    if (v != null) {
+                      selectedUnit = v.product.baseUnit;
+                      selectedFactor = quantityScale;
+                      rate.text = _rupees(v.product.purchasePricePaisa);
+                    }
+                  }),
+                ),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('order-unit-$selectedUnit'),
+                  initialValue: selectedUnit,
+                  decoration: InputDecoration(labelText: ur ? 'اکائی' : 'Unit'),
+                  items: product == null
+                      ? const []
+                      : _unitOptions(product!)
+                            .map(
+                              (unit) => DropdownMenuItem(
+                                value: unit.name,
+                                child: Text(unit.name),
+                              ),
+                            )
+                            .toList(),
+                  onChanged: (value) => setDialogState(() {
+                    selectedUnit = value ?? selectedUnit;
+                    selectedFactor = _unitOptions(
+                      product!,
+                    ).firstWhere((unit) => unit.name == selectedUnit).factor;
+                  }),
+                ),
+                TextField(
+                  controller: quantity,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: ur ? 'آرڈر مقدار' : 'Ordered quantity',
+                  ),
+                ),
+                TextField(
+                  controller: rate,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: ur
+                        ? 'متوقع فی اکائی قیمت (روپے)'
+                        : 'Expected unit rate (PKR)',
+                  ),
+                ),
+                Text(
+                  ur
+                      ? 'آرڈر اسٹاک میں اضافہ نہیں کرتا'
+                      : 'An order does not increase stock.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(ur ? 'منسوخ' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(ur ? 'آرڈر محفوظ کریں' : 'Save order'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || supplier == null || product == null) return;
+    try {
+      final quantityMicros = parseScaled(quantity.text, scaleDigits: 6);
+      final ratePaisa = parseScaled(rate.text, scaleDigits: 2);
+      if (quantityMicros == null || ratePaisa == null) {
+        throw const PurchaseValidationException(
+          'Enter a valid quantity and rate.',
+        );
+      }
+      await ref
+          .read(purchaseRepositoryProvider)
+          .createOrder(
+            PurchaseOrderDraft(
+              supplierId: supplier!.id,
+              lines: [
+                PurchaseLineDraft(
+                  productId: product!.product.id,
+                  unitName: selectedUnit,
+                  unitFactorMicros: selectedFactor,
+                  quantityMicros: quantityMicros,
+                  ratePaisa: ratePaisa,
+                ),
+              ],
+            ),
+          );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  Future<void> _newReceipt(
+    BuildContext context,
+    List<Supplier> suppliers,
+    List<ProductRecord> products, {
+    PurchaseOrder? order,
+  }) async {
+    if (suppliers.isEmpty || products.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ur
+                ? 'پہلے سپلائر اور مصنوعات شامل کریں'
+                : 'Add a supplier and product first',
+          ),
+        ),
+      );
+      return;
+    }
+    final orderItems = order == null
+        ? <PurchaseOrderItem>[]
+        : (await (ref
+                      .read(localDatabaseProvider)
+                      .select(
+                        ref.read(localDatabaseProvider).purchaseOrderItems,
+                      )
+                    ..where((item) => item.orderId.equals(order.id)))
+                  .get())
+              .where(
+                (item) => item.receivedQuantityMicros < item.quantityMicros,
+              )
+              .toList();
+    if (!context.mounted) return;
+    if (order != null && orderItems.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ur
+                  ? 'آرڈر مکمل موصول ہوچکا ہے'
+                  : 'This order is already fully received',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    final candidateProducts = order == null
+        ? products
+        : products
+              .where(
+                (product) => orderItems.any(
+                  (item) => item.productId == product.product.id,
+                ),
+              )
+              .toList();
+    if (candidateProducts.isEmpty) return;
+    PurchaseOrderItem? selectedOrderItem = orderItems.isEmpty
+        ? null
+        : orderItems.first;
+    ProductRecord? product = orderItems.isEmpty
+        ? candidateProducts.first
+        : candidateProducts.firstWhere(
+            (p) => p.product.id == selectedOrderItem!.productId,
+          );
+    var selectedUnit = selectedOrderItem?.unitName ?? product.product.baseUnit;
+    var selectedFactor = selectedOrderItem?.unitFactorMicros ?? quantityScale;
+    final invoice = TextEditingController();
+    final qty = TextEditingController(
+      text: selectedOrderItem == null
+          ? '1'
+          : _quantity(
+              selectedOrderItem.quantityMicros -
+                  selectedOrderItem.receivedQuantityMicros,
+            ),
+    );
+    final rate = TextEditingController(
+      text: _rupees(
+        selectedOrderItem?.ratePaisa ?? product.product.purchasePricePaisa,
+      ),
+    );
+    final freight = TextEditingController(text: '0');
+    final cash = TextEditingController(text: '0');
+    final discount = TextEditingController(text: '0');
+    Supplier? supplier = order == null
+        ? suppliers.first
+        : suppliers.firstWhere((s) => s.id == order.supplierId);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(ur ? 'خریداری کی رسید' : 'Purchase receipt'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<Supplier>(
+                    initialValue: supplier,
+                    decoration: InputDecoration(
+                      labelText: ur ? 'سپلائر' : 'Supplier',
+                    ),
+                    items: suppliers
+                        .map(
+                          (s) =>
+                              DropdownMenuItem(value: s, child: Text(s.name)),
+                        )
+                        .toList(),
+                    onChanged: order == null
+                        ? (value) => setDialogState(() => supplier = value)
+                        : null,
+                  ),
+                  TextField(
+                    controller: invoice,
+                    decoration: InputDecoration(
+                      labelText: ur ? 'انوائس نمبر' : 'Invoice number',
+                    ),
+                  ),
+                  DropdownButtonFormField<ProductRecord>(
+                    initialValue: product,
+                    decoration: InputDecoration(
+                      labelText: ur ? 'مصنوعہ' : 'Product',
+                    ),
+                    items: candidateProducts
+                        .map(
+                          (p) => DropdownMenuItem(
+                            value: p,
+                            child: Text(p.product.name),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setDialogState(() {
+                      product = value;
+                      selectedOrderItem = orderItems
+                          .where((i) => i.productId == value?.product.id)
+                          .firstOrNull;
+                      selectedUnit =
+                          selectedOrderItem?.unitName ??
+                          value?.product.baseUnit ??
+                          '';
+                      selectedFactor =
+                          selectedOrderItem?.unitFactorMicros ?? quantityScale;
+                      if (selectedOrderItem != null) {
+                        qty.text = _quantity(
+                          selectedOrderItem!.quantityMicros -
+                              selectedOrderItem!.receivedQuantityMicros,
+                        );
+                      }
+                      rate.text = value == null
+                          ? ''
+                          : _rupees(
+                              selectedOrderItem?.ratePaisa ??
+                                  value.product.purchasePricePaisa,
+                            );
+                    }),
+                  ),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('receipt-unit-$selectedUnit'),
+                    initialValue: selectedUnit,
+                    decoration: InputDecoration(
+                      labelText: ur ? 'اکائی' : 'Unit',
+                    ),
+                    items: product == null
+                        ? const []
+                        : (order == null
+                                  ? _unitOptions(product!)
+                                  : orderItems
+                                        .where(
+                                          (row) =>
+                                              row.productId ==
+                                              product!.product.id,
+                                        )
+                                        .map(
+                                          (row) => (
+                                            name: row.unitName,
+                                            factor: row.unitFactorMicros,
+                                          ),
+                                        )
+                                        .toList())
+                              .map(
+                                (unit) => DropdownMenuItem(
+                                  value: unit.name,
+                                  child: Text(unit.name),
+                                ),
+                              )
+                              .toList(),
+                    onChanged: (value) => setDialogState(() {
+                      selectedUnit = value ?? selectedUnit;
+                      if (order != null) {
+                        selectedOrderItem = orderItems
+                            .where(
+                              (row) =>
+                                  row.productId == product!.product.id &&
+                                  row.unitName == selectedUnit,
+                            )
+                            .firstOrNull;
+                      } else {
+                        selectedFactor = _unitOptions(product!)
+                            .firstWhere((unit) => unit.name == selectedUnit)
+                            .factor;
+                      }
+                      if (selectedOrderItem != null) {
+                        selectedFactor = selectedOrderItem!.unitFactorMicros;
+                        qty.text = _quantity(
+                          selectedOrderItem!.quantityMicros -
+                              selectedOrderItem!.receivedQuantityMicros,
+                        );
+                        rate.text = _rupees(selectedOrderItem!.ratePaisa);
+                      }
+                    }),
+                  ),
+                  TextField(
+                    controller: qty,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: ur ? 'مقدار' : 'Quantity',
+                    ),
+                  ),
+                  TextField(
+                    controller: rate,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: ur
+                          ? 'فی اکائی قیمت (روپے)'
+                          : 'Unit rate (PKR)',
+                    ),
+                  ),
+                  TextField(
+                    controller: freight,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: ur
+                          ? 'فریٹ / لوڈنگ (پیسہ)'
+                          : 'Freight / loading (paisa)',
+                    ),
+                  ),
+                  TextField(
+                    controller: cash,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: ur
+                          ? 'ادا شدہ نقد (پیسہ)'
+                          : 'Cash paid (paisa)',
+                    ),
+                  ),
+                  TextField(
+                    controller: discount,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: ur
+                          ? 'انوائس رعایت (پیسہ)'
+                          : 'Invoice discount (paisa)',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    ur
+                        ? 'صرف موصولہ مال اسٹاک میں شامل ہوگا'
+                        : 'Only goods received are added to stock.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(ur ? 'منسوخ' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(ur ? 'محفوظ کریں' : 'Post receipt'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || supplier == null || product == null || !mounted) {
+      return;
+    }
+    try {
+      final qtyMicros = parseScaled(qty.text, scaleDigits: 6);
+      final ratePaisa = parseScaled(rate.text, scaleDigits: 2);
+      final freightPaisa = int.tryParse(freight.text) ?? -1;
+      final cashPaisa = int.tryParse(cash.text) ?? -1;
+      if (qtyMicros == null || ratePaisa == null) {
+        throw const PurchaseValidationException(
+          'Enter a valid quantity and rate.',
+        );
+      }
+      await ref
+          .read(purchaseRepositoryProvider)
+          .postReceipt(
+            PurchaseReceiptDraft(
+              supplierId: supplier!.id,
+              invoiceNumber: invoice.text,
+              orderId: order?.id,
+              lines: [
+                PurchaseLineDraft(
+                  productId: product!.product.id,
+                  unitName: selectedUnit,
+                  unitFactorMicros: selectedFactor,
+                  quantityMicros: qtyMicros,
+                  ratePaisa: ratePaisa,
+                ),
+              ],
+              freightPaisa: freightPaisa,
+              discountPaisa: int.tryParse(discount.text) ?? -1,
+              cashPaidPaisa: cashPaisa,
+            ),
+            idempotencyKey: 'ui-${DateTime.now().microsecondsSinceEpoch}',
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ur
+                  ? 'محفوظ ہوگیا · سرور کی تصدیق باقی'
+                  : 'Saved · pending server validation',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
+  Future<void> _returnReceipt(
+    BuildContext context,
+    PurchaseReceipt receipt,
+    List<ProductRecord> products,
+  ) async {
+    final db = ref.read(localDatabaseProvider);
+    final items = await (db.select(
+      db.purchaseReceiptItems,
+    )..where((item) => item.receiptId.equals(receipt.id))).get();
+    if (items.isEmpty || !context.mounted) return;
+    PurchaseReceiptItem? item = items.first;
+    final quantity = TextEditingController();
+    final reason = TextEditingController();
+    var cashRefund =
+        receipt.cashPaidPaisa > 0 &&
+        receipt.totalPaisa == receipt.cashPaidPaisa;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(ur ? 'خریداری واپسی' : 'Purchase return'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<PurchaseReceiptItem>(
+                initialValue: item,
+                decoration: InputDecoration(
+                  labelText: ur ? 'مصنوعہ' : 'Product',
+                ),
+                items: items.map((row) {
+                  final name =
+                      products
+                          .where(
+                            (product) => product.product.id == row.productId,
+                          )
+                          .firstOrNull
+                          ?.product
+                          .name ??
+                      row.productId;
+                  return DropdownMenuItem(
+                    value: row,
+                    child: Text('$name · ${row.unitName}'),
+                  );
+                }).toList(),
+                onChanged: (value) => setDialogState(() => item = value),
+              ),
+              TextField(
+                controller: quantity,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: ur ? 'واپسی مقدار' : 'Return quantity (base unit)',
+                ),
+              ),
+              TextField(
+                controller: reason,
+                decoration: InputDecoration(
+                  labelText: ur ? 'وجہ لازمی' : 'Reason (required)',
+                ),
+              ),
+              SwitchListTile(
+                value: cashRefund,
+                onChanged: (value) => setDialogState(() => cashRefund = value),
+                title: Text(ur ? 'نقد رقم واپس ملی' : 'Cash refund received'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(ur ? 'منسوخ' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(ur ? 'واپسی محفوظ کریں' : 'Post return'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != true || item == null || !context.mounted) return;
+    final quantityMicros = parseScaled(quantity.text, scaleDigits: 6);
+    if (quantityMicros == null || quantityMicros <= 0) return;
+    try {
+      await ref
+          .read(purchaseRepositoryProvider)
+          .postPurchaseReturn(
+            receiptId: receipt.id,
+            lines: [
+              (productId: item!.productId, quantityMicros: quantityMicros),
+            ],
+            reason: reason.text,
+            idempotencyKey:
+                'return-ui-${DateTime.now().microsecondsSinceEpoch}',
+            cashRefund: cashRefund,
+          );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+}
+
+class InventoryPage extends ConsumerWidget {
+  const InventoryPage({required this.isUrdu, super.key});
+  final bool isUrdu;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inventory = ref.watch(inventorySummaryProvider);
+    return inventory.when(
+      data: (items) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                isUrdu
+                    ? 'موجودہ مقامی اسٹاک · سرور کی تصدیق باقی'
+                    : 'Current local stock · Pending server validation',
+              ),
+            ),
+          ),
+          for (final row in items)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: Text(row.product.name),
+                subtitle: Text(
+                  '${isUrdu ? 'مقدار' : 'Quantity'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'مالیت' : 'Value'}: ${_money(row.valuePaisa)}',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (row.quantityMicros <= row.product.minimumStockMicros)
+                      const Icon(Icons.warning_amber, color: Colors.orange),
+                    IconButton(
+                      tooltip: isUrdu
+                          ? 'اسٹاک گنتی درست کریں'
+                          : 'Reconcile stock',
+                      icon: const Icon(Icons.tune),
+                      onPressed: () => _reconcile(context, ref, row),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (items.isEmpty)
+            Center(
+              child: Text(isUrdu ? 'کوئی اسٹاک نہیں' : 'No stock recorded'),
+            ),
+        ],
+      ),
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, stack) => Center(child: Text('$error')),
+    );
+  }
+
+  Future<void> _reconcile(
+    BuildContext context,
+    WidgetRef ref,
+    InventoryBalance row,
+  ) async {
+    final counted = TextEditingController(text: _quantity(row.quantityMicros));
+    final reason = TextEditingController();
+    final unitCost = TextEditingController(
+      text: row.product.purchasePricePaisa.toString(),
+    );
+    var damaged = false;
+    final result =
+        await showDialog<({int? quantity, String reason, bool damaged})>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: Text(
+                isUrdu ? 'اسٹاک کی گنتی' : 'Physical stock reconciliation',
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: counted,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: isUrdu
+                          ? 'حقیقی مقدار'
+                          : 'Counted quantity (${row.product.baseUnit})',
+                    ),
+                  ),
+                  TextField(
+                    controller: reason,
+                    decoration: InputDecoration(
+                      labelText: isUrdu ? 'وجہ لازمی' : 'Reason (required)',
+                    ),
+                  ),
+                  if (row.quantityMicros == 0)
+                    TextField(
+                      controller: unitCost,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: isUrdu
+                            ? 'فی اکائی لاگت (پیسہ)'
+                            : 'Unit cost in paisa (for opening stock)',
+                      ),
+                    ),
+                  CheckboxListTile(
+                    value: damaged,
+                    onChanged: (v) =>
+                        setDialogState(() => damaged = v ?? false),
+                    title: Text(isUrdu ? 'خراب مال' : 'Damaged stock'),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, (
+                    quantity: parseScaled(counted.text, scaleDigits: 6),
+                    reason: reason.text,
+                    damaged: damaged,
+                  )),
+                  child: Text(isUrdu ? 'محفوظ کریں' : 'Reconcile'),
+                ),
+              ],
+            ),
+          ),
+        );
+    if (result?.quantity == null) return;
+    try {
+      final delta = result!.quantity! - row.quantityMicros;
+      await ref
+          .read(purchaseRepositoryProvider)
+          .adjustStock(
+            productId: row.product.id,
+            quantityDeltaMicros: delta,
+            reason: result.reason,
+            damaged: result.damaged,
+            unitCostPaisa: int.tryParse(unitCost.text),
+            idempotencyKey:
+                'stock-count-${DateTime.now().microsecondsSinceEpoch}',
+          );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+}
+
+class StockAndProductsPage extends StatelessWidget {
+  const StockAndProductsPage({required this.isUrdu, super.key});
+  final bool isUrdu;
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    initialIndex: 1,
+    child: Column(
+      children: [
+        TabBar(
+          tabs: [
+            Tab(text: isUrdu ? 'اسٹاک' : 'Stock'),
+            Tab(text: isUrdu ? 'مصنوعات' : 'Products'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            children: [
+              InventoryPage(isUrdu: isUrdu),
+              ProductsPage(isUrdu: isUrdu),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+String _money(int paisa) =>
+    'PKR ${(paisa ~/ 100)}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
+String _rupees(int paisa) =>
+    '${paisa ~/ 100}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
+String _quantity(int micros) =>
+    '${micros ~/ 1000000}.${(micros % 1000000).abs().toString().padLeft(6, '0')}';
+String _date(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+List<({String name, int factor})> _unitOptions(ProductRecord product) => [
+  (name: product.product.baseUnit, factor: quantityScale),
+  for (final unit in product.units)
+    (name: unit.name, factor: unit.baseUnitsMicros),
+];

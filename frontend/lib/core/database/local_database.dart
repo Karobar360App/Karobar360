@@ -1,0 +1,617 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+part 'local_database.g.dart';
+
+const quantityScale = 1000000;
+const paisaPerRupee = 100;
+
+class Products extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 160)();
+  TextColumn get sku => text().withLength(min: 1, max: 64).unique()();
+  TextColumn get barcode => text().nullable().unique()();
+  TextColumn get category => text().nullable()();
+  TextColumn get brand => text().nullable()();
+  TextColumn get description => text().nullable()();
+  IntColumn get purchasePricePaisa => integer()();
+  IntColumn get sellingPricePaisa => integer()();
+  IntColumn get minimumSellingPricePaisa => integer().nullable()();
+  TextColumn get baseUnit => text().withLength(min: 1, max: 40)();
+  IntColumn get openingStockMicros =>
+      integer().withDefault(const Constant(0))();
+  IntColumn get minimumStockMicros =>
+      integer().withDefault(const Constant(0))();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class ProductUnits extends Table {
+  TextColumn get id => text()();
+  TextColumn get productId => text().references(Products, #id)();
+  TextColumn get name => text().withLength(min: 1, max: 40)();
+  IntColumn get baseUnitsMicros => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Suppliers extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 160)();
+  TextColumn get contactName =>
+      text().nullable().withLength(min: 1, max: 160)();
+  TextColumn get phone => text().nullable().withLength(min: 1, max: 40)();
+  TextColumn get address => text().nullable()();
+  TextColumn get market => text().nullable().withLength(min: 1, max: 120)();
+  TextColumn get notes => text().nullable()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Customers extends Table {
+  TextColumn get id => text()();
+  TextColumn get shopName => text().withLength(min: 1, max: 160)();
+  TextColumn get contactName =>
+      text().nullable().withLength(min: 1, max: 160)();
+  TextColumn get phone => text().nullable().withLength(min: 1, max: 40)();
+  TextColumn get address => text().nullable()();
+  TextColumn get market => text().nullable().withLength(min: 1, max: 120)();
+  TextColumn get notes => text().nullable()();
+  IntColumn get creditLimitPaisa => integer().nullable()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Immutable customer price versions. `unitKey` is normalized lowercase and
+/// uses the product base-unit name or an additional unit's name.
+class CustomerProductPrices extends Table {
+  TextColumn get id => text()();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get unitKey => text().withLength(min: 1, max: 40)();
+  IntColumn get pricePaisa => integer().nullable()();
+  DateTimeColumn get recordedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Immutable category-level customer rates, used after product/unit overrides.
+class CustomerCategoryPrices extends Table {
+  TextColumn get id => text()();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get categoryKey => text().withLength(min: 1, max: 120)();
+  IntColumn get pricePaisa => integer().nullable()();
+  DateTimeColumn get recordedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Append-only inventory events. Quantities use the product base unit at 1e-6.
+class StockMovements extends Table {
+  IntColumn get sequence => integer().autoIncrement()();
+  TextColumn get id => text().unique()();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get sourceType => text()();
+  TextColumn get sourceId => text()();
+  TextColumn get sourceLineId => text().withDefault(const Constant(''))();
+  IntColumn get quantityDeltaMicros => integer()();
+  IntColumn get valueDeltaPaisa => integer()();
+  IntColumn get averageCostPaisaPerUnitMicros => integer()();
+  TextColumn get reason => text().nullable()();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get occurredAt => dateTime()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {sourceType, sourceId, sourceLineId},
+  ];
+}
+
+class JournalEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get sourceType => text()();
+  TextColumn get sourceId => text()();
+  TextColumn get reversalOfId => text().nullable().references(
+    JournalEntries,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
+  TextColumn get reason => text().nullable()();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get occurredAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {sourceType, sourceId},
+  ];
+}
+
+class JournalLines extends Table {
+  TextColumn get id => text()();
+  TextColumn get journalId =>
+      text().references(JournalEntries, #id, onDelete: KeyAction.restrict)();
+  TextColumn get accountCode => text()();
+  IntColumn get debitPaisa => integer().withDefault(const Constant(0))();
+  IntColumn get creditPaisa => integer().withDefault(const Constant(0))();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class AuditEvents extends Table {
+  IntColumn get sequence => integer().autoIncrement()();
+  TextColumn get id => text().unique()();
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+  TextColumn get action => text()();
+  TextColumn get reason => text().nullable()();
+  TextColumn get snapshotJson => text().nullable()();
+  DateTimeColumn get occurredAt => dateTime()();
+}
+
+class IdempotencyRecords extends Table {
+  TextColumn get key => text()();
+  TextColumn get operation => text()();
+  TextColumn get fingerprint => text()();
+  TextColumn get resultId => text()();
+  DateTimeColumn get occurredAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {key};
+}
+
+class PurchaseOrders extends Table {
+  TextColumn get id => text()();
+  TextColumn get number => text().unique()();
+  TextColumn get supplierId =>
+      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get status => text().withDefault(const Constant('open'))();
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get orderedAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class PurchaseOrderItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get orderId =>
+      text().references(PurchaseOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get unitName => text()();
+  IntColumn get unitFactorMicros => integer()();
+  IntColumn get quantityMicros => integer()();
+  IntColumn get ratePaisa => integer()();
+  IntColumn get receivedQuantityMicros =>
+      integer().withDefault(const Constant(0))();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class PurchaseReceipts extends Table {
+  TextColumn get id => text()();
+  TextColumn get supplierId =>
+      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get orderId => text().nullable().references(
+    PurchaseOrders,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
+  TextColumn get invoiceNumber => text()();
+  IntColumn get totalPaisa => integer()();
+  IntColumn get freightPaisa => integer()();
+  IntColumn get discountPaisa => integer()();
+  IntColumn get cashPaidPaisa => integer()();
+  IntColumn get advancesAppliedPaisa => integer()();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get receivedAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {supplierId, invoiceNumber},
+  ];
+}
+
+class PurchaseReceiptItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get receiptId =>
+      text().references(PurchaseReceipts, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get unitName => text()();
+  IntColumn get unitFactorMicros => integer()();
+  IntColumn get quantityMicros => integer()();
+  IntColumn get baseQuantityMicros => integer()();
+  IntColumn get ratePaisa => integer()();
+  IntColumn get discountPaisa => integer()();
+  IntColumn get freightAllocatedPaisa => integer()();
+  IntColumn get capitalizedCostPaisa => integer()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SupplierLedgerEntries extends Table {
+  IntColumn get sequence => integer().autoIncrement()();
+  TextColumn get id => text().unique()();
+  TextColumn get supplierId =>
+      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get sourceType => text()();
+  TextColumn get sourceId => text()();
+  IntColumn get payableDeltaPaisa => integer().withDefault(const Constant(0))();
+  IntColumn get advanceDeltaPaisa => integer().withDefault(const Constant(0))();
+  DateTimeColumn get occurredAt => dateTime()();
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {sourceType, sourceId},
+  ];
+}
+
+class PurchaseReturns extends Table {
+  TextColumn get id => text()();
+  TextColumn get supplierId =>
+      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get receiptId =>
+      text().references(PurchaseReceipts, #id, onDelete: KeyAction.restrict)();
+  TextColumn get reason => text()();
+  IntColumn get creditPaisa => integer()();
+  BoolColumn get cashRefund => boolean().withDefault(const Constant(false))();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get returnedAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class PurchaseReturnItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get returnId =>
+      text().references(PurchaseReturns, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  IntColumn get quantityMicros => integer()();
+  IntColumn get costPaisa => integer()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class StockAdjustments extends Table {
+  TextColumn get id => text()();
+  TextColumn get reason => text()();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get adjustedAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class StockAdjustmentItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get adjustmentId =>
+      text().references(StockAdjustments, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  IntColumn get quantityDeltaMicros => integer()();
+  IntColumn get valueDeltaPaisa => integer()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SalesOrders extends Table {
+  TextColumn get id => text()();
+  TextColumn get number => text().unique()();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get status => text().withDefault(const Constant('confirmed'))();
+  IntColumn get discountPaisa => integer().withDefault(const Constant(0))();
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get orderedAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SalesOrderItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get orderId =>
+      text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get unitName => text()();
+  IntColumn get unitFactorMicros => integer()();
+  IntColumn get quantityMicros => integer()();
+  IntColumn get deliveredQuantityMicros =>
+      integer().withDefault(const Constant(0))();
+  IntColumn get ratePaisa => integer()();
+  IntColumn get discountPaisa => integer().withDefault(const Constant(0))();
+  IntColumn get minimumPricePaisa => integer().nullable()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SalesDeliveries extends Table {
+  TextColumn get id => text()();
+  TextColumn get number => text().unique()();
+  TextColumn get orderId =>
+      text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get deliveryPerson => text().nullable()();
+  TextColumn get notes => text().nullable()();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get deliveredAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SalesInvoices extends Table {
+  TextColumn get id => text()();
+  TextColumn get number => text().unique()();
+  TextColumn get deliveryId => text().unique().references(
+    SalesDeliveries,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
+  TextColumn get orderId =>
+      text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  IntColumn get subtotalPaisa => integer()();
+  IntColumn get discountPaisa => integer()();
+  IntColumn get totalPaisa => integer()();
+  IntColumn get cashReceivedPaisa => integer()();
+  IntColumn get advanceAppliedPaisa => integer()();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get invoicedAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SalesInvoiceItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get invoiceId =>
+      text().references(SalesInvoices, #id, onDelete: KeyAction.restrict)();
+  TextColumn get orderItemId =>
+      text().references(SalesOrderItems, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get unitName => text()();
+  IntColumn get unitFactorMicros => integer()();
+  IntColumn get quantityMicros => integer()();
+  IntColumn get baseQuantityMicros => integer()();
+  IntColumn get ratePaisa => integer()();
+  IntColumn get discountPaisa => integer()();
+  IntColumn get costSnapshotPaisa => integer()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class CustomerLedgerEntries extends Table {
+  IntColumn get sequence => integer().autoIncrement()();
+  TextColumn get id => text().unique()();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get sourceType => text()();
+  TextColumn get sourceId => text()();
+  IntColumn get receivableDeltaPaisa =>
+      integer().withDefault(const Constant(0))();
+  IntColumn get advanceDeltaPaisa => integer().withDefault(const Constant(0))();
+  DateTimeColumn get occurredAt => dateTime()();
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {sourceType, sourceId},
+  ];
+}
+
+class SalesReturns extends Table {
+  TextColumn get id => text()();
+  TextColumn get number => text().unique()();
+  TextColumn get invoiceId =>
+      text().references(SalesInvoices, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get reason => text()();
+  BoolColumn get cashRefund => boolean()();
+  BoolColumn get goodsAccepted => boolean()();
+  IntColumn get creditPaisa => integer()();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get returnedAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class SalesReturnItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get returnId =>
+      text().references(SalesReturns, #id, onDelete: KeyAction.restrict)();
+  TextColumn get invoiceItemId =>
+      text().references(SalesInvoiceItems, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId =>
+      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  IntColumn get quantityMicros => integer()();
+  IntColumn get baseQuantityMicros => integer()();
+  IntColumn get creditPaisa => integer()();
+  IntColumn get costSnapshotPaisa => integer()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DriftDatabase(
+  tables: [
+    Products,
+    ProductUnits,
+    Suppliers,
+    Customers,
+    CustomerProductPrices,
+    CustomerCategoryPrices,
+    StockMovements,
+    JournalEntries,
+    JournalLines,
+    AuditEvents,
+    IdempotencyRecords,
+    PurchaseOrders,
+    PurchaseOrderItems,
+    PurchaseReceipts,
+    PurchaseReceiptItems,
+    SupplierLedgerEntries,
+    PurchaseReturns,
+    PurchaseReturnItems,
+    StockAdjustments,
+    StockAdjustmentItems,
+    SalesOrders,
+    SalesOrderItems,
+    SalesDeliveries,
+    SalesInvoices,
+    SalesInvoiceItems,
+    CustomerLedgerEntries,
+    SalesReturns,
+    SalesReturnItems,
+  ],
+)
+class LocalDatabase extends _$LocalDatabase {
+  LocalDatabase([QueryExecutor? executor])
+    : super(
+        executor ??
+            driftDatabase(
+              name: 'saeed_traders',
+              web: DriftWebOptions(
+                sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+                driftWorker: Uri.parse('drift_worker.js'),
+              ),
+            ),
+      );
+
+  @override
+  int get schemaVersion => 5;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(suppliers);
+        await m.createTable(customers);
+        await m.createTable(customerProductPrices);
+        await m.createTable(customerCategoryPrices);
+      }
+      if (from < 3) {
+        await m.createTable(stockMovements);
+        await m.createTable(journalEntries);
+        await m.createTable(journalLines);
+        await m.createTable(auditEvents);
+        await m.createTable(idempotencyRecords);
+        await m.createTable(purchaseOrders);
+        await m.createTable(purchaseOrderItems);
+        await m.createTable(purchaseReceipts);
+        await m.createTable(purchaseReceiptItems);
+        await m.createTable(supplierLedgerEntries);
+        await m.createTable(purchaseReturns);
+        await m.createTable(purchaseReturnItems);
+        await m.createTable(stockAdjustments);
+        await m.createTable(stockAdjustmentItems);
+        final existingProducts = await select(products).get();
+        for (final product in existingProducts) {
+          if (product.openingStockMicros <= 0) continue;
+          final movementId = 'migration-opening-${product.id}';
+          final journalId = 'migration-opening-${product.id}';
+          final value =
+              ((BigInt.from(product.openingStockMicros) *
+                              BigInt.from(product.purchasePricePaisa) +
+                          BigInt.from(quantityScale ~/ 2)) ~/
+                      BigInt.from(quantityScale))
+                  .toInt();
+          await into(stockMovements).insert(
+            StockMovementsCompanion.insert(
+              id: movementId,
+              productId: product.id,
+              sourceType: 'opening_stock',
+              sourceId: product.id,
+              quantityDeltaMicros: product.openingStockMicros,
+              valueDeltaPaisa: value,
+              averageCostPaisaPerUnitMicros:
+                  product.purchasePricePaisa * quantityScale,
+              reason: const Value('Opening stock migrated from product record'),
+              occurredAt: product.createdAt,
+            ),
+          );
+          await into(journalEntries).insert(
+            JournalEntriesCompanion.insert(
+              id: journalId,
+              sourceType: 'opening_stock',
+              sourceId: product.id,
+              occurredAt: product.createdAt,
+            ),
+          );
+          await into(journalLines).insert(
+            JournalLinesCompanion.insert(
+              id: '$journalId-inventory',
+              journalId: journalId,
+              accountCode: 'inventory',
+              debitPaisa: Value(value),
+            ),
+          );
+          await into(auditEvents).insert(
+            AuditEventsCompanion.insert(
+              id: 'migration-opening-audit-${product.id}',
+              entityType: 'stock',
+              entityId: product.id,
+              action: 'opening_stock_migrated',
+              reason: const Value(
+                'Opening quantity valued at the recorded purchase price during v3 migration',
+              ),
+              occurredAt: product.createdAt,
+            ),
+          );
+          await into(journalLines).insert(
+            JournalLinesCompanion.insert(
+              id: '$journalId-equity',
+              journalId: journalId,
+              accountCode: 'opening_equity',
+              creditPaisa: Value(value),
+            ),
+          );
+        }
+      }
+      if (from >= 3 && from < 4) {
+        await m.addColumn(purchaseReturns, purchaseReturns.cashRefund);
+      }
+      if (from < 5) {
+        await m.createTable(salesOrders);
+        await m.createTable(salesOrderItems);
+        await m.createTable(salesDeliveries);
+        await m.createTable(salesInvoices);
+        await m.createTable(salesInvoiceItems);
+        await m.createTable(customerLedgerEntries);
+        await m.createTable(salesReturns);
+        await m.createTable(salesReturnItems);
+      }
+    },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
+  );
+}

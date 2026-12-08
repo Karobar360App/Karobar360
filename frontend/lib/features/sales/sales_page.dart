@@ -1,0 +1,954 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/local_database.dart';
+import '../customers/customer_repository.dart';
+import '../products/product_repository.dart';
+import 'sales_repository.dart';
+
+class SalesPage extends ConsumerWidget {
+  const SalesPage({required this.isUrdu, super.key});
+  final bool isUrdu;
+  String t(String en, String ur) => isUrdu ? ur : en;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => DefaultTabController(
+    length: 2,
+    child: Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _newOrder(context, ref),
+        icon: const Icon(Icons.add_shopping_cart),
+        label: Text(t('New order', 'نیا آرڈر')),
+      ),
+      body: Column(
+        children: [
+          TabBar(
+            tabs: [
+              Tab(text: t('Orders / Deliveries', 'آرڈر / ڈلیوری')),
+              Tab(text: t('Invoices / Returns', 'انوائس / واپسی')),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _OrdersList(isUrdu: isUrdu),
+                _InvoicesList(isUrdu: isUrdu),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _newOrder(BuildContext context, WidgetRef ref) async {
+    final customers = await ref.read(customersProvider.future);
+    final products = await ref.read(productsProvider.future);
+    if (!context.mounted) return;
+    final result = await showDialog<SalesOrderDraft>(
+      context: context,
+      builder: (_) => _OrderForm(
+        isUrdu: isUrdu,
+        customers: customers.where((c) => c.isActive).toList(),
+        products: products.where((p) => p.product.isActive).toList(),
+        repository: ref.read(salesRepositoryProvider),
+      ),
+    );
+    if (result == null) return;
+    try {
+      await ref
+          .read(salesRepositoryProvider)
+          .createOrder(
+            result,
+            idempotencyKey:
+                'sales-order-${DateTime.now().microsecondsSinceEpoch}',
+          );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+}
+
+class CustomerSalesHistory extends ConsumerWidget {
+  const CustomerSalesHistory({
+    required this.customerId,
+    required this.isUrdu,
+    super.key,
+  });
+  final String customerId;
+  final bool isUrdu;
+  String t(String en, String ur) => isUrdu ? ur : en;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final invoices = ref.watch(salesInvoicesProvider);
+    final orders = ref.watch(salesOrdersProvider);
+    final ledger = ref.watch(customerSalesLedgerProvider(customerId));
+    final repo = ref.watch(salesRepositoryProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FutureBuilder<int>(
+          future: repo.outstandingFor(customerId),
+          builder: (context, snapshot) => ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: Text(
+              t(
+                'Khata outstanding / Humne lene hain',
+                'کھاتہ باقی / ہم نے لینے ہیں',
+              ),
+            ),
+            trailing: Text(_money(snapshot.data ?? 0)),
+          ),
+        ),
+        FutureBuilder<int>(
+          future: repo.advanceFor(customerId),
+          builder: (context, snapshot) => ListTile(
+            leading: const Icon(Icons.payments_outlined),
+            title: Text(t('Customer advance / credit', 'کسٹمر پیشگی / کریڈٹ')),
+            trailing: Text(_money(snapshot.data ?? 0)),
+          ),
+        ),
+        Text(
+          t('Orders and invoices', 'آرڈر اور انوائس'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        orders.when(
+          data: (all) => Column(
+            children: [
+              for (final order in all.where((o) => o.customerId == customerId))
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.shopping_cart_outlined),
+                  title: Text(order.number),
+                  subtitle: Text('${order.status} · ${_date(order.orderedAt)}'),
+                ),
+            ],
+          ),
+          loading: () => const LinearProgressIndicator(),
+          error: (error, _) => Text('$error'),
+        ),
+        invoices.when(
+          data: (all) => Column(
+            children: [
+              for (final invoice in all.where(
+                (i) => i.customerId == customerId,
+              ))
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: Text(invoice.number),
+                  subtitle: Text(
+                    '${_money(invoice.totalPaisa)} · ${_date(invoice.invoicedAt)}',
+                  ),
+                ),
+            ],
+          ),
+          loading: () => const LinearProgressIndicator(),
+          error: (error, _) => Text('$error'),
+        ),
+        Text(
+          t('Collections and advance activity', 'وصولی اور پیشگی کی تفصیل'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        ledger.when(
+          data: (rows) => Column(
+            children: [
+              for (final entry in rows)
+                ListTile(
+                  dense: true,
+                  title: Text(entry.sourceType.replaceAll('_', ' ')),
+                  subtitle: Text(
+                    '${entry.sourceId} · ${_date(entry.occurredAt)}',
+                  ),
+                  trailing: Text(
+                    _money(
+                      entry.receivableDeltaPaisa == 0
+                          ? entry.advanceDeltaPaisa
+                          : entry.receivableDeltaPaisa,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          loading: () => const LinearProgressIndicator(),
+          error: (error, _) => Text('$error'),
+        ),
+      ],
+    );
+  }
+}
+
+class _OrdersList extends ConsumerWidget {
+  const _OrdersList({required this.isUrdu});
+  final bool isUrdu;
+  String t(String en, String ur) => isUrdu ? ur : en;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(salesOrdersProvider)
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')),
+        data: (orders) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: Text(
+                  t(
+                    'Orders do not affect stock or revenue. Posted delivery creates the invoice.',
+                    'آرڈر سے اسٹاک یا آمدن تبدیل نہیں ہوتی؛ پوسٹ ڈلیوری پر انوائس بنتی ہے۔',
+                  ),
+                ),
+              ),
+            ),
+            for (final order in orders)
+              FutureBuilder<Customer?>(
+                future: ref
+                    .read(salesRepositoryProvider)
+                    .customer(order.customerId),
+                builder: (context, snapshot) => Card(
+                  child: ListTile(
+                    title: Text(
+                      '${order.number} · ${snapshot.data?.shopName ?? t('Shop', 'دکان')}',
+                    ),
+                    subtitle: Text(
+                      '${order.status} · ${_date(order.orderedAt)}',
+                    ),
+                    trailing:
+                        order.status == 'delivered' ||
+                            order.status == 'cancelled'
+                        ? null
+                        : PopupMenuButton<String>(
+                            tooltip: t('Order actions', 'آرڈر کے کام'),
+                            onSelected: (action) {
+                              if (action == 'deliver') {
+                                _deliver(context, ref, order, isUrdu);
+                              } else if (action == 'confirm') {
+                                _confirm(context, ref, order);
+                              } else if (action == 'cancel') {
+                                _cancel(context, ref, order, isUrdu);
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              if (order.status == 'draft')
+                                PopupMenuItem(
+                                  value: 'confirm',
+                                  child: Text(
+                                    t('Confirm order', 'آرڈر کی تصدیق کریں'),
+                                  ),
+                                ),
+                              if (order.status != 'draft')
+                                PopupMenuItem(
+                                  value: 'deliver',
+                                  child: Text(
+                                    t('Post delivery', 'ڈلیوری پوسٹ کریں'),
+                                  ),
+                                ),
+                              PopupMenuItem(
+                                value: 'cancel',
+                                child: Text(
+                                  t('Cancel order', 'آرڈر منسوخ کریں'),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            if (orders.isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(36),
+                  child: Text(
+                    t('No sales orders yet.', 'ابھی کوئی سیلز آرڈر نہیں۔'),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Future<void> _confirm(
+    BuildContext context,
+    WidgetRef ref,
+    SalesOrder order,
+  ) async {
+    try {
+      await ref
+          .read(salesRepositoryProvider)
+          .confirmOrder(
+            order.id,
+            idempotencyKey:
+                'confirm-order-${DateTime.now().microsecondsSinceEpoch}',
+          );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  Future<void> _cancel(
+    BuildContext context,
+    WidgetRef ref,
+    SalesOrder order,
+    bool urdu,
+  ) async {
+    final reason = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(urdu ? 'آرڈر منسوخ کریں' : 'Cancel order'),
+        content: TextField(
+          controller: reason,
+          decoration: InputDecoration(
+            labelText: urdu ? 'منسوخی کی وجہ' : 'Reason (required)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(urdu ? 'واپس' : 'Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, reason.text),
+            child: Text(urdu ? 'منسوخ کریں' : 'Cancel order'),
+          ),
+        ],
+      ),
+    );
+    reason.dispose();
+    if (value == null) return;
+    try {
+      await ref
+          .read(salesRepositoryProvider)
+          .cancelOrder(
+            order.id,
+            reason: value,
+            idempotencyKey:
+                'cancel-order-${DateTime.now().microsecondsSinceEpoch}',
+          );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  Future<void> _deliver(
+    BuildContext context,
+    WidgetRef ref,
+    SalesOrder order,
+    bool urdu,
+  ) async {
+    final repo = ref.read(salesRepositoryProvider);
+    final items = await repo.orderItems(order.id);
+    final products = await ref.read(productsProvider.future);
+    if (!context.mounted) return;
+    final available = items
+        .where((i) => i.deliveredQuantityMicros < i.quantityMicros)
+        .toList();
+    final qtyControllers = [
+      for (var i = 0; i < available.length; i++) TextEditingController(),
+    ];
+    final cash = TextEditingController();
+    final deliveryPerson = TextEditingController();
+    final form = await showDialog<DeliveryDraft>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          urdu ? 'جزوی / مکمل ڈلیوری' : 'Post partial or full delivery',
+        ),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < available.length; i++)
+                  Builder(
+                    builder: (_) {
+                      final item = available[i];
+                      final name =
+                          products
+                              .where((p) => p.product.id == item.productId)
+                              .firstOrNull
+                              ?.product
+                              .name ??
+                          item.productId;
+                      final remain =
+                          item.quantityMicros - item.deliveredQuantityMicros;
+                      return TextField(
+                        controller: qtyControllers[i],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText:
+                              '$name · ${item.unitName} (${urdu ? 'باقی' : 'remaining'} ${_qty(remain)})',
+                        ),
+                      );
+                    },
+                  ),
+                TextField(
+                  controller: cash,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: urdu
+                        ? 'وصول شدہ رقم (روپے)'
+                        : 'Cash received (Rs.)',
+                  ),
+                ),
+                TextField(
+                  controller: deliveryPerson,
+                  decoration: InputDecoration(
+                    labelText: urdu ? 'ڈلیوری کرنے والا' : 'Delivery person',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(urdu ? 'منسوخ' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final quantities = <String, int>{};
+              for (var i = 0; i < available.length; i++) {
+                final q = _scaled(qtyControllers[i].text, 6);
+                if (q != null && q > 0) quantities[available[i].id] = q;
+              }
+              Navigator.pop(
+                dialogContext,
+                DeliveryDraft(
+                  orderId: order.id,
+                  quantitiesByOrderItem: quantities,
+                  cashReceivedPaisa: _scaled(cash.text, 2) ?? 0,
+                  deliveryPerson: deliveryPerson.text,
+                ),
+              );
+            },
+            child: Text(urdu ? 'ڈلیوری پوسٹ' : 'Post delivery'),
+          ),
+        ],
+      ),
+    );
+    for (final c in [...qtyControllers, cash, deliveryPerson]) {
+      c.dispose();
+    }
+    if (form == null) return;
+    try {
+      await repo.postDelivery(
+        form,
+        idempotencyKey: 'delivery-${DateTime.now().microsecondsSinceEpoch}',
+      );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+}
+
+class _InvoicesList extends ConsumerWidget {
+  const _InvoicesList({required this.isUrdu});
+  final bool isUrdu;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(salesInvoicesProvider)
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')),
+        data: (invoices) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            for (final invoice in invoices)
+              FutureBuilder<Customer?>(
+                future: ref
+                    .read(salesRepositoryProvider)
+                    .customer(invoice.customerId),
+                builder: (context, snapshot) => Card(
+                  child: ListTile(
+                    title: Text(
+                      '${invoice.number} · ${snapshot.data?.shopName ?? invoice.customerId}',
+                    ),
+                    subtitle: Text(
+                      '${_money(invoice.totalPaisa)} · ${_date(invoice.invoicedAt)} · ${invoice.validationState}',
+                    ),
+                    trailing: PopupMenuButton<String>(
+                      onSelected: (choice) {
+                        if (choice == 'payment') {
+                          _payment(context, ref, invoice, isUrdu);
+                        } else if (choice == 'return') {
+                          _return(context, ref, invoice, isUrdu);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'payment',
+                          child: Text(
+                            isUrdu ? 'وصولی درج کریں' : 'Record payment',
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'return',
+                          child: Text(isUrdu ? 'مال واپس لیں' : 'Post return'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (invoices.isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(36),
+                  child: Text(
+                    isUrdu ? 'ابھی کوئی انوائس نہیں۔' : 'No invoices yet.',
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Future<void> _payment(
+    BuildContext context,
+    WidgetRef ref,
+    SalesInvoice invoice,
+    bool urdu,
+  ) async {
+    final amount = TextEditingController();
+    final value = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(urdu ? 'کسٹمر وصولی' : 'Customer payment'),
+        content: TextField(
+          controller: amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: urdu ? 'رقم (روپے)' : 'Amount (Rs.)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: Text(urdu ? 'منسوخ' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, _scaled(amount.text, 2)),
+            child: Text(urdu ? 'محفوظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    amount.dispose();
+    if (value == null || value <= 0) return;
+    try {
+      await ref
+          .read(salesRepositoryProvider)
+          .recordPayment(
+            customerId: invoice.customerId,
+            amountPaisa: value,
+            idempotencyKey: 'payment-${DateTime.now().microsecondsSinceEpoch}',
+          );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  Future<void> _return(
+    BuildContext context,
+    WidgetRef ref,
+    SalesInvoice invoice,
+    bool urdu,
+  ) async {
+    final repo = ref.read(salesRepositoryProvider);
+    final items = await repo.invoiceItems(invoice.id);
+    final products = await ref.read(productsProvider.future);
+    if (!context.mounted) return;
+    final quantities = [
+      for (var i = 0; i < items.length; i++) TextEditingController(),
+    ];
+    final reason = TextEditingController();
+    var accepted = true;
+    var refund = false;
+    final result =
+        await showDialog<
+          ({
+            List<SalesReturnLineDraft> lines,
+            String reason,
+            bool accepted,
+            bool refund,
+          })
+        >(
+          context: context,
+          builder: (c) => StatefulBuilder(
+            builder: (context, set) => AlertDialog(
+              title: Text(urdu ? 'انوائس سے واپسی' : 'Return against invoice'),
+              content: SizedBox(
+                width: 520,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < items.length; i++)
+                        TextField(
+                          controller: quantities[i],
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText:
+                                '${products.where((p) => p.product.id == items[i].productId).firstOrNull?.product.name ?? items[i].productId} · ${items[i].unitName}',
+                          ),
+                        ),
+                      TextField(
+                        controller: reason,
+                        decoration: InputDecoration(
+                          labelText: urdu ? 'واپسی کی وجہ' : 'Return reason',
+                        ),
+                      ),
+                      SwitchListTile(
+                        value: accepted,
+                        onChanged: (v) => set(() => accepted = v),
+                        title: Text(
+                          urdu
+                              ? 'مال جسمانی طور پر وصول ہوا'
+                              : 'Goods physically accepted',
+                        ),
+                      ),
+                      SwitchListTile(
+                        value: refund,
+                        onChanged: (v) => set(() => refund = v),
+                        title: Text(
+                          urdu
+                              ? 'نقد واپس کریں'
+                              : 'Refund cash (otherwise shop credit)',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(c),
+                  child: Text(urdu ? 'منسوخ' : 'Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(c, (
+                    lines: [
+                      for (var i = 0; i < items.length; i++)
+                        if ((_scaled(quantities[i].text, 6) ?? 0) > 0)
+                          SalesReturnLineDraft(
+                            invoiceItemId: items[i].id,
+                            quantityMicros: _scaled(quantities[i].text, 6)!,
+                          ),
+                    ],
+                    reason: reason.text,
+                    accepted: accepted,
+                    refund: refund,
+                  )),
+                  child: Text(urdu ? 'واپسی پوسٹ' : 'Post return'),
+                ),
+              ],
+            ),
+          ),
+        );
+    for (final c in quantities) {
+      c.dispose();
+    }
+    reason.dispose();
+    if (result == null) return;
+    try {
+      await repo.postReturn(
+        invoiceId: invoice.id,
+        lines: result.lines,
+        reason: result.reason,
+        goodsAccepted: result.accepted,
+        cashRefund: result.refund,
+        idempotencyKey: 'return-${DateTime.now().microsecondsSinceEpoch}',
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+}
+
+class _OrderForm extends StatefulWidget {
+  const _OrderForm({
+    required this.isUrdu,
+    required this.customers,
+    required this.products,
+    required this.repository,
+  });
+  final bool isUrdu;
+  final List<Customer> customers;
+  final List<ProductRecord> products;
+  final SalesRepository repository;
+  @override
+  State<_OrderForm> createState() => _OrderFormState();
+}
+
+class _OrderFormState extends State<_OrderForm> {
+  String? customerId;
+  String? productId;
+  String? unitName;
+  final quantity = TextEditingController();
+  final discount = TextEditingController(text: '0');
+  final advance = TextEditingController(text: '0');
+  final lines = <SalesLineDraft>[];
+  String t(String en, String ur) => widget.isUrdu ? ur : en;
+  ProductRecord? get product =>
+      widget.products.where((p) => p.product.id == productId).firstOrNull;
+  List<({String name, int factor})> get units => product == null
+      ? []
+      : [
+          (name: product!.product.baseUnit, factor: quantityScale),
+          for (final u in product!.units)
+            (name: u.name, factor: u.baseUnitsMicros),
+        ];
+  @override
+  void dispose() {
+    quantity.dispose();
+    discount.dispose();
+    advance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(t('Create sales order', 'سیلز آرڈر بنائیں')),
+    content: SizedBox(
+      width: 560,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: customerId,
+              decoration: InputDecoration(
+                labelText: t('Customer / shop', 'کسٹمر / دکان'),
+              ),
+              items: [
+                for (final c in widget.customers)
+                  DropdownMenuItem(value: c.id, child: Text(c.shopName)),
+              ],
+              onChanged: (v) => setState(() => customerId = v),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: productId,
+              decoration: InputDecoration(labelText: t('Product', 'مصنوعات')),
+              items: [
+                for (final p in widget.products)
+                  DropdownMenuItem(
+                    value: p.product.id,
+                    child: Text(p.product.name),
+                  ),
+              ],
+              onChanged: (v) => setState(() {
+                productId = v;
+                unitName = widget.products
+                    .where((p) => p.product.id == v)
+                    .firstOrNull
+                    ?.product
+                    .baseUnit;
+              }),
+            ),
+            if (units.isNotEmpty)
+              DropdownButtonFormField<String>(
+                initialValue: units.any((u) => u.name == unitName)
+                    ? unitName
+                    : units.first.name,
+                decoration: InputDecoration(labelText: t('Unit', 'پیمائش')),
+                items: [
+                  for (final u in units)
+                    DropdownMenuItem(value: u.name, child: Text(u.name)),
+                ],
+                onChanged: (v) => setState(() => unitName = v),
+              ),
+            TextField(
+              controller: quantity,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(labelText: t('Quantity', 'مقدار')),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _addLine,
+                icon: const Icon(Icons.add),
+                label: Text(
+                  t('Add line at customer rate', 'کسٹمر ریٹ پر آئٹم شامل کریں'),
+                ),
+              ),
+            ),
+            for (final line in lines)
+              ListTile(
+                dense: true,
+                title: Text('${line.unitName} · ${_qty(line.quantityMicros)}'),
+                subtitle: Text(
+                  '${widget.products.where((p) => p.product.id == line.productId).firstOrNull?.product.name ?? line.productId} · ${t('rate', 'ریٹ')} ${_money(line.ratePaisa ?? 0)}',
+                ),
+              ),
+            TextField(
+              controller: discount,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: t('Order discount (Rs.)', 'آرڈر رعایت (روپے)'),
+              ),
+            ),
+            TextField(
+              controller: advance,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: t(
+                  'Cash advance received (Rs.)',
+                  'وصول شدہ پیشگی (روپے)',
+                ),
+              ),
+            ),
+            Text(
+              t(
+                'Advance is a customer liability until delivery; no order revenue or stock change.',
+                'پیشگی رقم ڈلیوری تک کسٹمر کی واجب الادا رقم ہے؛ آرڈر پر اسٹاک یا آمدن نہیں بدلتی۔',
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(t('Cancel', 'منسوخ')),
+      ),
+      OutlinedButton(
+        onPressed: () {
+          if (customerId == null || lines.isEmpty) return;
+          Navigator.pop(
+            context,
+            SalesOrderDraft(
+              customerId: customerId!,
+              lines: lines,
+              discountPaisa: _scaled(discount.text, 2) ?? 0,
+              advancePaisa: _scaled(advance.text, 2) ?? 0,
+              isDraft: true,
+            ),
+          );
+        },
+        child: Text(t('Save draft', 'مسودہ محفوظ کریں')),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (customerId == null || lines.isEmpty) return;
+          Navigator.pop(
+            context,
+            SalesOrderDraft(
+              customerId: customerId!,
+              lines: lines,
+              discountPaisa: _scaled(discount.text, 2) ?? 0,
+              advancePaisa: _scaled(advance.text, 2) ?? 0,
+            ),
+          );
+        },
+        child: Text(t('Save order', 'آرڈر محفوظ کریں')),
+      ),
+    ],
+  );
+  Future<void> _addLine() async {
+    if (customerId == null || product == null || unitName == null) return;
+    final qty = _scaled(quantity.text, 6);
+    if (qty == null || qty <= 0) return;
+    final quote = await CustomerRepository(widget.repository.db).resolvePrice(
+      customerId: customerId!,
+      productId: productId!,
+      unitName: unitName!,
+    );
+    if (!mounted) return;
+    setState(() {
+      lines.add(
+        SalesLineDraft(
+          productId: productId!,
+          unitName: unitName!,
+          unitFactorMicros: units.firstWhere((u) => u.name == unitName).factor,
+          quantityMicros: qty,
+          ratePaisa: quote.pricePaisa,
+        ),
+      );
+      quantity.clear();
+    });
+    if (quote.isBelowMinimum) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'Warning: rate is below the minimum price.',
+              'تنبیہ: قیمت کم از کم قیمت سے کم ہے۔',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+}
+
+int? _scaled(String value, int digits) {
+  final s = value.trim();
+  if (s.isEmpty) return null;
+  final negative = s.startsWith('-');
+  final normalized = negative ? s.substring(1) : s;
+  final parts = normalized.split('.');
+  if (parts.length > 2 ||
+      parts.any((p) => p.isNotEmpty && int.tryParse(p) == null)) {
+    return null;
+  }
+  final scale = digits == 2 ? 100 : quantityScale;
+  final whole = int.tryParse(parts.first.isEmpty ? '0' : parts.first);
+  if (whole == null) return null;
+  final fraction = parts.length == 1 ? '' : parts[1];
+  if (fraction.length > digits) return null;
+  final valueInt =
+      whole * scale +
+      (fraction.isEmpty ? 0 : int.parse(fraction.padRight(digits, '0')));
+  return negative ? -valueInt : valueInt;
+}
+
+String _money(int paisa) =>
+    'Rs. ${paisa ~/ 100}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
+String _qty(int micros) =>
+    '${micros ~/ quantityScale}.${(micros % quantityScale).abs().toString().padLeft(6, '0')}';
+String _date(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';

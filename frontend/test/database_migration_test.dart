@@ -1,0 +1,298 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saeed_traders/core/database/local_database.dart';
+import 'package:saeed_traders/features/customers/customer_repository.dart';
+import 'package:saeed_traders/features/suppliers/supplier_repository.dart';
+
+class _LegacyVersionOneDatabase extends LocalDatabase {
+  _LegacyVersionOneDatabase(super.executor);
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createTable(products);
+      await m.createTable(productUnits);
+    },
+    beforeOpen: (_) async => customStatement('PRAGMA foreign_keys = ON'),
+  );
+}
+
+class _VersionFourDatabase extends LocalDatabase {
+  _VersionFourDatabase(super.executor);
+  @override
+  int get schemaVersion => 4;
+}
+
+void main() {
+  test(
+    'supplier and shop records persist after closing and reopening SQLite',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'saeed-record-persistence-',
+      );
+      final file = File(
+        '${directory.path}${Platform.pathSeparator}business.sqlite',
+      );
+      final database = LocalDatabase(NativeDatabase(file));
+      await SupplierRepository(database).save(
+        const SupplierDraft(
+          name: 'Persistent Supplier',
+          contactName: 'Rashid',
+          phone: '03000000001',
+          address: 'Depot',
+          market: 'Main Market',
+          notes: 'Persistent supplier notes',
+          isActive: true,
+        ),
+      );
+      await CustomerRepository(database).save(
+        const CustomerDraft(
+          shopName: 'Persistent Shop',
+          contactName: 'Amina',
+          phone: '03000000002',
+          address: 'Shop Road',
+          market: 'Old Market',
+          creditLimitPaisa: 987650,
+          notes: 'Persistent customer notes',
+          isActive: true,
+        ),
+      );
+      await database
+          .into(database.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'persisted-product',
+              name: 'Persistent Product',
+              sku: 'PERSIST-1',
+              purchasePricePaisa: 5000,
+              sellingPricePaisa: 8000,
+              baseUnit: 'Piece',
+              createdAt: DateTime.utc(2026, 12, 1),
+              updatedAt: DateTime.utc(2026, 12, 1),
+            ),
+          );
+      final persistedCustomer =
+          (await database.select(database.customers).get()).single;
+      await CustomerRepository(database).setProductRate(
+        customerId: persistedCustomer.id,
+        productId: 'persisted-product',
+        unitName: 'Piece',
+        pricePaisa: 12345,
+      );
+      await database.close();
+
+      final reopened = LocalDatabase(NativeDatabase(file));
+      try {
+        final supplier =
+            (await reopened.select(reopened.suppliers).get()).single;
+        final customer =
+            (await reopened.select(reopened.customers).get()).single;
+        expect(supplier.name, 'Persistent Supplier');
+        expect(supplier.notes, 'Persistent supplier notes');
+        expect(customer.shopName, 'Persistent Shop');
+        expect(customer.creditLimitPaisa, 987650);
+        expect(customer.notes, 'Persistent customer notes');
+        final price =
+            (await reopened.select(reopened.customerProductPrices).get())
+                .single;
+        expect(price.pricePaisa, 12345);
+      } finally {
+        await reopened.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+
+  test(
+    'version 1 data and opening stock survive upgrade to version 5 exactly once',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'saeed-drift-migration-',
+      );
+      final file = File(
+        '${directory.path}${Platform.pathSeparator}migration.sqlite',
+      );
+      final timestamp = DateTime.utc(2026, 12, 1);
+
+      final legacy = _LegacyVersionOneDatabase(NativeDatabase(file));
+      await legacy
+          .into(legacy.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'existing-product',
+              name: 'Existing Flour',
+              sku: 'FLOUR-OLD',
+              category: const Value('Grocery'),
+              purchasePricePaisa: 10000,
+              sellingPricePaisa: 12000,
+              baseUnit: 'Bag',
+              openingStockMicros: const Value(50000000),
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.productUnits)
+          .insert(
+            ProductUnitsCompanion.insert(
+              id: 'old-sack',
+              productId: 'existing-product',
+              name: 'Sack',
+              baseUnitsMicros: 50000000,
+            ),
+          );
+      await legacy.close();
+
+      final upgraded = LocalDatabase(NativeDatabase(file));
+      try {
+        expect(await upgraded.select(upgraded.suppliers).get(), isEmpty);
+        expect(await upgraded.select(upgraded.customers).get(), isEmpty);
+        final original = await (upgraded.select(
+          upgraded.products,
+        )..where((row) => row.id.equals('existing-product'))).getSingle();
+        expect(original.name, 'Existing Flour');
+        expect(original.openingStockMicros, 50000000);
+        final oldUnit = (await (upgraded.select(
+          upgraded.productUnits,
+        )..where((row) => row.id.equals('old-sack'))).getSingle());
+        expect(oldUnit.baseUnitsMicros, 50000000);
+        expect(
+          await upgraded.select(upgraded.customerProductPrices).get(),
+          isEmpty,
+        );
+        expect(
+          await upgraded.select(upgraded.customerCategoryPrices).get(),
+          isEmpty,
+        );
+        final migratedMovement = await (upgraded.select(
+          upgraded.stockMovements,
+        )..where((row) => row.productId.equals('existing-product'))).get();
+        expect(migratedMovement, hasLength(1));
+        expect(migratedMovement.single.sourceType, 'opening_stock');
+        expect(migratedMovement.single.quantityDeltaMicros, 50000000);
+        expect(migratedMovement.single.valueDeltaPaisa, 500000);
+        final openingJournal = await (upgraded.select(
+          upgraded.journalEntries,
+        )..where((row) => row.sourceType.equals('opening_stock'))).get();
+        expect(openingJournal, hasLength(1));
+        final openingLines =
+            await (upgraded.select(upgraded.journalLines)..where(
+                  (row) => row.journalId.equals(openingJournal.single.id),
+                ))
+                .get();
+        expect(
+          openingLines.fold<int>(0, (sum, row) => sum + row.debitPaisa),
+          500000,
+        );
+        expect(
+          openingLines.fold<int>(0, (sum, row) => sum + row.creditPaisa),
+          500000,
+        );
+      } finally {
+        await upgraded.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+
+  test(
+    'version 4 purchase history survives additive v5 sales migration',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'saeed-v5-migration-',
+      );
+      final file = File('${directory.path}${Platform.pathSeparator}v4.sqlite');
+      final timestamp = DateTime.utc(2026, 12, 5);
+      final legacy = _VersionFourDatabase(NativeDatabase(file));
+      await SupplierRepository(legacy).save(
+        const SupplierDraft(
+          name: 'V3 Supplier',
+          contactName: null,
+          phone: null,
+          address: null,
+          market: null,
+          notes: null,
+          isActive: true,
+        ),
+      );
+      await legacy
+          .into(legacy.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'v3-product',
+              name: 'V3 Product',
+              sku: 'V3-1',
+              purchasePricePaisa: 100,
+              sellingPricePaisa: 120,
+              baseUnit: 'Piece',
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.purchaseReceipts)
+          .insert(
+            PurchaseReceiptsCompanion.insert(
+              id: 'v3-receipt',
+              supplierId:
+                  (await legacy.select(legacy.suppliers).getSingle()).id,
+              invoiceNumber: 'V3-INV',
+              totalPaisa: 100,
+              freightPaisa: 0,
+              discountPaisa: 0,
+              cashPaidPaisa: 100,
+              advancesAppliedPaisa: 0,
+              receivedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.purchaseReturns)
+          .insert(
+            PurchaseReturnsCompanion.insert(
+              id: 'v3-return',
+              supplierId:
+                  (await legacy.select(legacy.suppliers).getSingle()).id,
+              receiptId: 'v3-receipt',
+              reason: 'Old return',
+              creditPaisa: 0,
+              returnedAt: timestamp,
+            ),
+          );
+      for (final table in [
+        'sales_return_items',
+        'sales_returns',
+        'customer_ledger_entries',
+        'sales_invoice_items',
+        'sales_invoices',
+        'sales_deliveries',
+        'sales_order_items',
+        'sales_orders',
+      ]) {
+        await legacy.customStatement('DROP TABLE $table');
+      }
+      await legacy.close();
+
+      final upgraded = LocalDatabase(NativeDatabase(file));
+      try {
+        final preserved = await (upgraded.select(
+          upgraded.purchaseReturns,
+        )..where((row) => row.id.equals('v3-return'))).getSingle();
+        expect(preserved.reason, 'Old return');
+        expect(preserved.cashRefund, isFalse);
+        expect(
+          await upgraded.select(upgraded.purchaseReceipts).get(),
+          hasLength(1),
+        );
+      } finally {
+        await upgraded.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+}
