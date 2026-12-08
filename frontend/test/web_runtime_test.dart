@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: SaeedTradersApp()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Saeed Traders'), findsOneWidget);
+    expect(find.text('Karobar360'), findsOneWidget);
     await tester.tap(find.text('Products / Stock'));
     await tester.pumpAndSettle();
     expect(find.text('Add product'), findsOneWidget);

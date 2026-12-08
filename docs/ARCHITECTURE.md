@@ -1,5 +1,7 @@
 # Architecture
 
+> Commercial target: Karobar360. The existing Saeed Traders Flutter/Drift application is the offline client foundation. The architecture below describes both current boundaries and future hosted components; only items explicitly confirmed in `DEVELOPMENT_STATUS.md` are implemented.
+
 ## Scope of this phase
 
 Phase 01 creates the Flutter app identity, responsive navigation shell, theme, English/Urdu labels and future-facing module boundaries. It does not implement financial transactions or business modules. Future module folders are organizational placeholders only.
@@ -46,9 +48,25 @@ The shell uses Flutter Material 3 and built-in localization support. It switches
 ### Dependency decisions
 
 - **Riverpod:** installed and used for locale, database, repository and product-list state.
-- **Drift/SQLite:** installed and used for local products and per-product selling units. The generated schema uses migrations; money is stored as integer paisa and quantity/conversion as six-place scaled integers. Web debug compilation passes. Browser runtime persistence still requires testing on deployment targets.
+- **Drift/SQLite:** installed and used for local product, inventory, purchasing, sales and financial records. Schema migrations are additive; money is integer paisa and quantity/conversion use six-place scaled integers. Web debug compilation passes. Browser interaction and target persistence still require verification.
 - **GoRouter:** deferred; current shell navigation remains in place to preserve the established foundation behavior.
 - **PostgreSQL/FastAPI:** central system design target; neither backend nor sync is implemented yet.
+
+## Karobar360 tenant and service architecture (target)
+
+The hosted product should begin as a modular monolith with explicit service modules for identity/tenancy, catalog, inventory, purchasing, sales, subledgers, journals, documents, synchronization and reporting. PostgreSQL is the authoritative store after server acceptance. Each business-owned record and background command is tenant-scoped; the server resolves tenant membership from the authenticated session, enforces role checks, and applies database constraints/policies in addition to application authorization. Never rely on a client-provided tenant identifier as authority.
+
+Clients keep an encrypted or platform-protected local working copy and a durable command queue. Commands carry a stable operation ID, tenant/device context, expected version and dependencies. The server validates a command once, atomically posts source records, stock, subledgers, journals and audit events, and returns accepted/rejected/conflict state. Until that response, local financial activity remains visibly `pending_server_validation`. Retry is idempotent; financial conflicts require review. A plan/entitlement interface may gate future server capabilities, but no billing service or paid entitlement is configured.
+
+Tenant logo/branding, locale, currency and branch settings are scoped to business identity. Branches add a second authorization and accounting dimension; inter-branch movements must be linked and reconciled. Future AI, OCR and voice adapters must be opt-in, disclose data flow and return provenance-bearing suggestions, never direct postings. External messaging/payment adapters require authenticated delivery/callback verification, idempotency and explicit consent.
+
+## Security, backup and extension rules
+
+- Identity, tenant authorization, subscription entitlement and posting authority belong to the server. There is no production auth implementation in the current client.
+- Keep access tokens, provider credentials and encryption keys in approved platform/server secret stores, never ordinary app preferences or Git.
+- Encrypt network traffic and server/backups at rest; separate backup encryption keys from backup files. Restore tests and data portability are release gates.
+- Keep AI, OCR, speech, barcode, WhatsApp, payment and storefront providers behind typed interfaces so unavailable services fail visibly without fabricating results.
+- Schema evolution stays additive and tested against real prior schema versions. Preserve stable identifiers and financial history during tenant assignment, import and branch migration.
 
 
 ## Data and transaction boundaries

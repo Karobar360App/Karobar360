@@ -55,7 +55,7 @@ void main() {
     await pumpApp(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('Saeed Traders'), findsOneWidget);
+    expect(find.text('Karobar360'), findsOneWidget);
     expect(find.text('No business records yet'), findsOneWidget);
     expect(find.text('Rs. 0'), findsNothing);
   });
@@ -154,6 +154,34 @@ void main() {
       );
     },
   );
+
+  testWidgets('payments navigation exposes khata cashbook and expenses tabs', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Payments'));
+    await tester.pumpAndSettle();
+    expect(find.text('Receive from customer'), findsOneWidget);
+    expect(find.text('Pay supplier'), findsOneWidget);
+
+    await tester.tap(find.text('Khata').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a party to view its ledger'), findsOneWidget);
+
+    await tester.tap(find.text('Cashbook'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add account'), findsOneWidget);
+
+    await tester.tap(find.text('Expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record expense'), findsOneWidget);
+  });
 
   testWidgets(
     'sales destination exposes orders, delivery, and invoice history',

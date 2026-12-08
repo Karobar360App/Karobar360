@@ -1,18 +1,26 @@
-# SAEED TRADERS
+# KAROBAR360
 ## Software Requirements Specification (SRS), System Architecture & Codex Development Blueprint
 
-**Document Version:** 2.0  
+**Document Version:** 3.0
 **Project Type:** Wholesale Business Management & Accounting System  
 **Prepared For:** Software Development using OpenAI Codex  
 **Platforms:** Windows Desktop, Android, iOS, Web  
 **Primary Language:** Urdu + English  
 **Business Location:** Pakistan  
 **Currency:** Pakistani Rupee (PKR)  
-**Status:** Master Development Specification
+**Status:** Commercial product specification; delivery status is tracked separately
+
+> Karobar360 is the product/platform name. Saeed Traders is the initial business context and legacy project name. Existing local data and the delivered FR-03 through FR-16 workflows must be preserved during this transition.
 
 ---
 
 # 1. Project Overview
+
+## 1.0 Product identity and commercial scope (v3.0)
+
+Karobar360 is intended to become a commercially distributable, multi-tenant business management platform for wholesalers and other small businesses. The current application is an offline Flutter client with local Drift/SQLite accounting workflows. It is not yet a production hosted service: central authentication, tenant isolation, authoritative synchronization, managed backups and subscription enforcement are not implemented. A requirement in this document is not evidence that it has shipped; see `SRS_COVERAGE.md` and `DEVELOPMENT_STATUS.md`.
+
+The first commercial release must prioritize trustworthy accounting and inventory, recoverable data, secure identity, and supportable operations. Advanced intelligence and integrations follow only when they can use real, authorized data and be verified. Never substitute sample transactions, simulated authentication, invented analytics or pretend AI for a functioning capability.
 
 ## 1.1 Project Purpose
 
@@ -1774,3 +1782,74 @@ The following principles must never be compromised:
 10. **Controlled development:** Implement, test and review one phase at a time.
 
 **Project success means that a business owner can replace handwritten registers with this application without losing the simplicity of their existing workflow, while gaining accurate inventory, financial records, reporting, printing and long-term data protection.**
+
+---
+
+# 18. Karobar360 Commercial Platform Requirements (v3.0)
+
+These requirements extend the existing FR-01 through FR-21 specification. They do not authorize destructive schema changes, unreviewed posting behavior, or activation of paid third-party services. Each requirement becomes delivered only when the corresponding coverage entry has implementation and test evidence.
+
+## FR-22 Tenant registration, identity and access
+
+- The hosted service shall support registration and verified sign-in using a real identity implementation. No hard-coded/demo authentication may be represented as secure sign-in.
+- Every business-owned API row, command, file and background job shall be bound to a server-issued tenant identifier. The server derives tenant membership and role from authenticated identity, never trusts a client-supplied tenant ID, and rejects cross-tenant reads and writes.
+- Tenant membership and roles (owner, administrator, accountant, operator and read-only as configured) shall be checked server-side for every operation. Sensitive identity and tenant changes shall be audited.
+- Registration, recovery, session expiry, device revocation and account deletion/export shall have explicit verification and retention rules. Local-only use must remain possible without implying an online identity.
+
+## FR-23 Business branding and FR-24 localization
+
+- An authorized tenant owner may configure a business display name, logo, brand colors and document identity. Branding is tenant-scoped, validated, stored safely and cannot alter historical transaction snapshots or obscure legal amounts.
+- The UI shall support Urdu (RTL), English and Roman Urdu labels/help where appropriate. Language selection must not change stored values. Localized dates, number formats, currency, time zone, tax labels and document templates shall be explicit tenant settings; PKR/Pakistan remains the initial default, not a hard-coded assumption for future locales.
+- All core flows shall retain a simple, legible bilingual path and keyboard-accessible/manual fallback where device capabilities are unavailable.
+
+## FR-25 AI Business Advisor and FR-26 voice entry
+
+- AI advice, forecasts and extracted content shall use actual authorized tenant data, disclose the relevant data sources and time range, identify estimates/uncertainty, and require opt-in before data leaves the device or tenant-controlled service.
+- AI shall not create, edit or post accounting, inventory, payment or customer/supplier records without a user reviewing and explicitly confirming a validated draft. AI output is not accounting evidence.
+- Urdu, Roman Urdu and English voice input may produce editable field suggestions. The user must review the transcript and resulting values before saving; voice may not silently submit a financial command. Manual entry is always available.
+- No model, voice or paid API may be activated until provider, privacy, retention, security, cost and failure behavior have been reviewed. If unavailable, show a clear unavailable state rather than fabricated responses.
+
+## FR-27 Paper register OCR
+
+- OCR shall retain source-image reference, extraction timestamp, tool/version and field-level confidence/provenance. Low-confidence and ambiguous product/person matches require explicit correction.
+- OCR creates a reviewable draft only. It shall never post or silently infer missing money, dates, quantities, identity or accounting entries. The source and corrections remain auditable according to retention policy.
+
+## FR-28 Explainable business health score
+
+- A health score, if offered, shall publish its versioned formula, contributing metrics, date window, coverage, data quality limitations and explanation for each factor.
+- Every metric must be derived from persisted, tenant-authorized records. Missing records are unknown, not zero. Forecasts, inferred values and accounting facts must be labeled separately. The score shall not replace financial statements or imply a guarantee.
+
+## FR-29 Recovery intelligence and FR-30 cash-flow forecasting
+
+- Recovery suggestions may rank overdue, real receivables and show aging, source invoice, assumptions and next action. Reminders require user authorization and channel consent; no automated collection claim may be presented as guaranteed recovery.
+- Forecasts shall derive from real dated cash, receivables, payables and recurring assumptions, show forecast horizon, source data, exclusions, confidence/uncertainty and scenario assumptions, and never create journal entries or count forecast amounts as actual balances.
+
+## FR-31 Barcode scanning and FR-32 WhatsApp sharing
+
+- Barcode scanning shall resolve only an explicitly configured product identifier and retain manual search/entry fallback. Unknown or ambiguous codes must not create products or financial postings automatically.
+- WhatsApp sharing shall be user-initiated, preview the recipient/content and disclose data shared. Direct delivery requires an approved provider, authenticated server integration and opt-in; a local share-sheet handoff must not be described as a confirmed send. Credentials remain in an approved secret store.
+
+## FR-33 Payment integration
+
+- External payment initiation and provider callbacks shall be tenant-bound, authenticated, signature-verified, idempotent and reconciled before they can create a receipt. Pending/failed/unknown provider state shall not be reported as settled cash or reduce an invoice.
+- The platform shall not store raw card credentials. Providers, fees, refunds, settlement delays, chargebacks, regulatory obligations and data-processing terms require review before activation.
+
+## FR-34 Digital storefront and FR-35 branches
+
+- A storefront shall expose only tenant-approved catalog, availability and pricing. A cart/order is not a delivery, inventory reservation, sale or receivable until an authorized posting workflow validates it.
+- Branch-aware records shall carry tenant and branch identity, enforce branch permissions and preserve consolidated and branch ledgers. Inter-branch stock movements and cash transfers require linked, auditable double-entry postings. Existing single-location data must be assigned through a reviewed, non-destructive migration.
+
+## FR-36 Subscription readiness
+
+- Domain boundaries may model plan/entitlement checks, usage measurements and subscription status for future server enforcement. No paid plan, billing provider, subscription checkout or recurring charge is activated by this requirement.
+- Entitlements shall be enforced by the authoritative server, fail safely and never cause data deletion. Downgrade, trial expiry, grace-period, offline access, export and cancellation behavior must be specified before billing activation.
+- No external paid service may be provisioned or billed without explicit commercial approval.
+
+## NFR-Commercial: isolation, data protection and operations
+
+- Tenant isolation shall be proven with adversarial API/database tests, including guessed identifiers, bulk endpoints, files, search, exports, sync retries and background tasks. Application filters alone are insufficient; database constraints/policies should provide defense in depth.
+- All transport must use current TLS. Server data and backups must be encrypted at rest; backup keys must be managed separately from backup artifacts. Restore tests, retention, key rotation, incident response, data export/deletion and recovery objectives must be documented before production onboarding.
+- Offline commands remain provisional and visibly `pending_server_validation` until an authoritative server acknowledges them. Conflicts must be reviewable; no financial last-write-wins behavior is allowed.
+- Schema changes must use additive/non-destructive migrations with upgrade, rollback/recovery, backup-restore and historical-data tests. Never put credentials, customer data, business databases, backup archives or signing keys in source control or CI artifacts.
+
+Commercial phasing and acceptance gates are maintained in [PRODUCT_ROADMAP.md](../PRODUCT_ROADMAP.md), [COMMERCIAL_STRATEGY.md](../COMMERCIAL_STRATEGY.md) and [RELEASE_PLAN.md](../RELEASE_PLAN.md).

@@ -460,6 +460,66 @@ class SalesReturnItems extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// Named cash, bank and wallet accounts. Balances are derived from journals.
+class FinancialAccounts extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 120)();
+  TextColumn get kind => text()();
+  TextColumn get ledgerCode => text().unique()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Append-only financial events; corrections are linked reversal rows.
+class FinancialEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get kind => text()();
+  TextColumn get accountId => text().nullable().references(
+    FinancialAccounts,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
+  TextColumn get partyType => text().nullable()();
+  TextColumn get partyId => text().nullable()();
+  IntColumn get amountPaisa => integer()();
+  IntColumn get appliedPaisa => integer().withDefault(const Constant(0))();
+  TextColumn get method => text().nullable()();
+  TextColumn get reference => text().nullable()();
+  TextColumn get category => text().nullable()();
+  TextColumn get notes => text().nullable()();
+  TextColumn get reversalOfId => text().nullable().references(
+    FinancialEntries,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
+  TextColumn get validationState =>
+      text().withDefault(const Constant('pending_server_validation'))();
+  DateTimeColumn get occurredAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class PaymentAllocations extends Table {
+  TextColumn get id => text()();
+  TextColumn get entryId =>
+      text().references(FinancialEntries, #id, onDelete: KeyAction.restrict)();
+  TextColumn get invoiceId => text().nullable().references(
+    SalesInvoices,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
+  TextColumn get receiptId => text().nullable().references(
+    PurchaseReceipts,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
+  IntColumn get amountPaisa => integer()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Products,
@@ -490,6 +550,9 @@ class SalesReturnItems extends Table {
     CustomerLedgerEntries,
     SalesReturns,
     SalesReturnItems,
+    FinancialAccounts,
+    FinancialEntries,
+    PaymentAllocations,
   ],
 )
 class LocalDatabase extends _$LocalDatabase {
@@ -506,11 +569,22 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) async => m.createAll(),
+    onCreate: (m) async {
+      await m.createAll();
+      await into(financialAccounts).insert(
+        FinancialAccountsCompanion.insert(
+          id: 'default-cash',
+          name: 'Cash',
+          kind: 'cash',
+          ledgerCode: 'cash',
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(suppliers);
@@ -608,6 +682,25 @@ class LocalDatabase extends _$LocalDatabase {
         await m.createTable(customerLedgerEntries);
         await m.createTable(salesReturns);
         await m.createTable(salesReturnItems);
+      }
+      if (from < 6) {
+        await m.createTable(financialAccounts);
+        await m.createTable(financialEntries);
+        await m.createTable(paymentAllocations);
+        final cashAccount = await (select(
+          financialAccounts,
+        )..where((a) => a.id.equals('default-cash'))).getSingleOrNull();
+        if (cashAccount == null) {
+          await into(financialAccounts).insert(
+            FinancialAccountsCompanion.insert(
+              id: 'default-cash',
+              name: 'Cash',
+              kind: 'cash',
+              ledgerCode: 'cash',
+              createdAt: DateTime.utc(2000),
+            ),
+          );
+        }
       }
     },
     beforeOpen: (details) async {

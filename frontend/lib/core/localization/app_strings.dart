@@ -9,7 +9,7 @@ class AppStrings {
 
   bool get isUrdu => locale.languageCode == 'ur';
 
-  String get appName => 'Saeed Traders';
+  String get appName => 'Karobar360';
 
   String get languageNames => isUrdu ? 'اردو · English' : 'Urdu · English';
 

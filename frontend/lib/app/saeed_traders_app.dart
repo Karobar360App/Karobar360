@@ -16,7 +16,7 @@ class SaeedTradersApp extends ConsumerWidget {
     final strings = AppStrings(locale);
 
     return MaterialApp(
-      title: 'Saeed Traders',
+      title: 'Karobar360',
       debugShowCheckedModeBanner: false,
       locale: locale,
       supportedLocales: const [Locale('en'), Locale('ur')],

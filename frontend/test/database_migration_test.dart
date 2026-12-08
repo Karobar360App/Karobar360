@@ -29,7 +29,113 @@ class _VersionFourDatabase extends LocalDatabase {
   int get schemaVersion => 4;
 }
 
+class _VersionFiveDatabase extends LocalDatabase {
+  _VersionFiveDatabase(super.executor);
+  @override
+  int get schemaVersion => 5;
+}
+
 void main() {
+  test(
+    'v5 financial migration preserves customer, supplier, product and ledger records',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'saeed-v6-migration-',
+      );
+      final file = File('${directory.path}${Platform.pathSeparator}v5.sqlite');
+      final legacy = _VersionFiveDatabase(NativeDatabase(file));
+      await CustomerRepository(legacy).save(
+        const CustomerDraft(
+          shopName: 'Saved Shop',
+          contactName: null,
+          phone: null,
+          address: null,
+          market: null,
+          creditLimitPaisa: null,
+          notes: null,
+          isActive: true,
+        ),
+      );
+      await SupplierRepository(legacy).save(
+        const SupplierDraft(
+          name: 'Saved Supplier',
+          contactName: null,
+          phone: null,
+          address: null,
+          market: null,
+          notes: null,
+          isActive: true,
+        ),
+      );
+      await legacy
+          .into(legacy.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'saved-v5-product',
+              name: 'Saved Product',
+              sku: 'SAVED-5',
+              purchasePricePaisa: 1200,
+              sellingPricePaisa: 1500,
+              baseUnit: 'Piece',
+              createdAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+            ),
+          );
+      final supplier = (await legacy.select(legacy.suppliers).getSingle());
+      await legacy
+          .into(legacy.supplierLedgerEntries)
+          .insert(
+            SupplierLedgerEntriesCompanion.insert(
+              id: 'saved-v5-ledger',
+              supplierId: supplier.id,
+              sourceType: 'historic',
+              sourceId: 'historic-1',
+              payableDeltaPaisa: const Value(4567),
+              occurredAt: DateTime.utc(2026, 1, 1),
+            ),
+          );
+      await legacy.customStatement('DROP TABLE payment_allocations');
+      await legacy.customStatement('DROP TABLE financial_entries');
+      await legacy.customStatement('DROP TABLE financial_accounts');
+      await legacy.close();
+
+      final upgraded = LocalDatabase(NativeDatabase(file));
+      try {
+        expect(
+          (await upgraded.select(upgraded.customers).getSingle()).shopName,
+          'Saved Shop',
+        );
+        expect(
+          (await upgraded.select(upgraded.suppliers).getSingle()).name,
+          'Saved Supplier',
+        );
+        expect(
+          (await upgraded.select(upgraded.products).getSingle())
+              .purchasePricePaisa,
+          1200,
+        );
+        expect(
+          (await upgraded.select(upgraded.supplierLedgerEntries).getSingle())
+              .payableDeltaPaisa,
+          4567,
+        );
+        expect(
+          (await upgraded.select(upgraded.financialAccounts).getSingle())
+              .ledgerCode,
+          'cash',
+        );
+        expect(await upgraded.select(upgraded.financialEntries).get(), isEmpty);
+        expect(
+          await upgraded.select(upgraded.paymentAllocations).get(),
+          isEmpty,
+        );
+      } finally {
+        await upgraded.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+
   test(
     'supplier and shop records persist after closing and reopening SQLite',
     () async {
@@ -265,6 +371,9 @@ void main() {
             ),
           );
       for (final table in [
+        'payment_allocations',
+        'financial_entries',
+        'financial_accounts',
         'sales_return_items',
         'sales_returns',
         'customer_ledger_entries',

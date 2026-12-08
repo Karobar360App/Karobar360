@@ -1,11 +1,11 @@
 # Accounting Rules and Local Transaction Posting
 
-**Status:** Local purchase, inventory, sales, delivery, invoicing and return posting are implemented. Central authority, user permissions and accountant approval are pending.
+**Status (2026-12-09):** FR-03 through FR-16 local workflows include purchase, inventory, sales, customer/supplier settlement, cashbook and expenses. Central authority, user permissions and accountant approval are pending.
 
 ## Invariants
 
 - Each journal balances in integer paisa. Financial code does not use binary floating point.
-- Supplier advances are assets separate from payables. A payment larger than payable is rejected; it must be recorded as an advance.
+- Supplier advances are assets separate from payables. Payments settle supplier balances first; excess is recorded as an advance. Customer advances are liabilities separate from receivables; excess collections remain advances, never sales income.
 - Purchase orders are operational intent and never affect stock or journals.
 - Only goods physically received post stock. Receipt, stock movement, supplier subledger, journal, audit event and idempotency result commit in one Drift/SQLite transaction.
 - Every locally posted purchase/stock record is marked `pending_server_validation`. Local SQLite checks do not substitute for future FastAPI/PostgreSQL validation.
@@ -15,6 +15,12 @@
 - Delivery, invoice, stock movement, inventory/COGS, receivable and any delivery settlement post atomically. Quantities delivered cannot exceed order balances.
 - Historical invoice selling rates, discounts, conversion factors and WAC cost snapshots are immutable. A later rate or cost change cannot rewrite an invoice.
 - A sales return must reference the original invoice and cannot exceed unreturned invoiced quantity. Stock is added only when goods are explicitly accepted.
+- Opening customer receivables, supplier payables and financial-account amounts use reasoned opening entries against Opening Equity. Master records do not expose editable balances.
+- Customer and supplier payments allocate oldest open invoices/receipts first. Balances that have no invoice/receipt reference (including verified opening udhaar) are settled against the party subledger; remaining cash is an advance.
+- Cash, bank, cheque, JazzCash and Easypaisa activity uses named accounts and integer-paisa journals. Account balances derive from journal lines, never stored editable totals.
+- Transfers debit one financial account and credit another. They do not post income or expense. Recovery of old udhaar debits cash and credits receivables; it does not post sales revenue or profit.
+- Expenses debit a named expense category and credit the selected financial account. Corrections create a linked reverse journal, subledger offsets where relevant, an audit reason and idempotency result. Source records are not deleted.
+- Financial entries, payment allocations, journals, party-ledger rows, idempotency and audit events are committed in the same SQLite transaction. Local entries stay `pending_server_validation` until backend acknowledgement.
 
 ## Implemented purchase journals
 
@@ -46,7 +52,22 @@ The old product schema had no opening-cost snapshot. Its one-time migration valu
 
 Customer advances and receivables use separate customer-ledger columns and separate control accounts. Delivery and payment journals are balanced independently; customer ledger totals are checked against their general-ledger control-account totals. A customer payment in excess of the receivable remains an advance and is not revenue.
 
-Sales return value uses the original invoice selling rate and allocated discount. Accepted goods return at the original invoice cost snapshot; unaccepted goods do not create a stock movement or reverse COGS. Cash refunds are capped at cash received directly against the invoice. The current workflow does not allocate later customer payments to individual invoices, so those later receipts cannot increase an invoice's local cash-refund allowance.
+## Customer and supplier settlement, accounts and expenses
+
+| Event | Debit | Credit |
+|---|---|---|
+| Customer payment to cash/bank/wallet | Selected financial account | Accounts Receivable up to the outstanding balance; Customer Advances for excess |
+| Supplier payment from cash/bank/wallet | Supplier Payables up to the outstanding balance; Supplier Advances for excess | Selected financial account |
+| Customer opening udhaar | Accounts Receivable | Opening Equity |
+| Supplier opening payable | Opening Equity | Supplier Payables |
+| Financial-account opening amount | Selected financial account | Opening Equity |
+| Transfer between accounts | Destination financial account | Source financial account |
+| Expense | Expense category | Selected financial account |
+| Reversal/correction | Inverse of the source journal | Inverse of the source journal |
+
+Invoice and receipt allocations are append-only references. FIFO is the current local default; all selected amounts remain bounded by the party's reconciled control balance. Returned invoice/receipt credits reduce the available document balance. Existing aggregate payments remain reconcilable without fabricating historic invoice allocations.
+
+Sales return value uses the original invoice selling rate and allocated discount. Accepted goods return at the original invoice cost snapshot; unaccepted goods do not create a stock movement or reverse COGS. Cash refunds are capped at cash received directly against the invoice. Later customer collections are FIFO allocated to open invoices but do not increase that invoice's direct-cash refund allowance.
 
 ## Costing and exact values
 
@@ -59,4 +80,4 @@ Sales return value uses the original invoice selling rate and allocated discount
 
 ## Remaining decisions and scope
 
-Tax, financial-year and period locking, cash/bank account setup, account-opening balances, warehouse/batch/expiry policy, backdating, and central payment allocation rules require accountant/business decisions. Separate goods receipt followed by a later supplier invoice is not implemented; the current local form posts actual receipt and invoice atomically. There is no FastAPI/PostgreSQL backend or synchronization acknowledgement yet: all local financial records remain visibly pending authoritative server validation. Sales invoice corrections are currently made through linked sales returns; a separate invoice reversal workflow and invoice-level allocation of later customer payments are future accounting work.
+Tax, financial-year and period locking, warehouse/batch/expiry policy, backdating, and authoritative central payment-allocation rules require accountant/business decisions. Separate goods receipt followed by a later supplier invoice is not implemented; the local purchase form posts actual receipt and invoice atomically. There is no FastAPI/PostgreSQL backend or synchronization acknowledgement yet: all local financial records remain visibly pending authoritative server validation. Sales invoice corrections are currently made through linked sales returns. Customer and supplier payments allocate FIFO in the local workflow; user-directed allocation editing and server-side allocation policies remain future work.
