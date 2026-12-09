@@ -672,7 +672,7 @@ Future<void> _paymentDialog(
       );
     }
     if (context.mounted) {
-      _message(context, 'Saved locally · pending server validation');
+      _message(context, 'Saved on this device');
     }
   } catch (e) {
     if (context.mounted) _message(context, e.toString());
@@ -1034,7 +1034,7 @@ Widget _entryTile(FinancialEntry row, bool urdu) {
     ),
     title: Text(_title(row, urdu)),
     subtitle: Text(
-      '${_day(row.occurredAt)} · ${row.method ?? row.category ?? ''}$settlement · ${row.validationState}',
+      '${_day(row.occurredAt)} · ${row.method ?? row.category ?? ''}$settlement · ${urdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
     ),
     trailing: Text('Rs ${_money(row.amountPaisa)}'),
   );

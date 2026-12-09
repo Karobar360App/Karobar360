@@ -1,49 +1,32 @@
 # Karobar360 Product Roadmap
 
-This roadmap sequences commercial readiness around correctness and recoverability. It is directional; a phase is complete only when its release gates in `RELEASE_PLAN.md` pass. No dates are promises.
+Karobar360 is an offline-first local business product for desktop and mobile. The app must remain useful without accounts, internet, hosted services or background network work. Existing Drift/SQLite workflows and records take priority over new capabilities.
 
 ## Current foundation
 
-- Flutter/Riverpod client and Drift/SQLite migrations.
-- Local FR-03–FR-16 product, inventory, purchase, sales, party, khata and cashbook workflows.
-- Exact paisa arithmetic, double-entry journals, idempotency, audit events, rollback/reversal rules and reconciliation tests.
-- Local financial commands remain `pending_server_validation`. A single-device offline app is not yet a multi-tenant commercial service.
+- Flutter/Riverpod client with local Drift/SQLite persistence.
+- Local product, inventory, purchase, sales, customer/supplier, khata, payment, cashbook, expense and returns workflows.
+- Exact paisa arithmetic, double-entry journals, idempotency, audit events, transaction rollback and reconciliation.
+- No remote authentication, API, server, sync queue or account prerequisite.
 
-## Phase A — Reliable commercial MVP (next)
+## Phase A — Reliable offline commercial MVP
 
-1. **Security and service foundation:** threat model, real registration/sign-in, tenant membership and server-side role checks, tenant-isolated API/database, device/session revocation, secrets management and privacy/data terms.
-2. **Authoritative accounting sync:** API and PostgreSQL modular monolith; idempotent validation/posting, command acknowledgements, conflict review, safe retries, audit identity and server/client reconciliation. Preserve local-first use and existing SQLite records.
-3. **Operations and recovery:** encrypted backups with separately controlled keys; automated restore drills; export/retention/deletion policy; monitoring, incident response and support runbooks. No production onboarding before recoverability is demonstrated.
-4. **Core commercial usability:** tenant-scoped business branding, stable Urdu/English/Roman Urdu localization, document numbering/printing, accessible onboarding and support diagnostics.
-5. **Release hardening:** migration and tenant-isolation suites, device/browser QA, performance, security review, privacy review, CI and signed release process. Subscription entitlements may be modeled but remain inactive.
+1. **Protect and recover user data:** documented portable exports, encrypted user-controlled backups, restore drills, migration safety and clear recovery guidance.
+2. **Finish local workflows:** reporting/daily close, numbering and printable documents, accessible onboarding, dependable search and error recovery.
+3. **Localization and device quality:** Urdu/English flows and RTL, practical Roman Urdu support, Windows/Android/iOS target-device QA and offline Web checks where supported.
+4. **Commercial readiness:** privacy/security review for on-device records, support and incident procedures, signed desktop/mobile releases, dependable update and rollback process.
 
-## Phase B — Adoption and integrations
+## Later, only if locally useful
 
-- Barcode-assisted product lookup with manual fallback.
-- User-initiated WhatsApp/share-sheet documents, then a provider integration only after consent, authentication, delivery-state and cost controls are verified.
-- Payment initiation/reconciliation with signed idempotent callbacks only after a provider and legal/security review.
-- Optional digital storefront: tenant-approved catalog first; web orders remain drafts until the same authoritative stock/accounting posting rules accept them.
-- Multi-branch locations with explicit branch permissions, linked stock transfers and branch/consolidated reconciliation.
-- Additional currency, locale, tax and calendar support with documented per-market accounting rules.
-
-## Phase C — Assisted intelligence
-
-- Paper-register OCR that produces provenance-bearing, confidence-labeled drafts for human correction.
-- Urdu, Roman Urdu and English voice entry that produces reviewed form suggestions.
-- Recovery intelligence based on real invoice aging and consented reminders.
-- Cash-flow forecasting based on reconciled records and explicit assumptions.
-- Explainable business health indicators with versioned formulas, coverage and uncertainty.
-- AI Business Advisor only with tenant opt-in, approved data-processing terms, source attribution, measurable quality, cost controls and human confirmation. Advice never posts transactions.
-
-## Phase D — Commercial scaling
-
-- Optional subscription entitlements and billing after product-market, support, compliance, tax and cancellation decisions are approved. Do not enable paid services as part of technical readiness.
-- Scale, localization, enterprise identity, retention and regional hosting only in response to validated customer needs and an operations/security review.
+- Barcode lookup with manual fallback.
+- User-initiated share-sheet documents; external messaging or payment integrations are not core dependencies.
+- Multi-location workflows with explicit stock movement and reconciliation rules.
+- OCR/voice/analytics only as optional, transparent local capabilities with real data sources and human confirmation. No fabricated metrics or automatic financial postings.
 
 ## Prioritization rules
 
-- Protect existing records, schema history and accounting invariants before feature breadth.
-- Ship only capabilities with real data sources, explicit states and repeatable tests. No fabricated analytics, pretend AI, sample financial transactions or simulated sign-in.
-- Distinguish local provisional state from server-validated posting in every UI, report and export.
-- Gate any third-party transfer of personal or financial data behind opt-in and documented retention/security review.
-- Reassess sequencing through user research with Pakistani wholesale traders; do not infer demand from fabricated usage metrics.
+- No network requirement for core operations and no automatic transfer of customer/business data.
+- Preserve existing records, additive schema history and accounting invariants.
+- Every posting is durable locally before success is shown; errors remain explicit.
+- Reports derive only from actual local records. No sample transactions, simulated sign-in, pretend synchronization or invented analytics.
+- Backups are not considered complete until a restore is demonstrated.

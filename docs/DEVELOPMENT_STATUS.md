@@ -1,6 +1,8 @@
 # Development Status
 
-Updated 2026-12-09. Current delivery: FR-03 through FR-16 local product, party, pricing, inventory, purchase, sales, payment, khata, cashbook, expense and returns workflows.
+Updated 2026-12-10. **Current direction: offline-only desktop/mobile Karobar360.** The app starts directly into its local Drift/SQLite workspace. Online auth, email verification, API, backend services and automatic synchronization have been removed; no local financial records are sent remotely. Historical entries below describe implementation at the time and are not the current architecture.
+
+Current local delivery includes FR-03 through FR-16 product, party, pricing, inventory, purchase, sales, payment, khata, cashbook, expense and returns workflows.
 
 Before this phase, the source tree was backed up to `backups/source-baseline-pre-fr12-20261209.zip` and the reviewed local-only Git baseline was committed as `4f63a30`. No external remote or push was used. The baseline excluded local databases, credentials, backups and build output.
 
@@ -60,10 +62,35 @@ See [SRS_COVERAGE.md](SRS_COVERAGE.md) for the requirement matrix and final veri
 
 - Product identity and requirements updated to Karobar360 SRS v3.0. Saeed Traders remains the initial business context; local FR-03–FR-16 behavior and database records are preserved.
 - Added root-level product roadmap, commercial strategy and release plan, plus a read-only-permissions Flutter CI workflow for formatting, Drift generation verification, analysis, tests, Web debug build and Android debug APK.
-- Documentation separates currently delivered local features from planned commercial platform capabilities. No authentication, tenant service, AI, OCR, voice, payment, WhatsApp API, storefront, managed backup or subscription billing is claimed or configured.
+- Documentation separates delivered local features from planned commercial capabilities. No AI, OCR, voice, payment gateway, WhatsApp API, storefront, managed backup or subscription billing is claimed or configured.
 - Fresh local verification after the Karobar360 title change: full `flutter test` PASS (57 passed, 1 browser-only test skipped), `dart format --output=none --set-exit-if-changed lib test` PASS (36 files, none changed), `flutter analyze` PASS (no issues), `flutter build web --debug` PASS and `flutter build apk --debug` PASS.
 - Drift tests emit the existing debug warning when multiple `LocalDatabase` instances reuse a query executor in file-backed tests; this run still passed. No database data was changed by the documentation work.
 - CI workflow syntax was manually reviewed. Automated YAML parsing was unavailable because PyYAML is not installed; the workflow itself has not run on GitHub.
 - Maintained preview HTTP check: PASS, index, current JS bundle, SQLite WASM and Drift worker each returned HTTP 200. The served JS SHA-256 matched the newly built local bundle and contained `Karobar360`. Interactive Chrome runtime remains BLOCKED as recorded above.
-- Git evidence: local reviewed baseline `4f63a30`; no remote configured and connected GitHub repository access exposes no Karobar360/Saeed Traders private repository. No push was made. A private remote and actual GitHub CI execution remain BLOCKED pending repository access/creation.
-- Commercial MVP remains BLOCKED on production identity and tenant isolation, authoritative sync/posting, encrypted recoverable backups, operational/legal review, and verified interactive Chrome runtime. See [RELEASE_PLAN.md](../RELEASE_PLAN.md).
+- Git evidence at that earlier point: local reviewed baseline `4f63a30`; no remote configured. (Updated below: repository access was subsequently established.)
+
+## Historical multi-tenant experiment (2026-12-09; retired 2026-12-10)
+
+- Inspected the existing Drift v6 application and preserved the committed baseline `169f79a` and current local financial data. Added Drift schema v7 with an additive local business profile and v6→v7 migration; prior product and transaction tables are not rewritten.
+- Added editable local business name, address, currency, timezone, language/preferences, logo and stamp with PNG/JPEG validation and 1 MB cap. The settings screen is integrated in navigation. This local profile is not yet connected to authenticated server accounts.
+- Backend/authentication/tenant service code was briefly added and later removed in the offline-only pivot.
+- PostgreSQL tenant policies, financial endpoints and backend tests were also removed; no live service was deployed.
+- Private repository connected: [Karobar360 on GitHub](https://github.com/Waqashaider512/Karobar360). Verified base commit `169f79a` is on `main`; no new implementation commit has been pushed.
+- GitHub reports the baseline push workflow ended in `startup_failure` with zero jobs. No Actions checks have run for this implementation batch.
+
+### Verification for this batch
+
+- Prior Python syntax checks passed, while PostgreSQL pytest collection was blocked on this host. The backend source has since been deleted.
+- Dart format check: PASS (39 files, no changes); `flutter analyze`: PASS (no issues); full `flutter test`: PASS (61 passed, 1 browser-only skip). The v6→v7 migration target passed after adding preservation checks for existing stock movements and financial entries.
+- Drift generation succeeded earlier in this batch: PASS; generated `local_database.g.dart` includes schema v7. A later repeat generation attempt stopped producing output during analysis and was interrupted; no schema changes followed the successful generation.
+- `git diff --check`: PASS after running with the repository-scoped safe-directory option. Git global safety configuration was not changed.
+- Flutter Web debug build: PASS after the Karobar360 page title/manifest update. Android debug APK build: PASS. The maintained preview at `http://127.0.0.1:5500/frontend/build/web/` serves its index, bootstrap, current JavaScript bundle, SQLite WASM and Drift worker (HTTP 200 each). Interactive browser runtime is unverified in this batch.
+- CI has not run for this implementation. Changes remain uncommitted/unpushed because genuine PostgreSQL integration tests are blocked. No local legacy business records were uploaded or assigned a server tenant. A full preview JS download timed out partway through; no current bundle hash equality is claimed.
+
+The former online backend/authentication experiment was retired in the 2026-12-10 offline-only pivot. Commercial MVP remains gated on encrypted local backups and verified restore, export, production-target desktop/mobile QA, privacy/support procedures and signed release readiness. See [RELEASE_PLAN.md](../RELEASE_PLAN.md).
+
+## Retired online authentication implementation (2026-12-10)
+
+- Online registration, token storage, email verification, business selection and backend APIs were removed as they conflicted with the offline-only product requirement.
+- All remote token storage and selected-business credential code was removed.
+- Local Drift data and schema were retained; this pivot does not reset or upload them. The previous focused auth tests were removed with the online implementation.

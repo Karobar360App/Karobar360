@@ -299,7 +299,7 @@ class SupplierProfilePage extends ConsumerWidget {
                           leading: const Icon(Icons.receipt),
                           title: Text(receipt.invoiceNumber),
                           subtitle: Text(
-                            '${receipt.validationState} · ${receipt.receivedAt.toLocal()}',
+                            '${t('Saved on this device', 'اس آلے میں محفوظ')} · ${receipt.receivedAt.toLocal()}',
                           ),
                           trailing: Text(_paisa(receipt.totalPaisa)),
                         ),
@@ -327,7 +327,7 @@ class SupplierProfilePage extends ConsumerWidget {
                   ),
                   title: Text(_ledgerLabel(entry.sourceType)),
                   subtitle: Text(
-                    '${entry.occurredAt.toLocal()} · ${t('Pending server validation', 'سرور کی تصدیق باقی')}',
+                    '${entry.occurredAt.toLocal()} · ${t('Saved on this device', 'اس آلے میں محفوظ')}',
                   ),
                   trailing: Text(
                     entry.payableDeltaPaisa != 0

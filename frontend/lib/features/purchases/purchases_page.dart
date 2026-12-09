@@ -33,8 +33,8 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
               padding: const EdgeInsets.all(12),
               child: Text(
                 ur
-                    ? 'مقامی اندراج · سرور کی تصدیق باقی'
-                    : 'Local record · Pending authoritative server validation',
+                    ? 'خریداری مقامی طور پر محفوظ ہے'
+                    : 'Purchases are saved on this device',
               ),
             ),
           ),
@@ -138,7 +138,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                         leading: const Icon(Icons.receipt_long),
                         title: Text(receipt.invoiceNumber),
                         subtitle: Text(
-                          '${ur ? 'کل' : 'Total'}: ${_money(receipt.totalPaisa)} · ${ur ? 'تصدیق باقی' : 'Pending server validation'}',
+                          '${ur ? 'کل' : 'Total'}: ${_money(receipt.totalPaisa)} · ${ur ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -657,8 +657,8 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
           SnackBar(
             content: Text(
               ur
-                  ? 'محفوظ ہوگیا · سرور کی تصدیق باقی'
-                  : 'Saved · pending server validation',
+                  ? 'اس آلے میں محفوظ ہوگیا'
+                  : 'Saved on this device',
             ),
           ),
         );
@@ -794,8 +794,8 @@ class InventoryPage extends ConsumerWidget {
               padding: const EdgeInsets.all(12),
               child: Text(
                 isUrdu
-                    ? 'موجودہ مقامی اسٹاک · سرور کی تصدیق باقی'
-                    : 'Current local stock · Pending server validation',
+                    ? 'موجودہ مقامی اسٹاک'
+                    : 'Current local stock',
               ),
             ),
           ),

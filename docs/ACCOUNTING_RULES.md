@@ -1,6 +1,6 @@
 # Accounting Rules and Local Transaction Posting
 
-**Status (2026-12-09):** FR-03 through FR-16 local workflows include purchase, inventory, sales, customer/supplier settlement, cashbook and expenses. Central authority, user permissions and accountant approval are pending.
+**Status (2026-12-10):** FR-03 through FR-16 local workflows include purchase, inventory, sales, customer/supplier settlement, cashbook and expenses. The local Drift database is the product's only transaction store; there is no remote authority or server acknowledgement.
 
 ## Invariants
 
@@ -8,7 +8,7 @@
 - Supplier advances are assets separate from payables. Payments settle supplier balances first; excess is recorded as an advance. Customer advances are liabilities separate from receivables; excess collections remain advances, never sales income.
 - Purchase orders are operational intent and never affect stock or journals.
 - Only goods physically received post stock. Receipt, stock movement, supplier subledger, journal, audit event and idempotency result commit in one Drift/SQLite transaction.
-- Every locally posted purchase/stock record is marked `pending_server_validation`. Local SQLite checks do not substitute for future FastAPI/PostgreSQL validation.
+- Purchase/stock/financial postings commit locally in one transaction. Legacy validation-state columns are retained for compatibility and do not indicate pending network synchronization.
 - Stock/journal movements and receipt/return source snapshots are append-only. Corrections use an offset/reversal with a reason and original reference. Stale receipt reversals are rejected if later stock movements exist.
 - Negative stock is rejected. Adjustments/damage require an explanatory reason.
 - A draft or confirmed order is not a sale and has no stock or revenue effect. An order advance is a customer liability until applied to a posted invoice.
@@ -20,7 +20,7 @@
 - Cash, bank, cheque, JazzCash and Easypaisa activity uses named accounts and integer-paisa journals. Account balances derive from journal lines, never stored editable totals.
 - Transfers debit one financial account and credit another. They do not post income or expense. Recovery of old udhaar debits cash and credits receivables; it does not post sales revenue or profit.
 - Expenses debit a named expense category and credit the selected financial account. Corrections create a linked reverse journal, subledger offsets where relevant, an audit reason and idempotency result. Source records are not deleted.
-- Financial entries, payment allocations, journals, party-ledger rows, idempotency and audit events are committed in the same SQLite transaction. Local entries stay `pending_server_validation` until backend acknowledgement.
+- Financial entries, payment allocations, journals, party-ledger rows, idempotency and audit events are committed in the same SQLite transaction.
 
 ## Implemented purchase journals
 
@@ -80,4 +80,4 @@ Sales return value uses the original invoice selling rate and allocated discount
 
 ## Remaining decisions and scope
 
-Tax, financial-year and period locking, warehouse/batch/expiry policy, backdating, and authoritative central payment-allocation rules require accountant/business decisions. Separate goods receipt followed by a later supplier invoice is not implemented; the local purchase form posts actual receipt and invoice atomically. There is no FastAPI/PostgreSQL backend or synchronization acknowledgement yet: all local financial records remain visibly pending authoritative server validation. Sales invoice corrections are currently made through linked sales returns. Customer and supplier payments allocate FIFO in the local workflow; user-directed allocation editing and server-side allocation policies remain future work.
+Tax, financial-year and period locking, warehouse/batch/expiry policy, backdating and payment-allocation rules require accountant/business decisions. Separate goods receipt followed by a later supplier invoice is not implemented; the local purchase form posts actual receipt and invoice atomically. Sales invoice corrections are currently made through linked sales returns. Customer and supplier payments allocate FIFO in the local workflow; user-directed allocation editing remains future work.

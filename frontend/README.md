@@ -1,16 +1,12 @@
-# saeed_traders
+# Karobar360 Flutter client
 
-A new Flutter project.
+## Run
 
-## Getting Started
+Run the client from this directory; no server or network connection is required:
 
-This project is a starting point for a Flutter application.
+```powershell
+flutter pub get
+flutter run -d chrome
+```
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Business, inventory and financial data are stored locally in Drift/SQLite. The app has no online login, email-verification, backend, or synchronization requirement. No local records are uploaded. Preserve existing database files and use documented, verified export/backup procedures when they are implemented.

@@ -1,6 +1,6 @@
 # SAEED TRADERS — Project Master Specification
 
-This document preserves the planned scope and safeguards for the full product. The current Phase 01 deliverable is only the Flutter application foundation and shell. A listed module is a plan, not a claim that the functionality exists.
+This document preserves product modules and safeguards. **Current product direction (2026-12-10):** Karobar360 is an offline-only desktop/mobile application using local Drift/SQLite storage. Online accounts, backend APIs, central databases and device synchronization are out of scope and supersede conflicting legacy text below. A listed module is a plan, not a claim that the functionality exists.
 
 ## Planned business modules
 
@@ -24,8 +24,8 @@ This document preserves the planned scope and safeguards for the full product. T
 18. **Payment Recovery and Reminders** — overdue balances, oldest unpaid item, follow-up notes and user-confirmed messaging only.
 19. **Smart Business Warnings** — losses, overdue balances, credit limits, low stock, unusual costs/adjustments and backup/sync errors.
 20. **Reports and Daily Closing** — sales, collections, purchases, expenses, stock, ledgers, cashbook and close/reconciliation reports.
-21. **Staff and Permissions** — role-based, server-enforced access with sensitive-action controls and audit trail.
-22. **Security, Backup and Synchronization** — session/device revocation, offline queue, conflicts, verified encrypted backups, recovery and archives.
+21. **Staff and Permissions** — local operator permissions only if implemented and enforced in the app; no server roles.
+22. **Security, Backup and Recovery** — device-local data protection, user-controlled encrypted backup, restore verification and portable archives; no remote sync.
 
 ## Non-negotiable requirements
 
@@ -37,8 +37,8 @@ This document preserves the planned scope and safeguards for the full product. T
 - Never silently edit or delete posted financial or stock records.
 - Report daily sales, gross profit, net profit and cash movement as distinct measures. Collections are not new sales.
 - Show loss warnings and overdue payment reminders based on actual records.
-- Keep offline-created transactions visible as pending until server acknowledgement.
-- Detect conflicts and duplicates; never silently use last-write-wins for financial records.
+- Keep core workflows available without network access; financial transactions commit locally and atomically.
+- Detect duplicate local posting; no remote conflict or last-write-wins sync mechanism is part of the product.
 - Encrypt independent backups and test restoration. Target the 3-2-1-1-0 backup strategy.
 - Treat 30-year archival as a retention objective supported by periodic migration and restore verification, not a guarantee.
 - Preserve portable records using SQLite and open exports such as CSV, JSON and PDF/A where feasible.
@@ -56,6 +56,6 @@ This document preserves the planned scope and safeguards for the full product. T
 - Business timezone: Asia/Karachi.
 - Platforms: Windows desktop, Android, iOS and Web.
 - UI languages: Urdu and English.
-- Central database target: PostgreSQL; local offline storage must be platform compatible.
+- Local database: SQLite + Drift, with platform-compatible persistence.
 
 See `SRS.md` for the complete source requirements and `ARCHITECTURE.md` for the proposed technical boundaries.

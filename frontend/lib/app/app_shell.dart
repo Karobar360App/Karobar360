@@ -7,6 +7,7 @@ import '../features/suppliers/suppliers_page.dart';
 import '../features/purchases/purchases_page.dart';
 import '../features/sales/sales_page.dart';
 import '../features/payments/financial_page.dart';
+import '../features/settings/business_profile_page.dart';
 import '../shared/widgets/empty_state.dart';
 import 'app_destination.dart';
 
@@ -112,6 +113,9 @@ class _AppShellState extends State<AppShell> {
                           isUrdu: _isUrdu,
                           initialTab: 1,
                         ),
+                        AppDestination.settings => BusinessProfilePage(
+                          isUrdu: _isUrdu,
+                        ),
                         _ => _ModulePlaceholder(
                           destination: destinations[_selectedIndex],
                           isUrdu: _isUrdu,
@@ -124,6 +128,7 @@ class _AppShellState extends State<AppShell> {
       },
     );
   }
+
 }
 
 class _MobileDrawer extends StatelessWidget {

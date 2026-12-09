@@ -135,7 +135,7 @@ void main() {
   });
 
   testWidgets(
-    'purchase destination exposes orders and pending validation status',
+    'purchase destination exposes orders and local-only status',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
@@ -149,7 +149,7 @@ void main() {
       expect(find.text('New order'), findsOneWidget);
       expect(find.text('Record receipt'), findsOneWidget);
       expect(
-        find.textContaining('Pending authoritative server validation'),
+        find.text('Purchases are saved on this device'),
         findsOneWidget,
       );
     },
@@ -182,6 +182,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Record expense'), findsOneWidget);
   });
+
+  testWidgets(
+    'business settings edit and persist the offline workspace profile',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await pumpApp(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Set up your business'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('business-name')),
+        'Test Shop',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('business-profile-save')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('business-profile-save')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Business profile saved on this device.'),
+        findsOneWidget,
+      );
+      expect(
+        await _widgetDatabases.last
+            .select(_widgetDatabases.last.localBusinessProfile)
+            .getSingle()
+            .then((profile) => profile.name),
+        'Test Shop',
+      );
+    },
+  );
 
   testWidgets(
     'sales destination exposes orders, delivery, and invoice history',

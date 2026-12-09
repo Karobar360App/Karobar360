@@ -1,11 +1,11 @@
 {
-    "name": "Saeed Traders",
-    "short_name": "Saeed Traders",
+    "name": "Karobar360",
+    "short_name": "Karobar360",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FAF9F5",
     "theme_color": "#174B3A",
-    "description": "Offline-first wholesale business management for Saeed Traders.",
+    "description": "Offline-first wholesale business management for Karobar360.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

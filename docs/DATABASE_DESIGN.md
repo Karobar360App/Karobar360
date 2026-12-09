@@ -1,8 +1,8 @@
-# Database Design Proposal
+# Database Design Proposal (Historical)
 
-**Status:** The central PostgreSQL design remains proposed. Local Drift schema v4 now implements products, suppliers, customers/pricing and the offline inventory/purchase posting foundation described below.
+**Status:** This document describes a retired hosted/PostgreSQL proposal and earlier implementation phases. It is not the current architecture. Karobar360 is an offline-only application using local Drift/SQLite; no central PostgreSQL, server validation, API, or synchronization is part of the product. The historic phase notes below must not be used as current operational guidance.
 
-## Design principles
+## Historical hosted-design principles
 
 - PostgreSQL is the central source of truth after synchronization; local stores are client working copies.
 - Use UUID primary keys and a required `business_id` on business-owned rows.
@@ -95,6 +95,6 @@ Drift schema v3 added append-only stock movements, balanced journal headers/line
 
 Quantity and conversion columns store millionths. Money is integer paisa. Moving-average unit cost stores micro-paisa per base unit. Supplier payable and advance balances are projections from append-only ledger rows, and inventory summary is a projection of stock movements. No master-row balance is user-editable.
 
-Receipt posting writes the invoice/receipt, line snapshots, stock movement, supplier payable/advance deltas, balanced journal, audit record and unique idempotency result in a single SQLite transaction. Unique supplier/invoice number and idempotency constraints prevent duplicate local posting. Foreign keys restrict deleting products, suppliers, receipts or journals that have dependent history. Every local financial record is marked pending server validation; no central backend exists yet.
+Receipt posting writes the invoice/receipt, line snapshots, stock movement, supplier payable/advance deltas, balanced journal, audit record and unique idempotency result in a single SQLite transaction. Unique supplier/invoice number and idempotency constraints prevent duplicate local posting. Foreign keys restrict deleting products, suppliers, receipts or journals that have dependent history. Historical implementation phases used a `pending_server_validation` database default. That legacy field remains for schema compatibility only; current UI describes records as saved locally, and there is no server validation or sync queue.
 
 The current workflow records actual goods receipt and supplier invoice together. Separate receipt-before-bill accrual and its goods-received-not-invoiced control account remain a future schema/API extension, rather than being represented by a fake accrued balance.

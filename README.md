@@ -1,6 +1,6 @@
 # Karobar360
 
-Karobar360 is an offline-first business management platform in development. The current Flutter app preserves the Saeed Traders workflow and has locally persisted product, inventory, purchase, sales, party-ledger and financial modules (FR-03–FR-16). Local financial postings are provisional and marked `pending_server_validation`; there is no authoritative hosted backend or production authentication yet.
+Karobar360 is a local-first business management product for desktop and mobile, designed to operate without an account, network connection or hosted service. The Flutter app preserves the Saeed Traders workflow and stores product, inventory, purchase, sales, party-ledger and financial records locally in Drift/SQLite (FR-03–FR-16).
 
 ## Run the app
 
@@ -26,4 +26,4 @@ The Windows desktop runner needs Visual Studio with the **Desktop development wi
 - [SRS coverage and verification evidence](docs/SRS_COVERAGE.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 
-No live authentication, hosted synchronization, AI service, payment processor, subscription billing, or production backup service is configured. Never commit credentials, customer/business records, database files, backup archives, signing keys or build output. CI is limited to source validation and tests; it does not deploy or provision paid services.
+There is no backend, online sign-in, email verification, remote synchronization or payment service in this product. Local financial records stay on the device and are not represented as server-validated. Backups and exports must be user-controlled and recoverable before commercial release. Never commit credentials, customer/business records, database files, backup archives, signing keys or build output. CI validates source; it does not deploy or provision paid services.

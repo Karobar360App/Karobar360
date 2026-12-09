@@ -35,6 +35,12 @@ class _VersionFiveDatabase extends LocalDatabase {
   int get schemaVersion => 5;
 }
 
+class _VersionSixDatabase extends LocalDatabase {
+  _VersionSixDatabase(super.executor);
+  @override
+  int get schemaVersion => 6;
+}
+
 void main() {
   test(
     'v5 financial migration preserves customer, supplier, product and ledger records',
@@ -129,6 +135,88 @@ void main() {
           await upgraded.select(upgraded.paymentAllocations).get(),
           isEmpty,
         );
+      } finally {
+        await upgraded.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+
+  test(
+    'v6 upgrade attaches a local business profile without changing existing products',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'saeed-v7-migration-',
+      );
+      final file = File(
+        '${directory.path}${Platform.pathSeparator}migration-v6.sqlite',
+      );
+      final legacy = _VersionSixDatabase(NativeDatabase(file));
+      await legacy
+          .into(legacy.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'v6-existing-product',
+              name: 'Historic Stock',
+              sku: 'V6-KEEP',
+              purchasePricePaisa: 4321,
+              sellingPricePaisa: 5678,
+              baseUnit: 'Piece',
+              createdAt: DateTime.utc(2026, 1),
+              updatedAt: DateTime.utc(2026, 1),
+            ),
+          );
+      await legacy
+          .into(legacy.stockMovements)
+          .insert(
+            StockMovementsCompanion.insert(
+              id: 'v6-stock-movement',
+              productId: 'v6-existing-product',
+              sourceType: 'historic_receipt',
+              sourceId: 'v6-receipt-1',
+              quantityDeltaMicros: 2000000,
+              valueDeltaPaisa: 8642,
+              averageCostPaisaPerUnitMicros: 4321000000,
+              occurredAt: DateTime.utc(2026, 1, 2),
+            ),
+          );
+      await legacy
+          .into(legacy.financialEntries)
+          .insert(
+            FinancialEntriesCompanion.insert(
+              id: 'v6-financial-entry',
+              kind: 'expense',
+              amountPaisa: 2500,
+              category: const Value('rent'),
+              occurredAt: DateTime.utc(2026, 1, 3),
+            ),
+          );
+      await legacy.customStatement('DROP TABLE local_business_profile');
+      await legacy.close();
+
+      final upgraded = LocalDatabase(NativeDatabase(file));
+      try {
+        final product = await (upgraded.select(
+          upgraded.products,
+        )..where((row) => row.id.equals('v6-existing-product'))).getSingle();
+        final profile = await upgraded
+            .select(upgraded.localBusinessProfile)
+            .getSingle();
+        expect(product.sku, 'V6-KEEP');
+        expect(product.sellingPricePaisa, 5678);
+        expect(
+          (await upgraded.select(upgraded.stockMovements).getSingle())
+              .valueDeltaPaisa,
+          8642,
+        );
+        expect(
+          (await upgraded.select(upgraded.financialEntries).getSingle())
+              .amountPaisa,
+          2500,
+        );
+        expect(profile.name, 'Saeed Traders');
+        expect(profile.businessId, 'legacy-saeed-traders');
+        expect(profile.onboardingComplete, isTrue);
       } finally {
         await upgraded.close();
         await directory.delete(recursive: true);

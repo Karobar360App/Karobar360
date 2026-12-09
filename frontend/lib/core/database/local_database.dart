@@ -6,6 +6,30 @@ part 'local_database.g.dart';
 const quantityScale = 1000000;
 const paisaPerRupee = 100;
 
+/// Single local workspace profile. Hosted accounts and memberships live in
+/// PostgreSQL; this row holds the offline workspace's editable branding.
+class LocalBusinessProfile extends Table {
+  TextColumn get id => text()();
+  TextColumn get businessId => text().unique()();
+  TextColumn get name => text().withDefault(const Constant(''))();
+  TextColumn get address => text().nullable()();
+  BlobColumn get logoData => blob().nullable()();
+  BlobColumn get stampData => blob().nullable()();
+  IntColumn get brandColorArgb => integer().nullable()();
+  TextColumn get currencyCode => text().withDefault(const Constant('PKR'))();
+  TextColumn get timezone =>
+      text().withDefault(const Constant('Asia/Karachi'))();
+  TextColumn get language => text().withDefault(const Constant('en'))();
+  TextColumn get preferencesJson => text().withDefault(const Constant('{}'))();
+  BoolColumn get onboardingComplete =>
+      boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 class Products extends Table {
   TextColumn get id => text()();
   TextColumn get name => text().withLength(min: 1, max: 160)();
@@ -522,6 +546,7 @@ class PaymentAllocations extends Table {
 
 @DriftDatabase(
   tables: [
+    LocalBusinessProfile,
     Products,
     ProductUnits,
     Suppliers,
@@ -569,12 +594,21 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
+      final now = DateTime.now().toUtc();
+      await into(localBusinessProfile).insert(
+        LocalBusinessProfileCompanion.insert(
+          id: 'current',
+          businessId: 'local-unregistered-business',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
       await into(financialAccounts).insert(
         FinancialAccountsCompanion.insert(
           id: 'default-cash',
@@ -698,6 +732,31 @@ class LocalDatabase extends _$LocalDatabase {
               kind: 'cash',
               ledgerCode: 'cash',
               createdAt: DateTime.utc(2000),
+            ),
+          );
+        }
+      }
+      if (from < 7) {
+        final existing = await customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+          variables: const [Variable<String>('local_business_profile')],
+        ).get();
+        if (existing.isEmpty) {
+          await m.createTable(localBusinessProfile);
+        }
+        final profile = await (select(
+          localBusinessProfile,
+        )..where((row) => row.id.equals('current'))).getSingleOrNull();
+        if (profile == null) {
+          final now = DateTime.now().toUtc();
+          await into(localBusinessProfile).insert(
+            LocalBusinessProfileCompanion.insert(
+              id: 'current',
+              businessId: 'legacy-saeed-traders',
+              name: const Value('Saeed Traders'),
+              onboardingComplete: const Value(true),
+              createdAt: now,
+              updatedAt: now,
             ),
           );
         }

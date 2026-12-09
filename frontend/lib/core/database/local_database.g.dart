@@ -3,6 +3,830 @@
 part of 'local_database.dart';
 
 // ignore_for_file: type=lint
+class $LocalBusinessProfileTable extends LocalBusinessProfile
+    with TableInfo<$LocalBusinessProfileTable, LocalBusinessProfileData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalBusinessProfileTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _businessIdMeta = const VerificationMeta(
+    'businessId',
+  );
+  @override
+  late final GeneratedColumn<String> businessId = GeneratedColumn<String>(
+    'business_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _addressMeta = const VerificationMeta(
+    'address',
+  );
+  @override
+  late final GeneratedColumn<String> address = GeneratedColumn<String>(
+    'address',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _logoDataMeta = const VerificationMeta(
+    'logoData',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> logoData = GeneratedColumn<Uint8List>(
+    'logo_data',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stampDataMeta = const VerificationMeta(
+    'stampData',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> stampData = GeneratedColumn<Uint8List>(
+    'stamp_data',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _brandColorArgbMeta = const VerificationMeta(
+    'brandColorArgb',
+  );
+  @override
+  late final GeneratedColumn<int> brandColorArgb = GeneratedColumn<int>(
+    'brand_color_argb',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _currencyCodeMeta = const VerificationMeta(
+    'currencyCode',
+  );
+  @override
+  late final GeneratedColumn<String> currencyCode = GeneratedColumn<String>(
+    'currency_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('PKR'),
+  );
+  static const VerificationMeta _timezoneMeta = const VerificationMeta(
+    'timezone',
+  );
+  @override
+  late final GeneratedColumn<String> timezone = GeneratedColumn<String>(
+    'timezone',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Asia/Karachi'),
+  );
+  static const VerificationMeta _languageMeta = const VerificationMeta(
+    'language',
+  );
+  @override
+  late final GeneratedColumn<String> language = GeneratedColumn<String>(
+    'language',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('en'),
+  );
+  static const VerificationMeta _preferencesJsonMeta = const VerificationMeta(
+    'preferencesJson',
+  );
+  @override
+  late final GeneratedColumn<String> preferencesJson = GeneratedColumn<String>(
+    'preferences_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _onboardingCompleteMeta =
+      const VerificationMeta('onboardingComplete');
+  @override
+  late final GeneratedColumn<bool> onboardingComplete = GeneratedColumn<bool>(
+    'onboarding_complete',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("onboarding_complete" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    businessId,
+    name,
+    address,
+    logoData,
+    stampData,
+    brandColorArgb,
+    currencyCode,
+    timezone,
+    language,
+    preferencesJson,
+    onboardingComplete,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_business_profile';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalBusinessProfileData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('business_id')) {
+      context.handle(
+        _businessIdMeta,
+        businessId.isAcceptableOrUnknown(data['business_id']!, _businessIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_businessIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
+    if (data.containsKey('address')) {
+      context.handle(
+        _addressMeta,
+        address.isAcceptableOrUnknown(data['address']!, _addressMeta),
+      );
+    }
+    if (data.containsKey('logo_data')) {
+      context.handle(
+        _logoDataMeta,
+        logoData.isAcceptableOrUnknown(data['logo_data']!, _logoDataMeta),
+      );
+    }
+    if (data.containsKey('stamp_data')) {
+      context.handle(
+        _stampDataMeta,
+        stampData.isAcceptableOrUnknown(data['stamp_data']!, _stampDataMeta),
+      );
+    }
+    if (data.containsKey('brand_color_argb')) {
+      context.handle(
+        _brandColorArgbMeta,
+        brandColorArgb.isAcceptableOrUnknown(
+          data['brand_color_argb']!,
+          _brandColorArgbMeta,
+        ),
+      );
+    }
+    if (data.containsKey('currency_code')) {
+      context.handle(
+        _currencyCodeMeta,
+        currencyCode.isAcceptableOrUnknown(
+          data['currency_code']!,
+          _currencyCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('timezone')) {
+      context.handle(
+        _timezoneMeta,
+        timezone.isAcceptableOrUnknown(data['timezone']!, _timezoneMeta),
+      );
+    }
+    if (data.containsKey('language')) {
+      context.handle(
+        _languageMeta,
+        language.isAcceptableOrUnknown(data['language']!, _languageMeta),
+      );
+    }
+    if (data.containsKey('preferences_json')) {
+      context.handle(
+        _preferencesJsonMeta,
+        preferencesJson.isAcceptableOrUnknown(
+          data['preferences_json']!,
+          _preferencesJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('onboarding_complete')) {
+      context.handle(
+        _onboardingCompleteMeta,
+        onboardingComplete.isAcceptableOrUnknown(
+          data['onboarding_complete']!,
+          _onboardingCompleteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalBusinessProfileData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalBusinessProfileData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      businessId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}business_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      address: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}address'],
+      ),
+      logoData: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}logo_data'],
+      ),
+      stampData: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}stamp_data'],
+      ),
+      brandColorArgb: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}brand_color_argb'],
+      ),
+      currencyCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency_code'],
+      )!,
+      timezone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}timezone'],
+      )!,
+      language: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}language'],
+      )!,
+      preferencesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}preferences_json'],
+      )!,
+      onboardingComplete: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}onboarding_complete'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalBusinessProfileTable createAlias(String alias) {
+    return $LocalBusinessProfileTable(attachedDatabase, alias);
+  }
+}
+
+class LocalBusinessProfileData extends DataClass
+    implements Insertable<LocalBusinessProfileData> {
+  final String id;
+  final String businessId;
+  final String name;
+  final String? address;
+  final Uint8List? logoData;
+  final Uint8List? stampData;
+  final int? brandColorArgb;
+  final String currencyCode;
+  final String timezone;
+  final String language;
+  final String preferencesJson;
+  final bool onboardingComplete;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const LocalBusinessProfileData({
+    required this.id,
+    required this.businessId,
+    required this.name,
+    this.address,
+    this.logoData,
+    this.stampData,
+    this.brandColorArgb,
+    required this.currencyCode,
+    required this.timezone,
+    required this.language,
+    required this.preferencesJson,
+    required this.onboardingComplete,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['business_id'] = Variable<String>(businessId);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || address != null) {
+      map['address'] = Variable<String>(address);
+    }
+    if (!nullToAbsent || logoData != null) {
+      map['logo_data'] = Variable<Uint8List>(logoData);
+    }
+    if (!nullToAbsent || stampData != null) {
+      map['stamp_data'] = Variable<Uint8List>(stampData);
+    }
+    if (!nullToAbsent || brandColorArgb != null) {
+      map['brand_color_argb'] = Variable<int>(brandColorArgb);
+    }
+    map['currency_code'] = Variable<String>(currencyCode);
+    map['timezone'] = Variable<String>(timezone);
+    map['language'] = Variable<String>(language);
+    map['preferences_json'] = Variable<String>(preferencesJson);
+    map['onboarding_complete'] = Variable<bool>(onboardingComplete);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  LocalBusinessProfileCompanion toCompanion(bool nullToAbsent) {
+    return LocalBusinessProfileCompanion(
+      id: Value(id),
+      businessId: Value(businessId),
+      name: Value(name),
+      address: address == null && nullToAbsent
+          ? const Value.absent()
+          : Value(address),
+      logoData: logoData == null && nullToAbsent
+          ? const Value.absent()
+          : Value(logoData),
+      stampData: stampData == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stampData),
+      brandColorArgb: brandColorArgb == null && nullToAbsent
+          ? const Value.absent()
+          : Value(brandColorArgb),
+      currencyCode: Value(currencyCode),
+      timezone: Value(timezone),
+      language: Value(language),
+      preferencesJson: Value(preferencesJson),
+      onboardingComplete: Value(onboardingComplete),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory LocalBusinessProfileData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalBusinessProfileData(
+      id: serializer.fromJson<String>(json['id']),
+      businessId: serializer.fromJson<String>(json['businessId']),
+      name: serializer.fromJson<String>(json['name']),
+      address: serializer.fromJson<String?>(json['address']),
+      logoData: serializer.fromJson<Uint8List?>(json['logoData']),
+      stampData: serializer.fromJson<Uint8List?>(json['stampData']),
+      brandColorArgb: serializer.fromJson<int?>(json['brandColorArgb']),
+      currencyCode: serializer.fromJson<String>(json['currencyCode']),
+      timezone: serializer.fromJson<String>(json['timezone']),
+      language: serializer.fromJson<String>(json['language']),
+      preferencesJson: serializer.fromJson<String>(json['preferencesJson']),
+      onboardingComplete: serializer.fromJson<bool>(json['onboardingComplete']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'businessId': serializer.toJson<String>(businessId),
+      'name': serializer.toJson<String>(name),
+      'address': serializer.toJson<String?>(address),
+      'logoData': serializer.toJson<Uint8List?>(logoData),
+      'stampData': serializer.toJson<Uint8List?>(stampData),
+      'brandColorArgb': serializer.toJson<int?>(brandColorArgb),
+      'currencyCode': serializer.toJson<String>(currencyCode),
+      'timezone': serializer.toJson<String>(timezone),
+      'language': serializer.toJson<String>(language),
+      'preferencesJson': serializer.toJson<String>(preferencesJson),
+      'onboardingComplete': serializer.toJson<bool>(onboardingComplete),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  LocalBusinessProfileData copyWith({
+    String? id,
+    String? businessId,
+    String? name,
+    Value<String?> address = const Value.absent(),
+    Value<Uint8List?> logoData = const Value.absent(),
+    Value<Uint8List?> stampData = const Value.absent(),
+    Value<int?> brandColorArgb = const Value.absent(),
+    String? currencyCode,
+    String? timezone,
+    String? language,
+    String? preferencesJson,
+    bool? onboardingComplete,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => LocalBusinessProfileData(
+    id: id ?? this.id,
+    businessId: businessId ?? this.businessId,
+    name: name ?? this.name,
+    address: address.present ? address.value : this.address,
+    logoData: logoData.present ? logoData.value : this.logoData,
+    stampData: stampData.present ? stampData.value : this.stampData,
+    brandColorArgb: brandColorArgb.present
+        ? brandColorArgb.value
+        : this.brandColorArgb,
+    currencyCode: currencyCode ?? this.currencyCode,
+    timezone: timezone ?? this.timezone,
+    language: language ?? this.language,
+    preferencesJson: preferencesJson ?? this.preferencesJson,
+    onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  LocalBusinessProfileData copyWithCompanion(
+    LocalBusinessProfileCompanion data,
+  ) {
+    return LocalBusinessProfileData(
+      id: data.id.present ? data.id.value : this.id,
+      businessId: data.businessId.present
+          ? data.businessId.value
+          : this.businessId,
+      name: data.name.present ? data.name.value : this.name,
+      address: data.address.present ? data.address.value : this.address,
+      logoData: data.logoData.present ? data.logoData.value : this.logoData,
+      stampData: data.stampData.present ? data.stampData.value : this.stampData,
+      brandColorArgb: data.brandColorArgb.present
+          ? data.brandColorArgb.value
+          : this.brandColorArgb,
+      currencyCode: data.currencyCode.present
+          ? data.currencyCode.value
+          : this.currencyCode,
+      timezone: data.timezone.present ? data.timezone.value : this.timezone,
+      language: data.language.present ? data.language.value : this.language,
+      preferencesJson: data.preferencesJson.present
+          ? data.preferencesJson.value
+          : this.preferencesJson,
+      onboardingComplete: data.onboardingComplete.present
+          ? data.onboardingComplete.value
+          : this.onboardingComplete,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalBusinessProfileData(')
+          ..write('id: $id, ')
+          ..write('businessId: $businessId, ')
+          ..write('name: $name, ')
+          ..write('address: $address, ')
+          ..write('logoData: $logoData, ')
+          ..write('stampData: $stampData, ')
+          ..write('brandColorArgb: $brandColorArgb, ')
+          ..write('currencyCode: $currencyCode, ')
+          ..write('timezone: $timezone, ')
+          ..write('language: $language, ')
+          ..write('preferencesJson: $preferencesJson, ')
+          ..write('onboardingComplete: $onboardingComplete, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    businessId,
+    name,
+    address,
+    $driftBlobEquality.hash(logoData),
+    $driftBlobEquality.hash(stampData),
+    brandColorArgb,
+    currencyCode,
+    timezone,
+    language,
+    preferencesJson,
+    onboardingComplete,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalBusinessProfileData &&
+          other.id == this.id &&
+          other.businessId == this.businessId &&
+          other.name == this.name &&
+          other.address == this.address &&
+          $driftBlobEquality.equals(other.logoData, this.logoData) &&
+          $driftBlobEquality.equals(other.stampData, this.stampData) &&
+          other.brandColorArgb == this.brandColorArgb &&
+          other.currencyCode == this.currencyCode &&
+          other.timezone == this.timezone &&
+          other.language == this.language &&
+          other.preferencesJson == this.preferencesJson &&
+          other.onboardingComplete == this.onboardingComplete &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class LocalBusinessProfileCompanion
+    extends UpdateCompanion<LocalBusinessProfileData> {
+  final Value<String> id;
+  final Value<String> businessId;
+  final Value<String> name;
+  final Value<String?> address;
+  final Value<Uint8List?> logoData;
+  final Value<Uint8List?> stampData;
+  final Value<int?> brandColorArgb;
+  final Value<String> currencyCode;
+  final Value<String> timezone;
+  final Value<String> language;
+  final Value<String> preferencesJson;
+  final Value<bool> onboardingComplete;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const LocalBusinessProfileCompanion({
+    this.id = const Value.absent(),
+    this.businessId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.address = const Value.absent(),
+    this.logoData = const Value.absent(),
+    this.stampData = const Value.absent(),
+    this.brandColorArgb = const Value.absent(),
+    this.currencyCode = const Value.absent(),
+    this.timezone = const Value.absent(),
+    this.language = const Value.absent(),
+    this.preferencesJson = const Value.absent(),
+    this.onboardingComplete = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalBusinessProfileCompanion.insert({
+    required String id,
+    required String businessId,
+    this.name = const Value.absent(),
+    this.address = const Value.absent(),
+    this.logoData = const Value.absent(),
+    this.stampData = const Value.absent(),
+    this.brandColorArgb = const Value.absent(),
+    this.currencyCode = const Value.absent(),
+    this.timezone = const Value.absent(),
+    this.language = const Value.absent(),
+    this.preferencesJson = const Value.absent(),
+    this.onboardingComplete = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       businessId = Value(businessId),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<LocalBusinessProfileData> custom({
+    Expression<String>? id,
+    Expression<String>? businessId,
+    Expression<String>? name,
+    Expression<String>? address,
+    Expression<Uint8List>? logoData,
+    Expression<Uint8List>? stampData,
+    Expression<int>? brandColorArgb,
+    Expression<String>? currencyCode,
+    Expression<String>? timezone,
+    Expression<String>? language,
+    Expression<String>? preferencesJson,
+    Expression<bool>? onboardingComplete,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (businessId != null) 'business_id': businessId,
+      if (name != null) 'name': name,
+      if (address != null) 'address': address,
+      if (logoData != null) 'logo_data': logoData,
+      if (stampData != null) 'stamp_data': stampData,
+      if (brandColorArgb != null) 'brand_color_argb': brandColorArgb,
+      if (currencyCode != null) 'currency_code': currencyCode,
+      if (timezone != null) 'timezone': timezone,
+      if (language != null) 'language': language,
+      if (preferencesJson != null) 'preferences_json': preferencesJson,
+      if (onboardingComplete != null) 'onboarding_complete': onboardingComplete,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalBusinessProfileCompanion copyWith({
+    Value<String>? id,
+    Value<String>? businessId,
+    Value<String>? name,
+    Value<String?>? address,
+    Value<Uint8List?>? logoData,
+    Value<Uint8List?>? stampData,
+    Value<int?>? brandColorArgb,
+    Value<String>? currencyCode,
+    Value<String>? timezone,
+    Value<String>? language,
+    Value<String>? preferencesJson,
+    Value<bool>? onboardingComplete,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return LocalBusinessProfileCompanion(
+      id: id ?? this.id,
+      businessId: businessId ?? this.businessId,
+      name: name ?? this.name,
+      address: address ?? this.address,
+      logoData: logoData ?? this.logoData,
+      stampData: stampData ?? this.stampData,
+      brandColorArgb: brandColorArgb ?? this.brandColorArgb,
+      currencyCode: currencyCode ?? this.currencyCode,
+      timezone: timezone ?? this.timezone,
+      language: language ?? this.language,
+      preferencesJson: preferencesJson ?? this.preferencesJson,
+      onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (businessId.present) {
+      map['business_id'] = Variable<String>(businessId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (address.present) {
+      map['address'] = Variable<String>(address.value);
+    }
+    if (logoData.present) {
+      map['logo_data'] = Variable<Uint8List>(logoData.value);
+    }
+    if (stampData.present) {
+      map['stamp_data'] = Variable<Uint8List>(stampData.value);
+    }
+    if (brandColorArgb.present) {
+      map['brand_color_argb'] = Variable<int>(brandColorArgb.value);
+    }
+    if (currencyCode.present) {
+      map['currency_code'] = Variable<String>(currencyCode.value);
+    }
+    if (timezone.present) {
+      map['timezone'] = Variable<String>(timezone.value);
+    }
+    if (language.present) {
+      map['language'] = Variable<String>(language.value);
+    }
+    if (preferencesJson.present) {
+      map['preferences_json'] = Variable<String>(preferencesJson.value);
+    }
+    if (onboardingComplete.present) {
+      map['onboarding_complete'] = Variable<bool>(onboardingComplete.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalBusinessProfileCompanion(')
+          ..write('id: $id, ')
+          ..write('businessId: $businessId, ')
+          ..write('name: $name, ')
+          ..write('address: $address, ')
+          ..write('logoData: $logoData, ')
+          ..write('stampData: $stampData, ')
+          ..write('brandColorArgb: $brandColorArgb, ')
+          ..write('currencyCode: $currencyCode, ')
+          ..write('timezone: $timezone, ')
+          ..write('language: $language, ')
+          ..write('preferencesJson: $preferencesJson, ')
+          ..write('onboardingComplete: $onboardingComplete, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -16841,6 +17665,8 @@ class PaymentAllocationsCompanion extends UpdateCompanion<PaymentAllocation> {
 abstract class _$LocalDatabase extends GeneratedDatabase {
   _$LocalDatabase(QueryExecutor e) : super(e);
   $LocalDatabaseManager get managers => $LocalDatabaseManager(this);
+  late final $LocalBusinessProfileTable localBusinessProfile =
+      $LocalBusinessProfileTable(this);
   late final $ProductsTable products = $ProductsTable(this);
   late final $ProductUnitsTable productUnits = $ProductUnitsTable(this);
   late final $SuppliersTable suppliers = $SuppliersTable(this);
@@ -16903,6 +17729,7 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    localBusinessProfile,
     products,
     productUnits,
     suppliers,
@@ -16937,6 +17764,403 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
   ];
 }
 
+typedef $$LocalBusinessProfileTableCreateCompanionBuilder =
+    LocalBusinessProfileCompanion Function({
+      required String id,
+      required String businessId,
+      Value<String> name,
+      Value<String?> address,
+      Value<Uint8List?> logoData,
+      Value<Uint8List?> stampData,
+      Value<int?> brandColorArgb,
+      Value<String> currencyCode,
+      Value<String> timezone,
+      Value<String> language,
+      Value<String> preferencesJson,
+      Value<bool> onboardingComplete,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalBusinessProfileTableUpdateCompanionBuilder =
+    LocalBusinessProfileCompanion Function({
+      Value<String> id,
+      Value<String> businessId,
+      Value<String> name,
+      Value<String?> address,
+      Value<Uint8List?> logoData,
+      Value<Uint8List?> stampData,
+      Value<int?> brandColorArgb,
+      Value<String> currencyCode,
+      Value<String> timezone,
+      Value<String> language,
+      Value<String> preferencesJson,
+      Value<bool> onboardingComplete,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalBusinessProfileTableFilterComposer
+    extends Composer<_$LocalDatabase, $LocalBusinessProfileTable> {
+  $$LocalBusinessProfileTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get businessId => $composableBuilder(
+    column: $table.businessId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get address => $composableBuilder(
+    column: $table.address,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get logoData => $composableBuilder(
+    column: $table.logoData,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get stampData => $composableBuilder(
+    column: $table.stampData,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get brandColorArgb => $composableBuilder(
+    column: $table.brandColorArgb,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get timezone => $composableBuilder(
+    column: $table.timezone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get language => $composableBuilder(
+    column: $table.language,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get preferencesJson => $composableBuilder(
+    column: $table.preferencesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get onboardingComplete => $composableBuilder(
+    column: $table.onboardingComplete,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalBusinessProfileTableOrderingComposer
+    extends Composer<_$LocalDatabase, $LocalBusinessProfileTable> {
+  $$LocalBusinessProfileTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get businessId => $composableBuilder(
+    column: $table.businessId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get address => $composableBuilder(
+    column: $table.address,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get logoData => $composableBuilder(
+    column: $table.logoData,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get stampData => $composableBuilder(
+    column: $table.stampData,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get brandColorArgb => $composableBuilder(
+    column: $table.brandColorArgb,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get timezone => $composableBuilder(
+    column: $table.timezone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get language => $composableBuilder(
+    column: $table.language,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get preferencesJson => $composableBuilder(
+    column: $table.preferencesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get onboardingComplete => $composableBuilder(
+    column: $table.onboardingComplete,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalBusinessProfileTableAnnotationComposer
+    extends Composer<_$LocalDatabase, $LocalBusinessProfileTable> {
+  $$LocalBusinessProfileTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get businessId => $composableBuilder(
+    column: $table.businessId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get address =>
+      $composableBuilder(column: $table.address, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get logoData =>
+      $composableBuilder(column: $table.logoData, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get stampData =>
+      $composableBuilder(column: $table.stampData, builder: (column) => column);
+
+  GeneratedColumn<int> get brandColorArgb => $composableBuilder(
+    column: $table.brandColorArgb,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get timezone =>
+      $composableBuilder(column: $table.timezone, builder: (column) => column);
+
+  GeneratedColumn<String> get language =>
+      $composableBuilder(column: $table.language, builder: (column) => column);
+
+  GeneratedColumn<String> get preferencesJson => $composableBuilder(
+    column: $table.preferencesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get onboardingComplete => $composableBuilder(
+    column: $table.onboardingComplete,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LocalBusinessProfileTableTableManager
+    extends
+        RootTableManager<
+          _$LocalDatabase,
+          $LocalBusinessProfileTable,
+          LocalBusinessProfileData,
+          $$LocalBusinessProfileTableFilterComposer,
+          $$LocalBusinessProfileTableOrderingComposer,
+          $$LocalBusinessProfileTableAnnotationComposer,
+          $$LocalBusinessProfileTableCreateCompanionBuilder,
+          $$LocalBusinessProfileTableUpdateCompanionBuilder,
+          (
+            LocalBusinessProfileData,
+            BaseReferences<
+              _$LocalDatabase,
+              $LocalBusinessProfileTable,
+              LocalBusinessProfileData
+            >,
+          ),
+          LocalBusinessProfileData,
+          PrefetchHooks Function()
+        > {
+  $$LocalBusinessProfileTableTableManager(
+    _$LocalDatabase db,
+    $LocalBusinessProfileTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalBusinessProfileTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalBusinessProfileTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$LocalBusinessProfileTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> businessId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> address = const Value.absent(),
+                Value<Uint8List?> logoData = const Value.absent(),
+                Value<Uint8List?> stampData = const Value.absent(),
+                Value<int?> brandColorArgb = const Value.absent(),
+                Value<String> currencyCode = const Value.absent(),
+                Value<String> timezone = const Value.absent(),
+                Value<String> language = const Value.absent(),
+                Value<String> preferencesJson = const Value.absent(),
+                Value<bool> onboardingComplete = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalBusinessProfileCompanion(
+                id: id,
+                businessId: businessId,
+                name: name,
+                address: address,
+                logoData: logoData,
+                stampData: stampData,
+                brandColorArgb: brandColorArgb,
+                currencyCode: currencyCode,
+                timezone: timezone,
+                language: language,
+                preferencesJson: preferencesJson,
+                onboardingComplete: onboardingComplete,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String businessId,
+                Value<String> name = const Value.absent(),
+                Value<String?> address = const Value.absent(),
+                Value<Uint8List?> logoData = const Value.absent(),
+                Value<Uint8List?> stampData = const Value.absent(),
+                Value<int?> brandColorArgb = const Value.absent(),
+                Value<String> currencyCode = const Value.absent(),
+                Value<String> timezone = const Value.absent(),
+                Value<String> language = const Value.absent(),
+                Value<String> preferencesJson = const Value.absent(),
+                Value<bool> onboardingComplete = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalBusinessProfileCompanion.insert(
+                id: id,
+                businessId: businessId,
+                name: name,
+                address: address,
+                logoData: logoData,
+                stampData: stampData,
+                brandColorArgb: brandColorArgb,
+                currencyCode: currencyCode,
+                timezone: timezone,
+                language: language,
+                preferencesJson: preferencesJson,
+                onboardingComplete: onboardingComplete,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalBusinessProfileTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalDatabase,
+      $LocalBusinessProfileTable,
+      LocalBusinessProfileData,
+      $$LocalBusinessProfileTableFilterComposer,
+      $$LocalBusinessProfileTableOrderingComposer,
+      $$LocalBusinessProfileTableAnnotationComposer,
+      $$LocalBusinessProfileTableCreateCompanionBuilder,
+      $$LocalBusinessProfileTableUpdateCompanionBuilder,
+      (
+        LocalBusinessProfileData,
+        BaseReferences<
+          _$LocalDatabase,
+          $LocalBusinessProfileTable,
+          LocalBusinessProfileData
+        >,
+      ),
+      LocalBusinessProfileData,
+      PrefetchHooks Function()
+    >;
 typedef $$ProductsTableCreateCompanionBuilder =
     ProductsCompanion Function({
       required String id,
@@ -34484,6 +35708,8 @@ typedef $$PaymentAllocationsTableProcessedTableManager =
 class $LocalDatabaseManager {
   final _$LocalDatabase _db;
   $LocalDatabaseManager(this._db);
+  $$LocalBusinessProfileTableTableManager get localBusinessProfile =>
+      $$LocalBusinessProfileTableTableManager(_db, _db.localBusinessProfile);
   $$ProductsTableTableManager get products =>
       $$ProductsTableTableManager(_db, _db.products);
   $$ProductUnitsTableTableManager get productUnits =>

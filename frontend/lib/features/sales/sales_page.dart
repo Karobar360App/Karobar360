@@ -490,7 +490,7 @@ class _InvoicesList extends ConsumerWidget {
                       '${invoice.number} · ${snapshot.data?.shopName ?? invoice.customerId}',
                     ),
                     subtitle: Text(
-                      '${_money(invoice.totalPaisa)} · ${_date(invoice.invoicedAt)} · ${invoice.validationState}',
+                      '${_money(invoice.totalPaisa)} · ${_date(invoice.invoicedAt)} · ${isUrdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (choice) {

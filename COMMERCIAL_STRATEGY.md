@@ -2,7 +2,7 @@
 
 ## Positioning
 
-Karobar360 aims to help small wholesalers and retailers replace paper registers with practical stock and accounting workflows that remain usable during connectivity interruptions. The initial product context is Saeed Traders in Pakistan. The product promise depends on accurate, exportable records and clear provisional-versus-validated status, not on an AI label.
+Karobar360 aims to help small wholesalers and retailers replace paper registers with practical stock and accounting workflows that work without internet or account setup. The initial product context is Saeed Traders in Pakistan. The product promise depends on accurate, portable local records, not an AI label or hosted service.
 
 ## Initial customer and value hypothesis
 
@@ -12,7 +12,7 @@ The differentiated value to validate is one connected flow from supplier receipt
 
 ## MVP boundary
 
-The MVP gate is not met by the current local app alone. It requires a real identity and tenant-isolated authoritative service, secure backup/restore, validated sync and conflict handling, operational monitoring, support process, migration/export path and production security/privacy review. The current FR-03–FR-16 workflows are a strong local foundation, but pending records are not server-confirmed and multi-device correctness is not assured.
+The MVP remains gated on demonstrated local backup/restore and export, accounting and migration validation, device QA, support readiness, and a production security/privacy review. Core work must not depend on remote identity, a hosted service, or sync. Local records are stored on the device; multi-device shared data is not offered.
 
 Keep AI, OCR, voice, storefront, payment processing, automated WhatsApp and subscription billing out of the initial commercial promise until each has real integrations, consent, security/cost controls and acceptance evidence. Roadmap completion must not be implied by a UI mock or interface boundary.
 
@@ -21,7 +21,7 @@ Keep AI, OCR, voice, storefront, payment processing, automated WhatsApp and subs
 - Explore a simple per-business plan and a larger multi-branch tier only after customer interviews establish willingness to pay and support cost.
 - Consider a time-limited evaluation only when identity, abuse controls, cancellation, export and support are ready.
 - Publish taxes, billing cadence, limits, data retention, cancellation and downgrade behavior before charging.
-- Keep the core data model independent of a billing vendor. Entitlements should be enforced by the server; never delete business data on downgrade or trial expiry.
+- Keep commercial packaging optional and independent of core local data access. Never delete business data because of a plan or license state.
 - Do not activate a paid API, cloud product, messaging provider, payment gateway or subscription provider without explicit business approval.
 
 ## Distribution and support
@@ -31,7 +31,7 @@ Begin with a small, invited pilot in one validated operating context after MVP r
 ## Trust and data principles
 
 - The business owns its records and can export them in documented formats.
-- Explain local pending, server accepted, rejected and conflict states in plain language.
+- Explain local save, validation and backup status in plain language; do not imply remote sync.
 - Use least-privilege access; never use customer data to train or query external models without explicit informed consent and reviewed terms.
 - Every reported business metric is traceable to a date range and actual source records; estimates are labeled.
 - No fabricated testimonials, customer counts, savings claims, health scores or AI output.

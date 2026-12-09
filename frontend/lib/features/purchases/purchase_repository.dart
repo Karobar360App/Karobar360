@@ -380,7 +380,7 @@ class PurchaseRepository {
         'purchase_receipt',
         receiptId,
         'posted',
-        'Local transaction; pending authoritative server validation',
+        'Local transaction recorded',
       );
     });
     final record = await (db.select(

@@ -1,7 +1,7 @@
 # KAROBAR360
 ## Software Requirements Specification (SRS), System Architecture & Codex Development Blueprint
 
-**Document Version:** 3.0
+**Document Version:** 3.1
 **Project Type:** Wholesale Business Management & Accounting System  
 **Prepared For:** Software Development using OpenAI Codex  
 **Platforms:** Windows Desktop, Android, iOS, Web  
@@ -12,15 +12,17 @@
 
 > Karobar360 is the product/platform name. Saeed Traders is the initial business context and legacy project name. Existing local data and the delivered FR-03 through FR-16 workflows must be preserved during this transition.
 
+> **Offline-only product decision (2026-12-10):** This decision supersedes any conflicting online, API, backend, hosted database, tenant-account, email-verification, remote synchronization, server-acknowledgement or cloud-subscription requirements elsewhere in this legacy specification. Karobar360 is a local-first desktop/mobile product. Core workflows must work without internet or account setup; business data remains in local Drift/SQLite storage and is never automatically uploaded. Multi-device synchronization and server-authoritative posting are out of scope.
+
 ---
 
 # 1. Project Overview
 
 ## 1.0 Product identity and commercial scope (v3.0)
 
-Karobar360 is intended to become a commercially distributable, multi-tenant business management platform for wholesalers and other small businesses. The current application is an offline Flutter client with local Drift/SQLite accounting workflows. It is not yet a production hosted service: central authentication, tenant isolation, authoritative synchronization, managed backups and subscription enforcement are not implemented. A requirement in this document is not evidence that it has shipped; see `SRS_COVERAGE.md` and `DEVELOPMENT_STATUS.md`.
+Karobar360 is a commercially distributable local business management application for wholesalers and other small businesses. Flutter and Drift/SQLite provide the supported local workflow. There is no backend, hosted service, online identity, email verification or synchronization client. A requirement in this document is not evidence that it has shipped; see `SRS_COVERAGE.md` and `DEVELOPMENT_STATUS.md`.
 
-The first commercial release must prioritize trustworthy accounting and inventory, recoverable data, secure identity, and supportable operations. Advanced intelligence and integrations follow only when they can use real, authorized data and be verified. Never substitute sample transactions, simulated authentication, invented analytics or pretend AI for a functioning capability.
+The first commercial release must prioritize trustworthy accounting and inventory, recoverable local data, and supportable operations. Advanced capabilities follow only when they work transparently without weakening offline core workflows. Never substitute sample transactions, simulated authentication, invented analytics or pretend AI for a functioning capability.
 
 ## 1.1 Project Purpose
 
@@ -46,7 +48,8 @@ The software must manage:
 - PDF receipts and printing.
 - Business analytics.
 - Data security, backup and recovery.
-- Offline operations and multi-device synchronization.
+- Reliable local operations without internet access.
+- User-controlled export, backup and recovery.
 
 ## 1.2 Core Product Vision
 
@@ -70,7 +73,7 @@ The software must be:
 - Delivery staff.
 - Future employees with different permissions.
 
-Initially, the system may be used by one owner. The architecture must support multiple users later.
+The current product is a local workspace used by the business on its device. Online users and remote roles are not part of this release.
 
 ---
 
@@ -82,34 +85,28 @@ The following stack is the proposed default architecture. Codex must evaluate co
 |---|---|
 | Frontend | Flutter / Dart |
 | State Management | Riverpod |
-| Navigation | GoRouter |
+| Navigation | Flutter Material navigation shell |
 | Desktop | Flutter Windows |
 | Android | Flutter Android |
 | iOS | Flutter iOS |
 | Web | Flutter Web |
 | Local Database | SQLite + Drift |
 | Web Local Storage | IndexedDB-compatible implementation |
-| Backend | Python FastAPI |
-| Central Database | PostgreSQL |
-| API | REST / JSON |
-| Authentication | Secure token-based authentication |
-| Backend ORM | SQLAlchemy |
-| Database Migrations | Alembic |
-| PDF Generation | Server-side PDF generation |
+| Authentication | No online account or server authentication |
+| Local documents | Client-side generation (planned) |
 | Excel Export | XLSX |
 | Version Control | Git / GitHub |
-| Automated Testing | Pytest + Flutter tests |
+| Automated Testing | Flutter tests |
 
 ### Architecture rules
 
 - Flutter is responsible for presentation and user interaction.
-- FastAPI handles business rules, authentication and financial transactions.
-- PostgreSQL is the central source of truth.
-- SQLite/Drift stores local working data for offline operation.
+- Flutter repositories and domain services enforce business rules and financial transactions locally.
+- SQLite/Drift is the source of truth on the user's device.
 - Web offline storage must use a suitable browser-supported storage implementation.
 - Never assume SQLite works identically across all Flutter platforms.
-- Financial calculations must be performed or validated by the backend.
-- Frontend calculations are for display only and must not be trusted as the final financial record.
+- Financial calculations use exact integer/scaled arithmetic and commit atomically to the local database.
+- No remote account or service is required to read/write local business records.
 
 ---
 
@@ -119,90 +116,37 @@ The following stack is the proposed default architecture. Codex must evaluate co
 
 ```text
                  FLUTTER APPLICATION
-        Windows | Android | iOS | Web
+            Windows | Android | iOS
                          |
               Presentation Layer
                          |
               Riverpod State Layer
                          |
-              Repository / Data Layer
-                    /        \
-                   /          \
-          Local Database      REST API
-          SQLite / Drift         |
-          IndexedDB             |
-                                |
-                         FASTAPI BACKEND
-                                |
-                     Business Logic Layer
-                                |
-                     Financial Posting Engine
-                                |
-                         POSTGRESQL
-                                |
-                 Backup & Archive Infrastructure
+              Feature Repositories
+                         |
+                  Drift / SQLite
+              local business database
 ```
 
 ## 3.2 Data Ownership
 
 - The business owns all its data.
-- The central database is the primary source of truth after synchronization.
+- The local database is the source of truth for this single-device workspace.
 - Local databases are working copies.
 - Data must be exportable without depending on a particular developer or hosting provider.
 - The system must not create vendor lock-in.
 
 ## 3.3 Multi-Device Synchronization
 
-The application must support:
-
-- Offline transaction creation.
-- Online synchronization.
-- Pending synchronization indicators.
-- Automatic sync when internet returns.
-- Conflict detection.
-- Duplicate transaction prevention.
-- Sync history and error reporting.
-
-**Critical rule:** Financial records must never use silent last-write-wins synchronization.
-
-If two devices make conflicting financial changes, the system must flag the conflict and require a controlled resolution.
-
-Unsynchronized transactions must remain visible on the originating device until the server acknowledges successful synchronization.
-
-If a device is lost before syncing, its unsynchronized records may be lost. The application must clearly warn users about pending synchronization.
+The application does not synchronize records between devices or services. Offline is the normal operating mode, not a queued state. Data portability and user-controlled backup/restore are release considerations; device-loss risk must be explained until recovery is implemented and verified.
 
 ---
 
 # 4. Functional Requirements
 
-## FR-01: Authentication & User Management
+## FR-01: Offline application access
 
-The system must provide:
-
-- Secure login.
-- Logout.
-- Password change.
-- Account recovery process.
-- Session expiration.
-- Device/session management.
-- Ability to revoke access from a lost device.
-- Multiple user accounts.
-- Role-based access control.
-
-### Initial roles
-
-| Role | Permissions |
-|---|---|
-| Owner | Full access |
-| Manager | Business operations and approved reports |
-| Accountant | Financial records and reports |
-| Sales Operator | Orders, sales and customers |
-| Inventory Operator | Products, stock and purchases |
-| Delivery Staff | Assigned deliveries and delivery status |
-
-Permissions must be configurable.
-
-A user must not be able to access financial information or perform sensitive actions without permission.
+The app must start directly into its local workspace without online registration, SMTP verification, internet access or a server session. Do not collect or store a password or remote authentication token. Protect access to the device and local database using supported operating-system controls; app-level staff accounts and remote role management are outside the current offline product scope.
 
 ## FR-02: Dashboard
 
@@ -1787,7 +1731,9 @@ The following principles must never be compromised:
 
 # 18. Karobar360 Commercial Platform Requirements (v3.0)
 
-These requirements extend the existing FR-01 through FR-21 specification. They do not authorize destructive schema changes, unreviewed posting behavior, or activation of paid third-party services. Each requirement becomes delivered only when the corresponding coverage entry has implementation and test evidence.
+**Archived scope:** The online/hosted direction in this legacy section is superseded by the offline-only product decision at the top of this document. FR-22 tenant registration, remote API authorization, cloud sync, server verification, hosted subscriptions and server-side accounting validation are not requirements for the current product and must not be reintroduced as app dependencies.
+
+The local-product requirements in this document remain subject to non-destructive implementation and evidence-based delivery.
 
 ## FR-22 Tenant registration, identity and access
 
