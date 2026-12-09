@@ -114,6 +114,43 @@ class SalesRepository {
   Future<List<SalesInvoiceItem>> invoiceItems(String invoiceId) => (db.select(
     db.salesInvoiceItems,
   )..where((i) => i.invoiceId.equals(invoiceId))).get();
+  Future<int> balanceBeforeInvoice(
+    String customerId,
+    DateTime invoicedAt,
+  ) async =>
+      (await (db.select(db.customerLedgerEntries)..where(
+                (entry) =>
+                    entry.customerId.equals(customerId) &
+                    entry.occurredAt.isSmallerThanValue(invoicedAt),
+              ))
+              .get())
+          .fold<int>(
+            0,
+            (balance, entry) => balance + entry.receivableDeltaPaisa,
+          );
+  Future<int> paidForInvoice(String invoiceId) async {
+    final invoice = await (db.select(
+      db.salesInvoices,
+    )..where((row) => row.id.equals(invoiceId))).getSingle();
+    final allocations = await (db.select(
+      db.paymentAllocations,
+    )..where((row) => row.invoiceId.equals(invoiceId))).get();
+    return invoice.cashReceivedPaisa +
+        invoice.advanceAppliedPaisa +
+        allocations.fold<int>(
+          0,
+          (amount, allocation) => amount + allocation.amountPaisa,
+        );
+  }
+
+  Future<int> advanceForOrder(String orderId) async =>
+      (await (db.select(db.customerLedgerEntries)..where(
+                (entry) =>
+                    entry.sourceType.equals('customer_advance') &
+                    entry.sourceId.equals(orderId),
+              ))
+              .get())
+          .fold<int>(0, (amount, entry) => amount + entry.advanceDeltaPaisa);
 
   Future<String> createOrder(
     SalesOrderDraft draft, {

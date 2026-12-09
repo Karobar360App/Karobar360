@@ -210,6 +210,11 @@ void main() {
       final invoice = (await db.select(db.salesInvoices).getSingle());
       expect(invoice.totalPaisa, 12000);
       expect(invoice.advanceAppliedPaisa, 5000);
+      expect(
+        await sales.balanceBeforeInvoice(customerId, invoice.invoicedAt),
+        0,
+      );
+      expect(await sales.paidForInvoice(invoice.id), 5000);
       expect(await sales.outstandingFor(customerId), 7000);
       await sales.recordPayment(
         customerId: customerId,
@@ -217,6 +222,7 @@ void main() {
         idempotencyKey: 'payment-one',
       );
       expect(await sales.outstandingFor(customerId), 5000);
+      expect(await sales.paidForInvoice(invoice.id), 5000);
       await expectLater(
         sales.postDelivery(
           DeliveryDraft(

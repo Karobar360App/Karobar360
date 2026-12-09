@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:printing/printing.dart';
 
 import '../../core/database/local_database.dart';
 import '../customers/customer_repository.dart';
 import '../products/product_repository.dart';
+import '../settings/business_profile_repository.dart';
+import 'invoice_pdf_service.dart';
 import 'sales_repository.dart';
 
 class SalesPage extends ConsumerWidget {
@@ -220,11 +223,20 @@ class _OrdersList extends ConsumerWidget {
                     subtitle: Text(
                       '${order.status} · ${_date(order.orderedAt)}',
                     ),
-                    trailing:
-                        order.status == 'delivered' ||
-                            order.status == 'cancelled'
-                        ? null
-                        : PopupMenuButton<String>(
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: t(
+                            'Print / Share VIP Bill',
+                            'وی آئی پی بل پرنٹ / شیئر کریں',
+                          ),
+                          icon: const Icon(Icons.print_outlined),
+                          onPressed: () => _printOrder(context, ref, order),
+                        ),
+                        if (order.status != 'delivered' &&
+                            order.status != 'cancelled')
+                          PopupMenuButton<String>(
                             tooltip: t('Order actions', 'آرڈر کے کام'),
                             onSelected: (action) {
                               if (action == 'deliver') {
@@ -258,6 +270,8 @@ class _OrdersList extends ConsumerWidget {
                               ),
                             ],
                           ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -492,24 +506,38 @@ class _InvoicesList extends ConsumerWidget {
                     subtitle: Text(
                       '${_money(invoice.totalPaisa)} · ${_date(invoice.invoicedAt)} · ${isUrdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
                     ),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (choice) {
-                        if (choice == 'payment') {
-                          _payment(context, ref, invoice, isUrdu);
-                        } else if (choice == 'return') {
-                          _return(context, ref, invoice, isUrdu);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'payment',
-                          child: Text(
-                            isUrdu ? 'وصولی درج کریں' : 'Record payment',
-                          ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: isUrdu
+                              ? 'وی آئی پی بل پرنٹ / شیئر کریں'
+                              : 'Print / Share VIP Bill',
+                          icon: const Icon(Icons.print_outlined),
+                          onPressed: () => _printInvoice(context, ref, invoice),
                         ),
-                        PopupMenuItem(
-                          value: 'return',
-                          child: Text(isUrdu ? 'مال واپس لیں' : 'Post return'),
+                        PopupMenuButton<String>(
+                          onSelected: (choice) {
+                            if (choice == 'payment') {
+                              _payment(context, ref, invoice, isUrdu);
+                            } else if (choice == 'return') {
+                              _return(context, ref, invoice, isUrdu);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'payment',
+                              child: Text(
+                                isUrdu ? 'وصولی درج کریں' : 'Record payment',
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'return',
+                              child: Text(
+                                isUrdu ? 'مال واپس لیں' : 'Post return',
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -952,3 +980,177 @@ String _qty(int micros) =>
     '${micros ~/ quantityScale}.${(micros % quantityScale).abs().toString().padLeft(6, '0')}';
 String _date(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+enum _InvoiceOutput { a4, thermal, share }
+
+Future<void> _printInvoice(
+  BuildContext context,
+  WidgetRef ref,
+  SalesInvoice invoice,
+) async {
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final profile = await ref.read(activeBusinessProfileProvider.future);
+    if (profile == null) throw StateError('No active business profile found.');
+    final repository = ref.read(salesRepositoryProvider);
+    final customer = await repository.customer(invoice.customerId);
+    if (customer == null) throw StateError('Invoice customer was not found.');
+    final items = await repository.invoiceItems(invoice.id);
+    final products = await ref.read(productsProvider.future);
+    final productNames = {
+      for (final product in products) product.product.id: product.product.name,
+    };
+    final lines = [
+      for (final item in items)
+        InvoicePdfLine(
+          productName: productNames[item.productId] ?? item.productId,
+          quantityMicros: item.quantityMicros,
+          unitName: item.unitName,
+          ratePaisa: item.ratePaisa,
+          discountPaisa: item.discountPaisa,
+        ),
+    ];
+    await _chooseInvoiceOutput(
+      navigator,
+      profile,
+      InvoicePdfDocument(
+        title: 'VIP INVOICE',
+        number: invoice.number,
+        issuedAt: invoice.invoicedAt,
+        customerName: customer.shopName,
+        customerPhone: customer.phone,
+        lines: lines,
+        subtotalPaisa: invoice.subtotalPaisa,
+        discountPaisa: invoice.discountPaisa,
+        totalPaisa: invoice.totalPaisa,
+        paidPaisa: await repository.paidForInvoice(invoice.id),
+        previousBalancePaisa: await repository.balanceBeforeInvoice(
+          invoice.customerId,
+          invoice.invoicedAt,
+        ),
+        remainingReceivablePaisa: await repository.outstandingFor(
+          invoice.customerId,
+        ),
+      ),
+    );
+  } catch (error) {
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+}
+
+Future<void> _printOrder(
+  BuildContext context,
+  WidgetRef ref,
+  SalesOrder order,
+) async {
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final profile = await ref.read(activeBusinessProfileProvider.future);
+    if (profile == null) throw StateError('No active business profile found.');
+    final repository = ref.read(salesRepositoryProvider);
+    final customer = await repository.customer(order.customerId);
+    if (customer == null) throw StateError('Order customer was not found.');
+    final items = await repository.orderItems(order.id);
+    final products = await ref.read(productsProvider.future);
+    final productNames = {
+      for (final product in products) product.product.id: product.product.name,
+    };
+    final lines = [
+      for (final item in items)
+        InvoicePdfLine(
+          productName: productNames[item.productId] ?? item.productId,
+          quantityMicros: item.quantityMicros,
+          unitName: item.unitName,
+          ratePaisa: item.ratePaisa,
+          discountPaisa: item.discountPaisa,
+        ),
+    ];
+    final subtotal = lines.fold<int>(
+      0,
+      (sum, line) => sum + line.totalPaisa + line.discountPaisa,
+    );
+    final discount = lines.fold<int>(
+      0,
+      (sum, line) => sum + line.discountPaisa,
+    );
+    await _chooseInvoiceOutput(
+      navigator,
+      profile,
+      InvoicePdfDocument(
+        title: 'ORDER RECEIPT / PROFORMA',
+        number: order.number,
+        issuedAt: order.orderedAt,
+        customerName: customer.shopName,
+        customerPhone: customer.phone,
+        lines: lines,
+        subtotalPaisa: subtotal,
+        discountPaisa: discount,
+        totalPaisa: subtotal - discount,
+        paidPaisa: await repository.advanceForOrder(order.id),
+        previousBalancePaisa: await repository.outstandingFor(order.customerId),
+        remainingReceivablePaisa: await repository.outstandingFor(
+          order.customerId,
+        ),
+        khataCurrentBillPaisa: 0,
+        isInvoice: false,
+      ),
+    );
+  } catch (error) {
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+}
+
+Future<void> _chooseInvoiceOutput(
+  NavigatorState navigator,
+  LocalBusinessProfileData profile,
+  InvoicePdfDocument invoice,
+) async {
+  if (!navigator.mounted) return;
+  final output = await showDialog<_InvoiceOutput>(
+    context: navigator.context,
+    builder: (dialogContext) => SimpleDialog(
+      title: const Text('Print / Share VIP Bill'),
+      children: [
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, _InvoiceOutput.a4),
+          child: const Text('Print A4'),
+        ),
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, _InvoiceOutput.thermal),
+          child: const Text('Print 80 mm receipt'),
+        ),
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, _InvoiceOutput.share),
+          child: const Text('Share PDF'),
+        ),
+      ],
+    ),
+  );
+  if (output == null) return;
+
+  final thermal = output == _InvoiceOutput.thermal;
+  final bytes = await const InvoicePdfService().generate(
+    profile,
+    invoice,
+    thermal: thermal,
+  );
+  final filename = '${invoice.number}.pdf';
+  if (output == _InvoiceOutput.share) {
+    if (!await Printing.sharePdf(bytes: bytes, filename: filename)) {
+      throw StateError('The PDF could not be shared.');
+    }
+  } else {
+    if (!await Printing.layoutPdf(
+      name: filename,
+      onLayout: (_) async => bytes,
+    )) {
+      throw StateError('The PDF could not be sent to the printer.');
+    }
+  }
+}
