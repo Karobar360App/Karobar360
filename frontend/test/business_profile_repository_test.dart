@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -46,7 +47,7 @@ void main() {
       ]);
       await repository.save(
         BusinessProfileDraft(
-          name: 'Saeed Traders Wholesale',
+          name: 'Example Wholesale',
           address: 'Bolton Market, Karachi',
           currencyCode: 'PKR',
           timezone: 'Asia/Karachi',
@@ -64,12 +65,15 @@ void main() {
         final profile = await reopened
             .select(reopened.localBusinessProfile)
             .getSingle();
-        expect(profile.name, 'Saeed Traders Wholesale');
+        expect(profile.name, 'Example Wholesale');
         expect(profile.currencyCode, 'PKR');
         expect(profile.logoData, png);
         expect(profile.stampData, png);
         expect(profile.brandColorArgb, 0xff14532d);
-        expect(profile.preferencesJson, '{"invoice_prefix":"ST"}');
+        expect(
+          jsonDecode(profile.preferencesJson)['invoice_prefix'],
+          'ST',
+        );
       } finally {
         await reopened.close();
         await directory.delete(recursive: true);
@@ -118,4 +122,51 @@ void main() {
       await database.close();
     },
   );
+
+  test('local profiles can be added, activated, and PIN-verified', () async {
+    final database = LocalDatabase(NativeDatabase.memory());
+    final repository = BusinessProfileRepository(database);
+    final firstId = await repository.save(
+      BusinessProfileDraft(
+        name: 'First Shop',
+        address: null,
+        currencyCode: 'PKR',
+        timezone: 'Asia/Karachi',
+        language: 'en',
+        preferencesJson: '{}',
+        logoData: null,
+        stampData: null,
+        brandColorArgb: null,
+        pin: '1234',
+      ),
+    );
+    final secondId = await repository.save(
+      BusinessProfileDraft(
+        name: 'Second Shop',
+        city: 'Lahore',
+        address: null,
+        currencyCode: 'PKR',
+        timezone: 'Asia/Karachi',
+        language: 'en',
+        preferencesJson: '{}',
+        logoData: null,
+        stampData: null,
+        brandColorArgb: null,
+      ),
+    );
+
+    final profiles = await repository.watchProfiles().first;
+    expect(
+      profiles.map((profile) => profile.id),
+      containsAll([firstId, secondId]),
+    );
+    final firstProfile = profiles.firstWhere((profile) => profile.id == firstId);
+    expect(await repository.verifyPin(firstProfile, '1234'), isTrue);
+    expect(await repository.verifyPin(firstProfile, '9999'), isFalse);
+    expect((await repository.activeProfile())?.id, secondId);
+
+    await repository.activate(firstId);
+    expect((await repository.activeProfile())?.id, firstId);
+    await database.close();
+  });
 }

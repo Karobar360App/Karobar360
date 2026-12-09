@@ -53,7 +53,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 980),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 84),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 84),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -405,7 +405,7 @@ class SupplierProfilePage extends ConsumerWidget {
   }
 
   String _ledgerLabel(String source) => switch (source) {
-    'purchase_receipt' => t('Purchase payable', 'خریداری بقایا'),
+    'purchase_receipt' => t('Purchase payable', 'خریداری واجب الادا'),
     'advance_applied' => t('Advance applied', 'پیشگی استعمال'),
     'supplier_advance' => t('Advance paid', 'پیشگی ادا'),
     'supplier_payment' => t('Payment made', 'ادائیگی کی'),

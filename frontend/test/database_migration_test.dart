@@ -41,7 +41,36 @@ class _VersionSixDatabase extends LocalDatabase {
   int get schemaVersion => 6;
 }
 
+class _VersionSevenDatabase extends LocalDatabase {
+  _VersionSevenDatabase(super.executor);
+  @override
+  int get schemaVersion => 7;
+}
+
 void main() {
+  test('v7 default branding is cleared so onboarding can collect the owner name', () async {
+    final directory = await Directory.systemTemp.createTemp('karobar-v7-');
+    final file = File('${directory.path}${Platform.pathSeparator}v7.sqlite');
+    final legacy = _VersionSevenDatabase(NativeDatabase(file));
+    await legacy.customStatement(
+      "UPDATE local_business_profile SET business_id = 'legacy-saeed-traders', name = 'Saeed Traders', onboarding_complete = 1 WHERE id = 'current'",
+    );
+    await legacy.close();
+
+    final upgraded = LocalDatabase(NativeDatabase(file));
+    try {
+      final profile = await upgraded
+          .select(upgraded.localBusinessProfile)
+          .getSingle();
+      expect(profile.name, isEmpty);
+      expect(profile.onboardingComplete, isFalse);
+      expect(profile.businessId, 'legacy-local-business');
+    } finally {
+      await upgraded.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
   test(
     'v5 financial migration preserves customer, supplier, product and ledger records',
     () async {
@@ -214,9 +243,9 @@ void main() {
               .amountPaisa,
           2500,
         );
-        expect(profile.name, 'Saeed Traders');
-        expect(profile.businessId, 'legacy-saeed-traders');
-        expect(profile.onboardingComplete, isTrue);
+        expect(profile.name, isEmpty);
+        expect(profile.businessId, 'legacy-local-business');
+        expect(profile.onboardingComplete, isFalse);
       } finally {
         await upgraded.close();
         await directory.delete(recursive: true);

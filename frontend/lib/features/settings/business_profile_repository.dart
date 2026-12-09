@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,12 +9,19 @@ import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 
 final businessProfileRepositoryProvider = Provider<BusinessProfileRepository>(
-  (ref) => BusinessProfileRepository(ref.watch(localDatabaseProvider)),
+  (ref) =>
+      BusinessProfileRepository(ref.watch(profileRegistryDatabaseProvider)),
 );
 
-final businessProfileProvider = StreamProvider<LocalBusinessProfileData?>(
-  (ref) => ref.watch(businessProfileRepositoryProvider).watch(),
+final businessProfilesProvider = StreamProvider<List<LocalBusinessProfileData>>(
+  (ref) => ref.watch(businessProfileRepositoryProvider).watchProfiles(),
 );
+
+final activeBusinessProfileProvider = StreamProvider<LocalBusinessProfileData?>(
+  (ref) => ref.watch(businessProfileRepositoryProvider).watchActive(),
+);
+
+final businessProfileProvider = activeBusinessProfileProvider;
 
 class BusinessProfileDraft {
   const BusinessProfileDraft({
@@ -24,10 +34,22 @@ class BusinessProfileDraft {
     required this.logoData,
     required this.stampData,
     required this.brandColorArgb,
+    this.nameUrdu,
+    this.ownerName,
+    this.phone,
+    this.city,
+    this.tagline,
+    this.brandTheme = 'emerald',
+    this.pin,
   });
 
   final String name;
+  final String? nameUrdu;
+  final String? ownerName;
+  final String? phone;
+  final String? city;
   final String? address;
+  final String? tagline;
   final String currencyCode;
   final String timezone;
   final String language;
@@ -35,6 +57,8 @@ class BusinessProfileDraft {
   final Uint8List? logoData;
   final Uint8List? stampData;
   final int? brandColorArgb;
+  final String brandTheme;
+  final String? pin;
 }
 
 class BusinessProfileRepository {
@@ -42,11 +66,35 @@ class BusinessProfileRepository {
 
   final LocalDatabase _database;
 
-  Stream<LocalBusinessProfileData?> watch() => (_database.select(
-    _database.localBusinessProfile,
-  )..where((row) => row.id.equals('current'))).watchSingleOrNull();
+  Stream<List<LocalBusinessProfileData>> watchProfiles() =>
+      (_database.select(_database.localBusinessProfile)
+            ..where((row) => row.onboardingComplete.equals(true))
+            ..orderBy([(row) => OrderingTerm.asc(row.createdAt)]))
+          .watch();
 
-  Future<void> save(BusinessProfileDraft draft) async {
+  Stream<LocalBusinessProfileData?> watchActive() =>
+      watchProfiles().map((profiles) {
+        for (final profile in profiles) {
+          if (_preferences(profile)['active'] == true) return profile;
+        }
+        return profiles.isEmpty ? null : profiles.first;
+      });
+
+  Future<LocalBusinessProfileData?> activeProfile() async {
+    final profiles = await (_database.select(
+      _database.localBusinessProfile,
+    )..where((row) => row.onboardingComplete.equals(true))).get();
+    for (final profile in profiles) {
+      if (_preferences(profile)['active'] == true) return profile;
+    }
+    return profiles.isEmpty ? null : profiles.first;
+  }
+
+  Future<String> save(
+    BusinessProfileDraft draft, {
+    String? profileId,
+    bool activate = true,
+  }) async {
     final name = draft.name.trim();
     final currency = draft.currencyCode.trim().toUpperCase();
     final timezone = draft.timezone.trim();
@@ -65,9 +113,14 @@ class BusinessProfileRepository {
         'Enter a valid time zone.',
       );
     }
-    if (!{'en', 'ur', 'roman_ur'}.contains(draft.language)) {
+    if (!{'en', 'ur'}.contains(draft.language)) {
+      throw const BusinessProfileValidationException('Choose English or Urdu.');
+    }
+    if (draft.pin != null &&
+        draft.pin!.isNotEmpty &&
+        (draft.pin!.length < 4 || draft.pin!.length > 128)) {
       throw const BusinessProfileValidationException(
-        'Choose English, Urdu or Roman Urdu.',
+        'PIN/password must be between 4 and 128 characters.',
       );
     }
     Map<String, dynamic> preferences;
@@ -86,31 +139,167 @@ class BusinessProfileRepository {
     _validateImage(draft.logoData);
     _validateImage(draft.stampData);
 
-    final existing = await (_database.select(
-      _database.localBusinessProfile,
-    )..where((row) => row.id.equals('current'))).getSingleOrNull();
+    final current = profileId == null
+        ? await (_database.select(
+            _database.localBusinessProfile,
+          )..where((row) => row.id.equals('current'))).getSingleOrNull()
+        : await (_database.select(
+            _database.localBusinessProfile,
+          )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+    final id =
+        profileId ??
+        (current?.onboardingComplete == true ? _newProfileId() : 'current');
+    final existing = current?.id == id
+        ? current
+        : await (_database.select(
+            _database.localBusinessProfile,
+          )..where((row) => row.id.equals(id))).getSingleOrNull();
+    final active =
+        activate || existing == null && await activeProfile() == null;
     final now = DateTime.now().toUtc();
-    await _database
-        .into(_database.localBusinessProfile)
-        .insertOnConflictUpdate(
-          LocalBusinessProfileCompanion.insert(
-            id: 'current',
-            businessId: existing?.businessId ?? 'local-unregistered-business',
-            name: Value(name),
-            address: Value(_trimOrNull(draft.address)),
-            logoData: Value(draft.logoData),
-            stampData: Value(draft.stampData),
-            brandColorArgb: Value(draft.brandColorArgb),
-            currencyCode: Value(currency),
-            timezone: Value(timezone),
-            language: Value(draft.language),
+    preferences.addAll({
+      'nameUrdu': _trimOrNull(draft.nameUrdu),
+      'ownerName': _trimOrNull(draft.ownerName),
+      'phone': _trimOrNull(draft.phone),
+      'city': _trimOrNull(draft.city),
+      'tagline': _trimOrNull(draft.tagline),
+      'brandTheme': draft.brandTheme,
+      'active': active,
+    });
+    if (draft.pin != null && draft.pin!.isNotEmpty) {
+      final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
+      preferences['pinSalt'] = base64Encode(salt);
+      preferences['pinHash'] = base64Encode(await _derivePin(draft.pin!, salt));
+    } else if (existing != null) {
+      final oldPreferences = _preferences(existing);
+      if (oldPreferences['pinSalt'] != null) {
+        preferences['pinSalt'] = oldPreferences['pinSalt'];
+        preferences['pinHash'] = oldPreferences['pinHash'];
+      }
+    }
+
+    await _database.transaction(() async {
+      if (active) await _deactivateAll();
+      await _database
+          .into(_database.localBusinessProfile)
+          .insertOnConflictUpdate(
+            LocalBusinessProfileCompanion.insert(
+              id: id,
+              businessId: existing?.businessId ?? 'local-business-$id',
+              name: Value(name),
+              address: Value(_trimOrNull(draft.address)),
+              logoData: Value(draft.logoData),
+              stampData: Value(draft.stampData),
+              brandColorArgb: Value(
+                draft.brandColorArgb ?? _themeColor(draft.brandTheme),
+              ),
+              currencyCode: Value(currency),
+              timezone: Value(timezone),
+              language: Value(draft.language),
+              preferencesJson: Value(jsonEncode(preferences)),
+              onboardingComplete: const Value(true),
+              createdAt: existing?.createdAt ?? now,
+              updatedAt: now,
+            ),
+          );
+    });
+    return id;
+  }
+
+  Future<void> activate(String profileId) async {
+    final profile = await (_database.select(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+    if (profile == null || !profile.onboardingComplete) {
+      throw const BusinessProfileValidationException(
+        'The selected local business profile is unavailable.',
+      );
+    }
+    await _database.transaction(() async {
+      await _deactivateAll();
+      final preferences = _preferences(profile)..['active'] = true;
+      await (_database.update(
+        _database.localBusinessProfile,
+      )..where((row) => row.id.equals(profileId))).write(
+        LocalBusinessProfileCompanion(
+          preferencesJson: Value(jsonEncode(preferences)),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+    });
+  }
+
+  Future<bool> verifyPin(LocalBusinessProfileData profile, String pin) async {
+    final values = _preferences(profile);
+    final saltValue = values['pinSalt'];
+    final hashValue = values['pinHash'];
+    if (saltValue is! String || hashValue is! String) return true;
+    final actual = await _derivePin(pin, base64Decode(saltValue));
+    final expected = base64Decode(hashValue);
+    if (actual.length != expected.length) return false;
+    var difference = 0;
+    for (var index = 0; index < actual.length; index++) {
+      difference |= actual[index] ^ expected[index];
+    }
+    return difference == 0;
+  }
+
+  static bool hasLocalPin(LocalBusinessProfileData profile) {
+    final values = _preferences(profile);
+    return values['pinSalt'] is String && values['pinHash'] is String;
+  }
+
+  static Map<String, dynamic> _preferences(LocalBusinessProfileData profile) {
+    final decoded = jsonDecode(profile.preferencesJson);
+    return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+  }
+
+  Future<void> _deactivateAll() async {
+    final profiles = await _database
+        .select(_database.localBusinessProfile)
+        .get();
+    for (final profile in profiles) {
+      final preferences = _preferences(profile);
+      if (preferences['active'] == true) {
+        preferences['active'] = false;
+        await (_database.update(
+          _database.localBusinessProfile,
+        )..where((row) => row.id.equals(profile.id))).write(
+          LocalBusinessProfileCompanion(
             preferencesJson: Value(jsonEncode(preferences)),
-            onboardingComplete: const Value(true),
-            createdAt: existing?.createdAt ?? now,
-            updatedAt: now,
           ),
         );
+      }
+    }
   }
+
+  static Future<List<int>> _derivePin(String pin, List<int> salt) async {
+    final hmac = Hmac(sha256, utf8.encode(pin));
+    var block = hmac.convert([...salt, 0, 0, 0, 1]).bytes;
+    final result = List<int>.from(block);
+    for (var round = 1; round < 60000; round++) {
+      block = hmac.convert(block).bytes;
+      for (var index = 0; index < result.length; index++) {
+        result[index] ^= block[index];
+      }
+      if (round % 1000 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+    return result;
+  }
+
+  static String _newProfileId() {
+    final random = Random.secure();
+    return 'business-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(1 << 32)}';
+  }
+
+  static int _themeColor(String key) => switch (key) {
+    'navy' => 0xff172554,
+    'gold' => 0xff9a6700,
+    'crimson' => 0xff9f1239,
+    _ => 0xff047857,
+  };
 
   static void _validateImage(Uint8List? image) {
     if (image == null) return;

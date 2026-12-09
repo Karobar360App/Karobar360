@@ -8,19 +8,39 @@ import 'package:saeed_traders/app/saeed_traders_app.dart';
 import 'package:saeed_traders/core/localization/app_strings.dart';
 import 'package:saeed_traders/core/database/local_database.dart';
 import 'package:saeed_traders/core/database/database_providers.dart';
+import 'package:saeed_traders/features/settings/business_profile_repository.dart';
 
 final List<LocalDatabase> _widgetDatabases = [];
 final List<ProviderContainer> _widgetContainers = [];
 
-Future<void> pumpApp(WidgetTester tester) async {
+Future<void> pumpApp(WidgetTester tester, {bool withProfile = true}) async {
   final database = LocalDatabase(
-    DatabaseConnection(
-      NativeDatabase.memory(),
-      closeStreamsSynchronously: true,
-    ),
+    DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true),
   );
+  if (withProfile) {
+    await BusinessProfileRepository(database).save(
+      const BusinessProfileDraft(
+        name: 'Test Shop',
+        ownerName: 'Test Owner',
+        address: null,
+        city: 'Karachi',
+        phone: null,
+        tagline: null,
+        currencyCode: 'PKR',
+        timezone: 'Asia/Karachi',
+        language: 'en',
+        preferencesJson: '{}',
+        logoData: null,
+        stampData: null,
+        brandColorArgb: 0xff047857,
+      ),
+    );
+  }
   final container = ProviderContainer(
-    overrides: [localDatabaseProvider.overrideWithValue(database)],
+    overrides: [
+      localDatabaseProvider.overrideWithValue(database),
+      profileRegistryDatabaseProvider.overrideWithValue(database),
+    ],
   );
   _widgetDatabases.add(database);
   _widgetContainers.add(container);
@@ -31,10 +51,7 @@ Future<void> pumpApp(WidgetTester tester) async {
     await database.close();
   });
   await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
-      child: const SaeedTradersApp(),
-    ),
+    UncontrolledProviderScope(container: container, child: const SaeedTradersApp()),
   );
 }
 
@@ -51,11 +68,26 @@ void main() {
     }
   });
 
-  testWidgets('foundation shows an honest empty dashboard', (tester) async {
+  testWidgets('first startup opens offline business onboarding', (tester) async {
+    await pumpApp(tester, withProfile: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Set up your business'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('business-name')), 'First Shop');
+    await tester.enterText(find.byKey(const Key('business-owner')), 'First Owner');
+    await tester.ensureVisible(find.byKey(const Key('business-onboarding-save')));
+    await tester.tap(find.byKey(const Key('business-onboarding-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No business records yet'), findsOneWidget);
+    expect(find.text('First Shop'), findsWidgets);
+  });
+
+  testWidgets('dashboard uses the active business identity', (tester) async {
     await pumpApp(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('Karobar360'), findsOneWidget);
+    expect(find.text('Test Shop'), findsWidgets);
     expect(find.text('No business records yet'), findsOneWidget);
     expect(find.text('Rs. 0'), findsNothing);
   });
@@ -73,16 +105,12 @@ void main() {
 
     expect(find.text('ابھی کوئی کاروباری ریکارڈ موجود نہیں'), findsOneWidget);
     expect(
-      Directionality.of(
-        tester.element(find.text('ابھی کوئی کاروباری ریکارڈ موجود نہیں')),
-      ),
+      Directionality.of(tester.element(find.text('ابھی کوئی کاروباری ریکارڈ موجود نہیں'))),
       TextDirection.rtl,
     );
   });
 
-  testWidgets('mobile navigation opens the drawer and selects a module', (
-    tester,
-  ) async {
+  testWidgets('mobile navigation opens the drawer and selects a module', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -101,9 +129,7 @@ void main() {
     expect(find.text('Shops / Customers'), findsOneWidget);
   });
 
-  testWidgets('wide navigation uses a rail and selects a module', (
-    tester,
-  ) async {
+  testWidgets('wide navigation uses a rail and selects a module', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -134,30 +160,22 @@ void main() {
     expect(find.byType(FloatingActionButton), findsOneWidget);
   });
 
-  testWidgets(
-    'purchase destination exposes orders and local-only status',
-    (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('purchase destination exposes orders and local-only status', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      await pumpApp(tester);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Purchases'));
-      await tester.pumpAndSettle();
-      expect(find.text('New order'), findsOneWidget);
-      expect(find.text('Record receipt'), findsOneWidget);
-      expect(
-        find.text('Purchases are saved on this device'),
-        findsOneWidget,
-      );
-    },
-  );
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Purchases'));
+    await tester.pumpAndSettle();
+    expect(find.text('New order'), findsOneWidget);
+    expect(find.text('Record receipt'), findsOneWidget);
+    expect(find.text('Purchases are saved on this device'), findsOneWidget);
+  });
 
-  testWidgets('payments navigation exposes khata cashbook and expenses tabs', (
-    tester,
-  ) async {
+  testWidgets('payments navigation exposes khata cashbook and expenses tabs', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -183,65 +201,49 @@ void main() {
     expect(find.text('Record expense'), findsOneWidget);
   });
 
-  testWidgets(
-    'business settings edit and persist the offline workspace profile',
-    (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await pumpApp(tester);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Settings'));
-      await tester.pumpAndSettle();
-      expect(find.text('Set up your business'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('business-name')),
-        'Test Shop',
-      );
-      await tester.ensureVisible(
-        find.byKey(const Key('business-profile-save')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('business-profile-save')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Business profile saved on this device.'),
-        findsOneWidget,
-      );
-      expect(
-        await _widgetDatabases.last
-            .select(_widgetDatabases.last.localBusinessProfile)
-            .getSingle()
-            .then((profile) => profile.name),
-        'Test Shop',
-      );
-    },
-  );
+  testWidgets('business settings edit and persist the offline workspace profile', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set up your business'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('business-name')), 'Test Shop');
+    await tester.ensureVisible(find.byKey(const Key('business-profile-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('business-profile-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Business profile saved on this device.'), findsOneWidget);
+    expect(
+      await _widgetDatabases.last
+          .select(_widgetDatabases.last.localBusinessProfile)
+          .getSingle()
+          .then((profile) => profile.name),
+      'Test Shop',
+    );
+  });
 
-  testWidgets(
-    'sales destination exposes orders, delivery, and invoice history',
-    (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('sales destination exposes orders, delivery, and invoice history', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      await pumpApp(tester);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sales'));
-      await tester.pumpAndSettle();
-      expect(find.text('New order'), findsOneWidget);
-      expect(find.text('No sales orders yet.'), findsOneWidget);
-      await tester.tap(find.text('Invoices / Returns'));
-      await tester.pumpAndSettle();
-      expect(find.text('No invoices yet.'), findsOneWidget);
-    },
-  );
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sales'));
+    await tester.pumpAndSettle();
+    expect(find.text('New order'), findsOneWidget);
+    expect(find.text('No sales orders yet.'), findsOneWidget);
+    await tester.tap(find.text('Invoices / Returns'));
+    await tester.pumpAndSettle();
+    expect(find.text('No invoices yet.'), findsOneWidget);
+  });
 
-  testWidgets('shop form saves a real profile with a credit limit', (
-    tester,
-  ) async {
+  testWidgets('shop form saves a real profile with a credit limit', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -253,10 +255,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add shop'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).at(0),
-      'Naeem General Store',
-    );
+    await tester.enterText(find.byType(TextFormField).at(0), 'Naeem General Store');
     await tester.enterText(find.byType(TextFormField).at(1), 'Naeem');
     await tester.enterText(find.byType(TextFormField).at(2), '03001112222');
     await tester.enterText(find.byType(TextFormField).at(3), 'Market Road');
@@ -286,9 +285,7 @@ void main() {
     expect(find.text('Naeem Grocery'), findsOneWidget);
   });
 
-  testWidgets('supplier form saves and opens an individual profile', (
-    tester,
-  ) async {
+  testWidgets('supplier form saves and opens an individual profile', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -300,10 +297,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add supplier'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).at(0),
-      'City Wholesalers',
-    );
+    await tester.enterText(find.byType(TextFormField).at(0), 'City Wholesalers');
     await tester.enterText(find.byType(TextFormField).at(1), 'Hassan');
     await tester.enterText(find.byType(TextFormField).at(2), '03009998877');
     await tester.enterText(find.byType(TextFormField).at(3), 'Warehouse Road');
@@ -319,10 +313,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).at(0),
-      'City Wholesale Ltd',
-    );
+    await tester.enterText(find.byType(TextFormField).at(0), 'City Wholesale Ltd');
     await tester.tap(find.byType(Switch).first);
     await tester.tap(find.text('Save supplier'));
     await tester.pumpAndSettle();
@@ -332,9 +323,7 @@ void main() {
     expect(find.text('City Wholesale Ltd'), findsOneWidget);
   });
 
-  testWidgets('supplier and shop modules inherit Urdu RTL layout', (
-    tester,
-  ) async {
+  testWidgets('supplier and shop modules inherit Urdu RTL layout', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -347,23 +336,13 @@ void main() {
     await tester.tap(find.text('\u{0627}\u{0631}\u{062f}\u{0648}'));
     await tester.pumpAndSettle();
     expect(find.text('English'), findsOneWidget);
-    final supplierTitle = AppStrings(
-      const Locale('ur'),
-    ).destinationTitle(AppDestination.suppliers);
+    final supplierTitle = AppStrings(const Locale('ur')).destinationTitle(AppDestination.suppliers);
     expect(find.text(supplierTitle), findsWidgets);
-    expect(
-      Directionality.of(tester.element(find.text(supplierTitle).first)),
-      TextDirection.rtl,
-    );
+    expect(Directionality.of(tester.element(find.text(supplierTitle).first)), TextDirection.rtl);
     await tester.tap(find.byIcon(Icons.people_outline));
     await tester.pumpAndSettle();
-    final customerTitle = AppStrings(
-      const Locale('ur'),
-    ).destinationTitle(AppDestination.customers);
+    final customerTitle = AppStrings(const Locale('ur')).destinationTitle(AppDestination.customers);
     expect(find.text(customerTitle), findsWidgets);
-    expect(
-      Directionality.of(tester.element(find.text(customerTitle).first)),
-      TextDirection.rtl,
-    );
+    expect(Directionality.of(tester.element(find.text(customerTitle).first)), TextDirection.rtl);
   });
 }

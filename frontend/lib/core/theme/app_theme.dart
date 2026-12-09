@@ -13,6 +13,8 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'NotoNaskhArabic',
+      fontFamilyFallback: const ['Roboto'],
       colorScheme: scheme,
       scaffoldBackgroundColor: _warmWhite,
       appBarTheme: const AppBarTheme(
@@ -22,10 +24,10 @@ abstract final class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: Colors.white,
-        elevation: 0,
+        elevation: 1,
         shape: RoundedRectangleBorder(
           side: BorderSide(color: scheme.outlineVariant),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
         ),
       ),
       navigationRailTheme: NavigationRailThemeData(

@@ -20,7 +20,7 @@ class FinancialPage extends ConsumerWidget {
           isScrollable: true,
           tabs: [
             Tab(text: isUrdu ? 'وصولی / ادائیگی' : 'Payments'),
-            Tab(text: isUrdu ? 'کھاتہ' : 'Khata'),
+            Tab(text: isUrdu ? 'کھاتہ' : 'Ledger'),
             Tab(text: isUrdu ? 'کیش بک' : 'Cashbook'),
             Tab(text: isUrdu ? 'اخراجات' : 'Expenses'),
           ],
@@ -53,7 +53,7 @@ class _PaymentsTab extends ConsumerWidget {
         db.select(db.suppliers).get(),
       ]).then((v) => (v[0] as List<Customer>, v[1] as List<Supplier>)),
       builder: (context, parties) => Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -162,7 +162,7 @@ class _KhataTabState extends ConsumerState<_KhataTab> {
             : suppliers.map((p) => (id: p.id, name: p.name)).toList();
         if (_id != null && !ids.contains(_id)) _id = null;
         return Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -438,7 +438,7 @@ class _CashbookTab extends ConsumerWidget {
     final accounts = ref.watch(financialAccountsProvider);
     final repo = ref.watch(financialRepositoryProvider);
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -502,7 +502,7 @@ class _ExpensesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final entries = ref.watch(financialEntriesProvider);
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: Column(
         children: [
           Align(

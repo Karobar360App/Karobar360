@@ -1,0 +1,332 @@
+import 'dart:typed_data';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/database_providers.dart';
+import '../../shared/widgets/business_identity_widgets.dart';
+import 'business_profile_repository.dart';
+
+class BusinessOnboardingScreen extends ConsumerStatefulWidget {
+  const BusinessOnboardingScreen({
+    required this.isUrdu,
+    this.isInitial = false,
+    super.key,
+  });
+
+  final bool isUrdu;
+  final bool isInitial;
+
+  @override
+  ConsumerState<BusinessOnboardingScreen> createState() =>
+      _BusinessOnboardingScreenState();
+}
+
+class _BusinessOnboardingScreenState
+    extends ConsumerState<BusinessOnboardingScreen> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _nameUrdu = TextEditingController();
+  final _owner = TextEditingController();
+  final _phone = TextEditingController();
+  final _city = TextEditingController();
+  final _address = TextEditingController();
+  final _tagline = TextEditingController();
+  final _currency = TextEditingController(text: 'PKR');
+  final _pin = TextEditingController();
+  Uint8List? _logo;
+  String _theme = 'emerald';
+  bool _saving = false;
+
+  bool get _ur => widget.isUrdu;
+
+  static const _themes = <String, (String, int)>{
+    'emerald': ('Royal Emerald', 0xff047857),
+    'navy': ('Classic Navy', 0xff172554),
+    'gold': ('Imperial Gold', 0xff9a6700),
+    'crimson': ('Crimson', 0xff9f1239),
+  };
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _nameUrdu.dispose();
+    _owner.dispose();
+    _phone.dispose();
+    _city.dispose();
+    _address.dispose();
+    _tagline.dispose();
+    _currency.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickLogo() async {
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'PNG/JPEG', extensions: ['png', 'jpg', 'jpeg']),
+        ],
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 1000000) {
+        _message(
+          _ur
+              ? 'زیادہ سے زیادہ 1 MB کی تصویر منتخب کریں۔'
+              : 'Choose an image up to 1 MB.',
+        );
+        return;
+      }
+      setState(() => _logo = bytes);
+    } catch (error) {
+      if (mounted) {
+        _message(
+          '${_ur ? 'تصویر نہیں کھل سکی' : 'Could not open image'}: $error',
+        );
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      final profileId = await ref
+          .read(businessProfileRepositoryProvider)
+          .save(
+            BusinessProfileDraft(
+              name: _name.text,
+              nameUrdu: _nameUrdu.text,
+              ownerName: _owner.text,
+              phone: _phone.text,
+              city: _city.text,
+              address: _address.text,
+              tagline: _tagline.text,
+              currencyCode: _currency.text,
+              timezone: 'Asia/Karachi',
+              language: _ur ? 'ur' : 'en',
+              preferencesJson: '{}',
+              logoData: _logo,
+              stampData: null,
+              brandColorArgb: _themes[_theme]!.$2,
+              brandTheme: _theme,
+              pin: _pin.text,
+            ),
+          );
+      ref.read(activeBusinessIdProvider.notifier).select(profileId);
+      if (!widget.isInitial && mounted) Navigator.of(context).pop();
+    } on BusinessProfileValidationException catch (error) {
+      if (mounted) _message(error.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _message(String value) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(value)));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: widget.isInitial
+        ? null
+        : AppBar(title: Text(_ur ? 'نیا کاروبار' : 'Add local business')),
+    body: SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      AutoBusinessLogo(
+                        name: _name.text,
+                        color: Color(_themes[_theme]!.$2),
+                        imageData: _logo,
+                        size: 66,
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _ur
+                                  ? 'اپنا کاروبار شروع کریں'
+                                  : 'Set up your business',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            Text(
+                              _ur
+                                  ? 'تفصیلات اس آلے پر محفوظ رہیں گی اور آف لائن دستیاب ہوں گی۔'
+                                  : 'Your business profile and records stay on this device.',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  _field(
+                    _name,
+                    _ur
+                        ? 'کاروبار کا نام (انگریزی)'
+                        : 'Business name (English)',
+                    key: const Key('business-name'),
+                    required: true,
+                    maxLength: 160,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  _field(_nameUrdu, 'Business name (Urdu) · optional'),
+                  _field(
+                    _owner,
+                    'Owner name',
+                    key: const Key('business-owner'),
+                    required: true,
+                    maxLength: 160,
+                  ),
+                  _field(
+                    _phone,
+                    'Phone number',
+                    keyboardType: TextInputType.phone,
+                    maxLength: 40,
+                  ),
+                  _field(_city, 'City'),
+                  _field(_address, 'Address', maxLines: 2),
+                  _field(_tagline, 'Tagline · optional', maxLength: 160),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _field(
+                          _currency,
+                          'Currency',
+                          maxLength: 3,
+                          validator: (value) =>
+                              value != null &&
+                                  RegExp(
+                                    r'^[A-Za-z]{3}$',
+                                  ).hasMatch(value.trim())
+                              ? null
+                              : 'Use a 3-letter currency code.',
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _theme,
+                          decoration: const InputDecoration(
+                            labelText: 'Brand accent',
+                          ),
+                          items: [
+                            for (final entry in _themes.entries)
+                              DropdownMenuItem(
+                                value: entry.key,
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 8,
+                                      backgroundColor: Color(entry.value.$2),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(entry.value.$1),
+                                  ],
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) setState(() => _theme = value);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  _field(
+                    _pin,
+                    'Local PIN/password · optional',
+                    obscureText: true,
+                    helperText:
+                        'At least 4 characters. Stored on this device only.',
+                    validator: (value) =>
+                        value != null && value.isNotEmpty && value.length < 4
+                        ? 'Use at least 4 characters.'
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _pickLogo,
+                    icon: const Icon(Icons.upload_file_outlined),
+                    label: Text(
+                      _logo == null
+                          ? 'Upload custom logo (optional)'
+                          : 'Replace custom logo',
+                    ),
+                  ),
+                  if (_logo != null)
+                    TextButton(
+                      onPressed: () => setState(() => _logo = null),
+                      child: const Text('Remove custom logo'),
+                    ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    key: const Key('business-onboarding-save'),
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.storefront_outlined),
+                    label: Text(
+                      _ur ? 'کاروبار محفوظ کریں' : 'Save and open workspace',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    Key? key,
+    bool required = false,
+    int? maxLength,
+    int maxLines = 1,
+    bool obscureText = false,
+    TextInputType? keyboardType,
+    String? helperText,
+    String? Function(String?)? validator,
+    ValueChanged<String>? onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextFormField(
+      key: key,
+      controller: controller,
+      maxLength: maxLength,
+      maxLines: obscureText ? 1 : maxLines,
+      obscureText: obscureText,
+      keyboardType: keyboardType,
+      onChanged: onChanged,
+      decoration: InputDecoration(labelText: label, helperText: helperText),
+      validator:
+          validator ??
+          (required
+              ? (value) => value == null || value.trim().isEmpty
+                    ? 'This field is required.'
+                    : null
+              : null),
+    ),
+  );
+}

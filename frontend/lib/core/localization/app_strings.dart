@@ -24,7 +24,7 @@ class AppStrings {
         AppDestination.suppliers => 'Suppliers',
         AppDestination.sales => 'Sales',
         AppDestination.purchases => 'Purchases',
-        AppDestination.khata => 'Khata',
+        AppDestination.khata => 'Ledger',
         AppDestination.stock => 'Products / Stock',
         AppDestination.payments => 'Payments',
         AppDestination.reports => 'Reports',

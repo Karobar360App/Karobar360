@@ -100,10 +100,7 @@ class CustomerSalesHistory extends ConsumerWidget {
           builder: (context, snapshot) => ListTile(
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: Text(
-              t(
-                'Khata outstanding / Humne lene hain',
-                'کھاتہ باقی / ہم نے لینے ہیں',
-              ),
+              t('Customer ledger balance', 'کھاتہ باقی / ہم نے لینے ہیں'),
             ),
             trailing: Text(_money(snapshot.data ?? 0)),
           ),
@@ -197,7 +194,7 @@ class _OrdersList extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('$e')),
         data: (orders) => ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(24),
           children: [
             Card(
               child: ListTile(
@@ -491,7 +488,7 @@ class _InvoicesList extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('$e')),
         data: (invoices) => ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(24),
           children: [
             for (final invoice in invoices)
               FutureBuilder<Customer?>(

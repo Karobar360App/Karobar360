@@ -60,7 +60,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 88),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 88),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

@@ -23,7 +23,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
     final products = ref.watch(productsProvider);
     final title = ur ? 'خریداری' : 'Purchases';
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -656,9 +656,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              ur
-                  ? 'اس آلے میں محفوظ ہوگیا'
-                  : 'Saved on this device',
+              ur ? 'اس آلے میں محفوظ ہوگیا' : 'Saved on this device',
             ),
           ),
         );
@@ -793,9 +791,7 @@ class InventoryPage extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Text(
-                isUrdu
-                    ? 'موجودہ مقامی اسٹاک'
-                    : 'Current local stock',
+                isUrdu ? 'موجودہ مقامی اسٹاک' : 'Current local stock',
               ),
             ),
           ),

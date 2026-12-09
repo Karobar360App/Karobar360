@@ -483,7 +483,7 @@ class InvoicePdfService {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          'KHATA SUMMARY',
+          'LEDGER SUMMARY',
           style: pw.TextStyle(
             fontSize: thermal ? 7 : 10,
             color: color,

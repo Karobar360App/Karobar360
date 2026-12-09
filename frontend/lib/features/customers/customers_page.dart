@@ -53,7 +53,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1020),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 84),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 84),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -189,7 +189,7 @@ class CustomerProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(t('Shop profile / Khata', 'دکان پروفائل / کھاتہ')),
+      title: Text(t('Shop profile / Ledger', 'دکان پروفائل / کھاتہ')),
       actions: [
         IconButton(
           tooltip: t('Edit', 'ترمیم'),

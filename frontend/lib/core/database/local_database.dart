@@ -17,12 +17,10 @@ class LocalBusinessProfile extends Table {
   BlobColumn get stampData => blob().nullable()();
   IntColumn get brandColorArgb => integer().nullable()();
   TextColumn get currencyCode => text().withDefault(const Constant('PKR'))();
-  TextColumn get timezone =>
-      text().withDefault(const Constant('Asia/Karachi'))();
+  TextColumn get timezone => text().withDefault(const Constant('Asia/Karachi'))();
   TextColumn get language => text().withDefault(const Constant('en'))();
   TextColumn get preferencesJson => text().withDefault(const Constant('{}'))();
-  BoolColumn get onboardingComplete =>
-      boolean().withDefault(const Constant(false))();
+  BoolColumn get onboardingComplete => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -42,10 +40,8 @@ class Products extends Table {
   IntColumn get sellingPricePaisa => integer()();
   IntColumn get minimumSellingPricePaisa => integer().nullable()();
   TextColumn get baseUnit => text().withLength(min: 1, max: 40)();
-  IntColumn get openingStockMicros =>
-      integer().withDefault(const Constant(0))();
-  IntColumn get minimumStockMicros =>
-      integer().withDefault(const Constant(0))();
+  IntColumn get openingStockMicros => integer().withDefault(const Constant(0))();
+  IntColumn get minimumStockMicros => integer().withDefault(const Constant(0))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -67,8 +63,7 @@ class ProductUnits extends Table {
 class Suppliers extends Table {
   TextColumn get id => text()();
   TextColumn get name => text().withLength(min: 1, max: 160)();
-  TextColumn get contactName =>
-      text().nullable().withLength(min: 1, max: 160)();
+  TextColumn get contactName => text().nullable().withLength(min: 1, max: 160)();
   TextColumn get phone => text().nullable().withLength(min: 1, max: 40)();
   TextColumn get address => text().nullable()();
   TextColumn get market => text().nullable().withLength(min: 1, max: 120)();
@@ -84,8 +79,7 @@ class Suppliers extends Table {
 class Customers extends Table {
   TextColumn get id => text()();
   TextColumn get shopName => text().withLength(min: 1, max: 160)();
-  TextColumn get contactName =>
-      text().nullable().withLength(min: 1, max: 160)();
+  TextColumn get contactName => text().nullable().withLength(min: 1, max: 160)();
   TextColumn get phone => text().nullable().withLength(min: 1, max: 40)();
   TextColumn get address => text().nullable()();
   TextColumn get market => text().nullable().withLength(min: 1, max: 120)();
@@ -103,10 +97,8 @@ class Customers extends Table {
 /// uses the product base-unit name or an additional unit's name.
 class CustomerProductPrices extends Table {
   TextColumn get id => text()();
-  TextColumn get customerId =>
-      text().references(Customers, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId => text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   TextColumn get unitKey => text().withLength(min: 1, max: 40)();
   IntColumn get pricePaisa => integer().nullable()();
   DateTimeColumn get recordedAt => dateTime()();
@@ -118,8 +110,7 @@ class CustomerProductPrices extends Table {
 /// Immutable category-level customer rates, used after product/unit overrides.
 class CustomerCategoryPrices extends Table {
   TextColumn get id => text()();
-  TextColumn get customerId =>
-      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId => text().references(Customers, #id, onDelete: KeyAction.restrict)();
   TextColumn get categoryKey => text().withLength(min: 1, max: 120)();
   IntColumn get pricePaisa => integer().nullable()();
   DateTimeColumn get recordedAt => dateTime()();
@@ -132,8 +123,7 @@ class CustomerCategoryPrices extends Table {
 class StockMovements extends Table {
   IntColumn get sequence => integer().autoIncrement()();
   TextColumn get id => text().unique()();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   TextColumn get sourceType => text()();
   TextColumn get sourceId => text()();
   TextColumn get sourceLineId => text().withDefault(const Constant(''))();
@@ -155,11 +145,8 @@ class JournalEntries extends Table {
   TextColumn get id => text()();
   TextColumn get sourceType => text()();
   TextColumn get sourceId => text()();
-  TextColumn get reversalOfId => text().nullable().references(
-    JournalEntries,
-    #id,
-    onDelete: KeyAction.restrict,
-  )();
+  TextColumn get reversalOfId =>
+      text().nullable().references(JournalEntries, #id, onDelete: KeyAction.restrict)();
   TextColumn get reason => text().nullable()();
   TextColumn get validationState =>
       text().withDefault(const Constant('pending_server_validation'))();
@@ -207,8 +194,7 @@ class IdempotencyRecords extends Table {
 class PurchaseOrders extends Table {
   TextColumn get id => text()();
   TextColumn get number => text().unique()();
-  TextColumn get supplierId =>
-      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get supplierId => text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
   TextColumn get status => text().withDefault(const Constant('open'))();
   TextColumn get notes => text().nullable()();
   DateTimeColumn get orderedAt => dateTime()();
@@ -219,29 +205,22 @@ class PurchaseOrders extends Table {
 
 class PurchaseOrderItems extends Table {
   TextColumn get id => text()();
-  TextColumn get orderId =>
-      text().references(PurchaseOrders, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get orderId => text().references(PurchaseOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   TextColumn get unitName => text()();
   IntColumn get unitFactorMicros => integer()();
   IntColumn get quantityMicros => integer()();
   IntColumn get ratePaisa => integer()();
-  IntColumn get receivedQuantityMicros =>
-      integer().withDefault(const Constant(0))();
+  IntColumn get receivedQuantityMicros => integer().withDefault(const Constant(0))();
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
 
 class PurchaseReceipts extends Table {
   TextColumn get id => text()();
-  TextColumn get supplierId =>
-      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
-  TextColumn get orderId => text().nullable().references(
-    PurchaseOrders,
-    #id,
-    onDelete: KeyAction.restrict,
-  )();
+  TextColumn get supplierId => text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get orderId =>
+      text().nullable().references(PurchaseOrders, #id, onDelete: KeyAction.restrict)();
   TextColumn get invoiceNumber => text()();
   IntColumn get totalPaisa => integer()();
   IntColumn get freightPaisa => integer()();
@@ -263,8 +242,7 @@ class PurchaseReceiptItems extends Table {
   TextColumn get id => text()();
   TextColumn get receiptId =>
       text().references(PurchaseReceipts, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   TextColumn get unitName => text()();
   IntColumn get unitFactorMicros => integer()();
   IntColumn get quantityMicros => integer()();
@@ -280,8 +258,7 @@ class PurchaseReceiptItems extends Table {
 class SupplierLedgerEntries extends Table {
   IntColumn get sequence => integer().autoIncrement()();
   TextColumn get id => text().unique()();
-  TextColumn get supplierId =>
-      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get supplierId => text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
   TextColumn get sourceType => text()();
   TextColumn get sourceId => text()();
   IntColumn get payableDeltaPaisa => integer().withDefault(const Constant(0))();
@@ -295,8 +272,7 @@ class SupplierLedgerEntries extends Table {
 
 class PurchaseReturns extends Table {
   TextColumn get id => text()();
-  TextColumn get supplierId =>
-      text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get supplierId => text().references(Suppliers, #id, onDelete: KeyAction.restrict)();
   TextColumn get receiptId =>
       text().references(PurchaseReceipts, #id, onDelete: KeyAction.restrict)();
   TextColumn get reason => text()();
@@ -313,8 +289,7 @@ class PurchaseReturnItems extends Table {
   TextColumn get id => text()();
   TextColumn get returnId =>
       text().references(PurchaseReturns, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   IntColumn get quantityMicros => integer()();
   IntColumn get costPaisa => integer()();
   @override
@@ -335,8 +310,7 @@ class StockAdjustmentItems extends Table {
   TextColumn get id => text()();
   TextColumn get adjustmentId =>
       text().references(StockAdjustments, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   IntColumn get quantityDeltaMicros => integer()();
   IntColumn get valueDeltaPaisa => integer()();
   @override
@@ -346,8 +320,7 @@ class StockAdjustmentItems extends Table {
 class SalesOrders extends Table {
   TextColumn get id => text()();
   TextColumn get number => text().unique()();
-  TextColumn get customerId =>
-      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId => text().references(Customers, #id, onDelete: KeyAction.restrict)();
   TextColumn get status => text().withDefault(const Constant('confirmed'))();
   IntColumn get discountPaisa => integer().withDefault(const Constant(0))();
   TextColumn get notes => text().nullable()();
@@ -358,15 +331,12 @@ class SalesOrders extends Table {
 
 class SalesOrderItems extends Table {
   TextColumn get id => text()();
-  TextColumn get orderId =>
-      text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get orderId => text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   TextColumn get unitName => text()();
   IntColumn get unitFactorMicros => integer()();
   IntColumn get quantityMicros => integer()();
-  IntColumn get deliveredQuantityMicros =>
-      integer().withDefault(const Constant(0))();
+  IntColumn get deliveredQuantityMicros => integer().withDefault(const Constant(0))();
   IntColumn get ratePaisa => integer()();
   IntColumn get discountPaisa => integer().withDefault(const Constant(0))();
   IntColumn get minimumPricePaisa => integer().nullable()();
@@ -377,10 +347,8 @@ class SalesOrderItems extends Table {
 class SalesDeliveries extends Table {
   TextColumn get id => text()();
   TextColumn get number => text().unique()();
-  TextColumn get orderId =>
-      text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
-  TextColumn get customerId =>
-      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get orderId => text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId => text().references(Customers, #id, onDelete: KeyAction.restrict)();
   TextColumn get deliveryPerson => text().nullable()();
   TextColumn get notes => text().nullable()();
   TextColumn get validationState =>
@@ -393,15 +361,10 @@ class SalesDeliveries extends Table {
 class SalesInvoices extends Table {
   TextColumn get id => text()();
   TextColumn get number => text().unique()();
-  TextColumn get deliveryId => text().unique().references(
-    SalesDeliveries,
-    #id,
-    onDelete: KeyAction.restrict,
-  )();
-  TextColumn get orderId =>
-      text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
-  TextColumn get customerId =>
-      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get deliveryId =>
+      text().unique().references(SalesDeliveries, #id, onDelete: KeyAction.restrict)();
+  TextColumn get orderId => text().references(SalesOrders, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId => text().references(Customers, #id, onDelete: KeyAction.restrict)();
   IntColumn get subtotalPaisa => integer()();
   IntColumn get discountPaisa => integer()();
   IntColumn get totalPaisa => integer()();
@@ -416,12 +379,10 @@ class SalesInvoices extends Table {
 
 class SalesInvoiceItems extends Table {
   TextColumn get id => text()();
-  TextColumn get invoiceId =>
-      text().references(SalesInvoices, #id, onDelete: KeyAction.restrict)();
+  TextColumn get invoiceId => text().references(SalesInvoices, #id, onDelete: KeyAction.restrict)();
   TextColumn get orderItemId =>
       text().references(SalesOrderItems, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   TextColumn get unitName => text()();
   IntColumn get unitFactorMicros => integer()();
   IntColumn get quantityMicros => integer()();
@@ -436,12 +397,10 @@ class SalesInvoiceItems extends Table {
 class CustomerLedgerEntries extends Table {
   IntColumn get sequence => integer().autoIncrement()();
   TextColumn get id => text().unique()();
-  TextColumn get customerId =>
-      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId => text().references(Customers, #id, onDelete: KeyAction.restrict)();
   TextColumn get sourceType => text()();
   TextColumn get sourceId => text()();
-  IntColumn get receivableDeltaPaisa =>
-      integer().withDefault(const Constant(0))();
+  IntColumn get receivableDeltaPaisa => integer().withDefault(const Constant(0))();
   IntColumn get advanceDeltaPaisa => integer().withDefault(const Constant(0))();
   DateTimeColumn get occurredAt => dateTime()();
   @override
@@ -453,10 +412,8 @@ class CustomerLedgerEntries extends Table {
 class SalesReturns extends Table {
   TextColumn get id => text()();
   TextColumn get number => text().unique()();
-  TextColumn get invoiceId =>
-      text().references(SalesInvoices, #id, onDelete: KeyAction.restrict)();
-  TextColumn get customerId =>
-      text().references(Customers, #id, onDelete: KeyAction.restrict)();
+  TextColumn get invoiceId => text().references(SalesInvoices, #id, onDelete: KeyAction.restrict)();
+  TextColumn get customerId => text().references(Customers, #id, onDelete: KeyAction.restrict)();
   TextColumn get reason => text()();
   BoolColumn get cashRefund => boolean()();
   BoolColumn get goodsAccepted => boolean()();
@@ -470,12 +427,10 @@ class SalesReturns extends Table {
 
 class SalesReturnItems extends Table {
   TextColumn get id => text()();
-  TextColumn get returnId =>
-      text().references(SalesReturns, #id, onDelete: KeyAction.restrict)();
+  TextColumn get returnId => text().references(SalesReturns, #id, onDelete: KeyAction.restrict)();
   TextColumn get invoiceItemId =>
       text().references(SalesInvoiceItems, #id, onDelete: KeyAction.restrict)();
-  TextColumn get productId =>
-      text().references(Products, #id, onDelete: KeyAction.restrict)();
+  TextColumn get productId => text().references(Products, #id, onDelete: KeyAction.restrict)();
   IntColumn get quantityMicros => integer()();
   IntColumn get baseQuantityMicros => integer()();
   IntColumn get creditPaisa => integer()();
@@ -500,11 +455,8 @@ class FinancialAccounts extends Table {
 class FinancialEntries extends Table {
   TextColumn get id => text()();
   TextColumn get kind => text()();
-  TextColumn get accountId => text().nullable().references(
-    FinancialAccounts,
-    #id,
-    onDelete: KeyAction.restrict,
-  )();
+  TextColumn get accountId =>
+      text().nullable().references(FinancialAccounts, #id, onDelete: KeyAction.restrict)();
   TextColumn get partyType => text().nullable()();
   TextColumn get partyId => text().nullable()();
   IntColumn get amountPaisa => integer()();
@@ -513,11 +465,8 @@ class FinancialEntries extends Table {
   TextColumn get reference => text().nullable()();
   TextColumn get category => text().nullable()();
   TextColumn get notes => text().nullable()();
-  TextColumn get reversalOfId => text().nullable().references(
-    FinancialEntries,
-    #id,
-    onDelete: KeyAction.restrict,
-  )();
+  TextColumn get reversalOfId =>
+      text().nullable().references(FinancialEntries, #id, onDelete: KeyAction.restrict)();
   TextColumn get validationState =>
       text().withDefault(const Constant('pending_server_validation'))();
   DateTimeColumn get occurredAt => dateTime()();
@@ -529,16 +478,10 @@ class PaymentAllocations extends Table {
   TextColumn get id => text()();
   TextColumn get entryId =>
       text().references(FinancialEntries, #id, onDelete: KeyAction.restrict)();
-  TextColumn get invoiceId => text().nullable().references(
-    SalesInvoices,
-    #id,
-    onDelete: KeyAction.restrict,
-  )();
-  TextColumn get receiptId => text().nullable().references(
-    PurchaseReceipts,
-    #id,
-    onDelete: KeyAction.restrict,
-  )();
+  TextColumn get invoiceId =>
+      text().nullable().references(SalesInvoices, #id, onDelete: KeyAction.restrict)();
+  TextColumn get receiptId =>
+      text().nullable().references(PurchaseReceipts, #id, onDelete: KeyAction.restrict)();
   IntColumn get amountPaisa => integer()();
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -581,11 +524,15 @@ class PaymentAllocations extends Table {
   ],
 )
 class LocalDatabase extends _$LocalDatabase {
-  LocalDatabase([QueryExecutor? executor])
+  LocalDatabase([QueryExecutor? executor]) : this._(executor, 'saeed_traders');
+
+  LocalDatabase.named(String name) : this._(null, name);
+
+  LocalDatabase._(QueryExecutor? executor, String name)
     : super(
         executor ??
             driftDatabase(
-              name: 'saeed_traders',
+              name: name,
               web: DriftWebOptions(
                 sqlite3Wasm: Uri.parse('sqlite3.wasm'),
                 driftWorker: Uri.parse('drift_worker.js'),
@@ -594,7 +541,7 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -647,8 +594,7 @@ class LocalDatabase extends _$LocalDatabase {
           final movementId = 'migration-opening-${product.id}';
           final journalId = 'migration-opening-${product.id}';
           final value =
-              ((BigInt.from(product.openingStockMicros) *
-                              BigInt.from(product.purchasePricePaisa) +
+              ((BigInt.from(product.openingStockMicros) * BigInt.from(product.purchasePricePaisa) +
                           BigInt.from(quantityScale ~/ 2)) ~/
                       BigInt.from(quantityScale))
                   .toInt();
@@ -660,8 +606,7 @@ class LocalDatabase extends _$LocalDatabase {
               sourceId: product.id,
               quantityDeltaMicros: product.openingStockMicros,
               valueDeltaPaisa: value,
-              averageCostPaisaPerUnitMicros:
-                  product.purchasePricePaisa * quantityScale,
+              averageCostPaisaPerUnitMicros: product.purchasePricePaisa * quantityScale,
               reason: const Value('Opening stock migrated from product record'),
               occurredAt: product.createdAt,
             ),
@@ -752,14 +697,18 @@ class LocalDatabase extends _$LocalDatabase {
           await into(localBusinessProfile).insert(
             LocalBusinessProfileCompanion.insert(
               id: 'current',
-              businessId: 'legacy-saeed-traders',
-              name: const Value('Saeed Traders'),
-              onboardingComplete: const Value(true),
+              businessId: 'legacy-local-business',
               createdAt: now,
               updatedAt: now,
             ),
           );
         }
+      }
+      if (from < 8) {
+        await customStatement(
+          "UPDATE local_business_profile SET name = '', business_id = 'legacy-local-business', onboarding_complete = 0, updated_at = ? WHERE id = 'current' AND business_id = 'legacy-saeed-traders' AND name = 'Saeed Traders' AND address IS NULL AND logo_data IS NULL AND stamp_data IS NULL AND brand_color_argb IS NULL AND preferences_json = '{}'",
+          [DateTime.now().toUtc().millisecondsSinceEpoch],
+        );
       }
     },
     beforeOpen: (details) async {

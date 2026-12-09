@@ -1,5 +1,5 @@
 name: saeed_traders
-description: Offline-first wholesale business management foundation for Saeed Traders.
+description: Offline-first wholesale business management for any local business.
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -7,6 +7,7 @@ environment:
   sdk: ^3.9.2
 
 dependencies:
+  crypto: ^3.0.6
   drift: 2.28.1
   drift_flutter: 0.2.4
   file_selector: ^1.1.0
@@ -29,7 +30,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/NotoNaskhArabic.ttf
+  fonts:
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic.ttf
 
 dependency_overrides:
-  # pdf 3.12 limits archive to <4.1; image 4.11 uses APIs introduced later.
-  image: 4.10.0
+  archive: ^4.7.1

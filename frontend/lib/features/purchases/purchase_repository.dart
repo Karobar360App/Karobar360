@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -85,37 +86,75 @@ class PurchaseRepository {
   PurchaseRepository(this.db);
   final LocalDatabase db;
 
-  Stream<List<InventoryBalance>> watchInventory() =>
-      db.select(db.products).watch().asyncMap((products) async {
-        final result = <InventoryBalance>[];
-        for (final product in products) {
-          final movements = await (db.select(
-            db.stockMovements,
-          )..where((m) => m.productId.equals(product.id))).get();
-          final quantity = movements.fold<int>(
-            0,
-            (sum, row) => sum + row.quantityDeltaMicros,
-          );
-          final value = movements.fold<int>(
-            0,
-            (sum, row) => sum + row.valueDeltaPaisa,
-          );
-          result.add(
-            InventoryBalance(
-              product: product,
-              quantityMicros: quantity,
-              valuePaisa: value,
-              averageCostPaisaPerUnitMicros: quantity == 0
-                  ? 0
-                  : _round(
-                      BigInt.from(value) * _moneyScale,
-                      BigInt.from(quantity),
-                    ),
-            ),
-          );
-        }
-        return result;
-      });
+  Stream<List<InventoryBalance>> watchInventory() {
+    late final StreamController<List<InventoryBalance>> controller;
+    late final StreamSubscription<List<Product>> productsSubscription;
+    late final StreamSubscription<List<StockMovement>> movementsSubscription;
+    List<Product>? products;
+    List<StockMovement>? movements;
+
+    void emitIfReady() {
+      final currentProducts = products;
+      final currentMovements = movements;
+      if (currentProducts == null || currentMovements == null) return;
+
+      final quantities = <String, int>{};
+      final values = <String, int>{};
+      for (final movement in currentMovements) {
+        quantities.update(
+          movement.productId,
+          (quantity) => quantity + movement.quantityDeltaMicros,
+          ifAbsent: () => movement.quantityDeltaMicros,
+        );
+        values.update(
+          movement.productId,
+          (value) => value + movement.valueDeltaPaisa,
+          ifAbsent: () => movement.valueDeltaPaisa,
+        );
+      }
+      controller.add([
+        for (final product in currentProducts)
+          _inventoryBalance(
+            product,
+            quantities[product.id] ?? 0,
+            values[product.id] ?? 0,
+          ),
+      ]);
+    }
+
+    controller = StreamController<List<InventoryBalance>>(
+      onListen: () {
+        productsSubscription = db.select(db.products).watch().listen((rows) {
+          products = rows;
+          emitIfReady();
+        }, onError: controller.addError);
+        movementsSubscription = db.select(db.stockMovements).watch().listen((
+          rows,
+        ) {
+          movements = rows;
+          emitIfReady();
+        }, onError: controller.addError);
+      },
+      onCancel: () async {
+        await productsSubscription.cancel();
+        await movementsSubscription.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  InventoryBalance _inventoryBalance(
+    Product product,
+    int quantity,
+    int value,
+  ) => InventoryBalance(
+    product: product,
+    quantityMicros: quantity,
+    valuePaisa: value,
+    averageCostPaisaPerUnitMicros: quantity == 0
+        ? 0
+        : _round(BigInt.from(value) * _moneyScale, BigInt.from(quantity)),
+  );
 
   Future<String> createOrder(PurchaseOrderDraft draft) async {
     _validateLines(draft.lines);
