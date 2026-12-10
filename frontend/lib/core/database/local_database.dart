@@ -30,6 +30,11 @@ class LocalBusinessProfile extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+@TableIndex(name: 'idx_products_name', columns: {#name})
+@TableIndex(name: 'idx_products_sku', columns: {#sku})
+@TableIndex(name: 'idx_products_category', columns: {#category})
+@TableIndex(name: 'idx_products_brand', columns: {#brand})
+@TableIndex(name: 'idx_products_minimum_stock', columns: {#minimumStockMicros})
 class Products extends Table {
   TextColumn get id => text()();
   TextColumn get name => text().withLength(min: 1, max: 160)();
@@ -133,6 +138,11 @@ class CustomerCategoryPrices extends Table {
 }
 
 /// Append-only inventory events. Quantities use the product base unit at 1e-6.
+@TableIndex(name: 'idx_stock_movements_product', columns: {#productId})
+@TableIndex(
+  name: 'idx_stock_movements_product_occurred',
+  columns: {#productId, #occurredAt},
+)
 class StockMovements extends Table {
   IntColumn get sequence => integer().autoIncrement()();
   TextColumn get id => text().unique()();
@@ -608,12 +618,13 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
+      await _createInventoryIndexes();
       final now = DateTime.now().toUtc();
       await into(localBusinessProfile).insert(
         LocalBusinessProfileCompanion.insert(
@@ -798,9 +809,40 @@ class LocalDatabase extends _$LocalDatabase {
           salesInvoiceItems.customFieldsJson,
         );
       }
+      if (from < 12) {
+        await _createInventoryIndexes();
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// Catalog indexes keep 5,000+ SKU name/code/category/brand searches and
+  /// per-product stock aggregates fast on existing local databases.
+  /// Live stock itself stays derived from append-only stock movements, so
+  /// there is deliberately no denormalized current-stock column to drift.
+  Future<void> _createInventoryIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_products_name ON products (name)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_products_sku ON products (sku)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_products_category ON products (category)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_products_brand ON products (brand)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_products_minimum_stock ON products (minimum_stock_micros)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements (product_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_product_occurred ON stock_movements (product_id, occurred_at)',
+    );
+  }
 }

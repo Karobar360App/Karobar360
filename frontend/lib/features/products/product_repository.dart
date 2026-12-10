@@ -76,30 +76,33 @@ class ProductRepository {
   final LocalDatabase _database;
 
   Stream<List<ProductRecord>> watchProducts() {
+    // One query for products plus one for all units (grouped in memory):
+    // keeps a 5,000+ SKU catalog loading fast instead of one query per item.
     return (_database.select(_database.products)
           ..orderBy([(p) => OrderingTerm.asc(p.name)]))
         .watch()
         .asyncMap((rows) async {
-          return Future.wait(
-            rows.map((product) async {
-              final units =
-                  await (_database.select(_database.productUnits)
-                        ..where((unit) => unit.productId.equals(product.id))
-                        ..orderBy([(unit) => OrderingTerm.asc(unit.name)]))
-                      .get();
-              return ProductRecord(
+          final allUnits = await (_database.select(
+            _database.productUnits,
+          )..orderBy([(unit) => OrderingTerm.asc(unit.name)])).get();
+          final unitsByProduct = <String, List<ProductUnitValue>>{};
+          for (final unit in allUnits) {
+            unitsByProduct
+                .putIfAbsent(unit.productId, () => [])
+                .add(
+                  ProductUnitValue(
+                    name: unit.name,
+                    baseUnitsMicros: unit.baseUnitsMicros,
+                  ),
+                );
+          }
+          return [
+            for (final product in rows)
+              ProductRecord(
                 product: product,
-                units: units
-                    .map(
-                      (unit) => ProductUnitValue(
-                        name: unit.name,
-                        baseUnitsMicros: unit.baseUnitsMicros,
-                      ),
-                    )
-                    .toList(growable: false),
-              );
-            }),
-          );
+                units: unitsByProduct[product.id] ?? const [],
+              ),
+          ];
         });
   }
 

@@ -159,11 +159,22 @@ class _AppShellState extends ConsumerState<AppShell>
   int _selectedIndex = 0;
   bool _locked = false;
   bool _startQuickSale = false;
+  bool _stockLowOnly = false;
 
   bool get _isUrdu => widget.locale.languageCode == 'ur';
 
   void _selectDestination(int index) {
-    setState(() => _selectedIndex = index);
+    setState(() {
+      _selectedIndex = index;
+      _stockLowOnly = false;
+    });
+  }
+
+  void _openLowStockList() {
+    setState(() {
+      _selectedIndex = AppDestination.stock.index;
+      _stockLowOnly = true;
+    });
   }
 
   void _launchQuickSale() {
@@ -212,6 +223,19 @@ class _AppShellState extends ConsumerState<AppShell>
     final businessProfile =
         ref.watch(activeBusinessProfileProvider).value ??
         widget.businessProfile;
+    final lowStockCount =
+        ref
+            .watch(inventorySummaryProvider)
+            .asData
+            ?.value
+            .where(
+              (row) =>
+                  row.product.isActive &&
+                  !row.product.isService &&
+                  row.quantityMicros <= row.product.minimumStockMicros,
+            )
+            .length ??
+        0;
 
     if (_locked && AppLockService.isEnabled(businessProfile)) {
       return Scaffold(
@@ -291,6 +315,7 @@ class _AppShellState extends ConsumerState<AppShell>
                   selectedIndex: _selectedIndex,
                   onSelect: _selectDestination,
                   profile: businessProfile,
+                  lowStockCount: lowStockCount,
                 ),
           body: Row(
             children: [
@@ -306,8 +331,16 @@ class _AppShellState extends ConsumerState<AppShell>
                   destinations: [
                     for (final destination in primaryDestinations)
                       NavigationRailDestination(
-                        icon: Icon(destination.icon),
-                        selectedIcon: Icon(destination.selectedIcon),
+                        icon: _destinationIcon(
+                          destination,
+                          selected: false,
+                          lowStockCount: lowStockCount,
+                        ),
+                        selectedIcon: _destinationIcon(
+                          destination,
+                          selected: true,
+                          lowStockCount: lowStockCount,
+                        ),
                         label: Text(strings.destinationTitle(destination)),
                       ),
                   ],
@@ -336,11 +369,13 @@ class _AppShellState extends ConsumerState<AppShell>
                             isUrdu: _isUrdu,
                             profile: businessProfile,
                             onSelectDestination: _selectDestination,
+                            onOpenLowStock: _openLowStockList,
                             onQuickSale: _launchQuickSale,
                           )
                         : switch (destinations[_selectedIndex]) {
                             AppDestination.stock => StockAndProductsPage(
                               isUrdu: _isUrdu,
+                              lowStockOnly: _stockLowOnly,
                             ),
                             AppDestination.purchases => PurchasesPage(
                               isUrdu: _isUrdu,
@@ -386,8 +421,16 @@ class _AppShellState extends ConsumerState<AppShell>
                   destinations: [
                     for (final destination in primaryDestinations)
                       NavigationDestination(
-                        icon: Icon(destination.icon),
-                        selectedIcon: Icon(destination.selectedIcon),
+                        icon: _destinationIcon(
+                          destination,
+                          selected: false,
+                          lowStockCount: lowStockCount,
+                        ),
+                        selectedIcon: _destinationIcon(
+                          destination,
+                          selected: true,
+                          lowStockCount: lowStockCount,
+                        ),
                         label: _primaryNavigationLabel(destination, _isUrdu),
                       ),
                   ],
@@ -406,6 +449,23 @@ int _primarySelectionIndex(
     (destination) => destination.index == selectedIndex,
   );
   return index < 0 ? 0 : index;
+}
+
+Widget _destinationIcon(
+  AppDestination destination, {
+  required bool selected,
+  required int lowStockCount,
+}) {
+  final icon = Icon(selected ? destination.selectedIcon : destination.icon);
+  if (destination != AppDestination.stock || lowStockCount <= 0) {
+    return icon;
+  }
+  return Badge(
+    label: Text(lowStockCount > 99 ? '99+' : '$lowStockCount'),
+    backgroundColor: const Color(0xffc62828),
+    textColor: Colors.white,
+    child: icon,
+  );
 }
 
 class _LockedWorkspace extends ConsumerStatefulWidget {
@@ -640,11 +700,13 @@ class _MobileDrawer extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelect,
     required this.profile,
+    this.lowStockCount = 0,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
   final LocalBusinessProfileData profile;
+  final int lowStockCount;
 
   @override
   Widget build(BuildContext context) {
@@ -697,10 +759,10 @@ class _MobileDrawer extends StatelessWidget {
   ) => ListTile(
     minTileHeight: 48,
     selected: destination.index == selectedIndex,
-    leading: Icon(
-      destination.index == selectedIndex
-          ? destination.selectedIcon
-          : destination.icon,
+    leading: _destinationIcon(
+      destination,
+      selected: destination.index == selectedIndex,
+      lowStockCount: lowStockCount,
     ),
     title: Text(strings.destinationTitle(destination)),
     onTap: () {
@@ -725,12 +787,14 @@ class _DashboardPage extends ConsumerStatefulWidget {
     required this.isUrdu,
     required this.profile,
     required this.onSelectDestination,
+    required this.onOpenLowStock,
     required this.onQuickSale,
   });
 
   final bool isUrdu;
   final LocalBusinessProfileData profile;
   final ValueChanged<int> onSelectDestination;
+  final VoidCallback onOpenLowStock;
   final VoidCallback onQuickSale;
 
   @override
@@ -825,6 +889,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
               ),
               const SizedBox(height: 24),
               _buildUdhaarSection(context, udhaarAlerts),
+              _buildLowStockBanner(context, inventory),
               const SizedBox(height: 28),
               Text(
                 t('Your business at a glance', 'آپ کے کاروبار کا خلاصہ'),
@@ -1104,6 +1169,56 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                 currency: widget.profile.currencyCode,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLowStockBanner(
+    BuildContext context,
+    AsyncValue<List<InventoryBalance>> inventory,
+  ) {
+    final rows = inventory.asData?.value ?? const <InventoryBalance>[];
+    final lowCount = rows
+        .where(
+          (row) =>
+              row.product.isActive &&
+              !row.product.isService &&
+              row.quantityMicros <= row.product.minimumStockMicros,
+        )
+        .length;
+    if (lowCount <= 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Material(
+        color: const Color(0xffc62828),
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: widget.onOpenLowStock,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.warning_amber_rounded, color: Colors.white),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    isUrdu
+                        ? '$lowCount اشیاء ختم ہونے والی ہیں — دوبارہ آرڈر کے لیے ٹیپ کریں'
+                        : '⚠️ $lowCount Items Running Low — Tap to Reorder / $lowCount اشیاء ختم ہونے والی ہیں',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward, color: Colors.white, size: 18),
+              ],
+            ),
           ),
         ),
       ),

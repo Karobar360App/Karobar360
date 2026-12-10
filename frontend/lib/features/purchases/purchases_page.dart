@@ -1133,51 +1133,140 @@ class InventoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final inventory = ref.watch(inventorySummaryProvider);
     return inventory.when(
-      data: (items) => ListView(
+      data: (items) => ListView.builder(
         padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                isUrdu ? 'موجودہ دستیاب سامان' : 'Current local stock',
-              ),
-            ),
-          ),
-          for (final row in items)
-            Card(
-              child: ListTile(
-                leading: SmartProductIcon(
-                  name: row.product.name,
-                  category: row.product.category,
-                  iconName: row.product.iconName,
-                  size: 44,
-                ),
-                title: Text(row.product.name),
-                subtitle: Text(
-                  '${isUrdu ? 'مقدار' : 'Quantity'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'مالیت' : 'Value'}: ${_money(row.valuePaisa, isUrdu)}',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+        itemCount: items.isEmpty ? 1 : items.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (row.quantityMicros <= row.product.minimumStockMicros)
-                      const Icon(Icons.warning_amber, color: Colors.orange),
-                    IconButton(
-                      tooltip: isUrdu
-                          ? 'اسٹاک گنتی درست کریں'
-                          : 'Reconcile stock',
-                      icon: const Icon(Icons.tune),
-                      onPressed: () => _reconcile(context, ref, row),
+                    Text(
+                      isUrdu ? 'موجودہ دستیاب سامان' : 'Current local stock',
                     ),
+                    if (items.isEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text(isUrdu ? 'کوئی اسٹاک نہیں' : 'No stock recorded'),
+                    ],
                   ],
                 ),
               ),
+            );
+          }
+          final row = items[index - 1];
+          final isOut = !row.product.isService && row.quantityMicros <= 0;
+          final isLow =
+              !row.product.isService &&
+              !isOut &&
+              row.quantityMicros <= row.product.minimumStockMicros;
+          return Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: isOut || isLow
+                    ? const Color(0xffc62828)
+                    : Theme.of(context).colorScheme.outlineVariant,
+                width: isOut || isLow ? 1.8 : 1,
+              ),
             ),
-          if (items.isEmpty)
-            Center(
-              child: Text(isUrdu ? 'کوئی اسٹاک نہیں' : 'No stock recorded'),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      SmartProductIcon(
+                        name: row.product.name,
+                        category: row.product.category,
+                        iconName: row.product.iconName,
+                        size: 44,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              row.product.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              '${isUrdu ? 'مقدار' : 'Quantity'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'مالیت' : 'Value'}: ${_money(row.valuePaisa, isUrdu)}',
+                            ),
+                            if (!row.product.isService) ...[
+                              const SizedBox(height: 16),
+                              Text(
+                                '${isUrdu ? 'آج کی فروخت' : 'Sold Today'}: ${_quantity(row.soldTodayMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'باقی اسٹاک' : 'Remaining Stock / باقی اسٹاک'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: isOut || isLow
+                                      ? const Color(0xffc62828)
+                                      : null,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (isOut || isLow)
+                        Chip(
+                          avatar: const Icon(
+                            Icons.warning_amber_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            isOut
+                                ? (isUrdu ? 'ختم اسٹاک' : 'OUT OF STOCK / ختم')
+                                : (isUrdu
+                                      ? 'ختم ہونے والا'
+                                      : 'LOW STOCK / ختم ہونے والا'),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      if (!row.product.isService && row.product.isActive)
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => showQuickRestock(
+                              context,
+                              ref,
+                              row.product,
+                              row.quantityMicros,
+                              isUrdu,
+                            ),
+                            icon: const Icon(Icons.add),
+                            label: Text(
+                              isUrdu
+                                  ? 'نیا مال شامل کریں +'
+                                  : '+ Restock / نیا مال شامل کریں',
+                            ),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: isUrdu
+                            ? 'اسٹاک گنتی درست کریں'
+                            : 'Reconcile stock',
+                        icon: const Icon(Icons.tune),
+                        onPressed: () => _reconcile(context, ref, row),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-        ],
+          );
+        },
       ),
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, stack) =>
@@ -1286,8 +1375,13 @@ class InventoryPage extends ConsumerWidget {
 }
 
 class StockAndProductsPage extends StatelessWidget {
-  const StockAndProductsPage({required this.isUrdu, super.key});
+  const StockAndProductsPage({
+    required this.isUrdu,
+    this.lowStockOnly = false,
+    super.key,
+  });
   final bool isUrdu;
+  final bool lowStockOnly;
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 3,
@@ -1305,7 +1399,7 @@ class StockAndProductsPage extends StatelessWidget {
           child: TabBarView(
             children: [
               InventoryPage(isUrdu: isUrdu),
-              ProductsPage(isUrdu: isUrdu),
+              ProductsPage(isUrdu: isUrdu, lowStockOnly: lowStockOnly),
               PurchasesPage(isUrdu: isUrdu),
             ],
           ),

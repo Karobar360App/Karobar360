@@ -18220,6 +18220,34 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
   );
   late final $PaymentAllocationsTable paymentAllocations =
       $PaymentAllocationsTable(this);
+  late final Index idxProductsName = Index(
+    'idx_products_name',
+    'CREATE INDEX idx_products_name ON products (name)',
+  );
+  late final Index idxProductsSku = Index(
+    'idx_products_sku',
+    'CREATE INDEX idx_products_sku ON products (sku)',
+  );
+  late final Index idxProductsCategory = Index(
+    'idx_products_category',
+    'CREATE INDEX idx_products_category ON products (category)',
+  );
+  late final Index idxProductsBrand = Index(
+    'idx_products_brand',
+    'CREATE INDEX idx_products_brand ON products (brand)',
+  );
+  late final Index idxProductsMinimumStock = Index(
+    'idx_products_minimum_stock',
+    'CREATE INDEX idx_products_minimum_stock ON products (minimum_stock_micros)',
+  );
+  late final Index idxStockMovementsProduct = Index(
+    'idx_stock_movements_product',
+    'CREATE INDEX idx_stock_movements_product ON stock_movements (product_id)',
+  );
+  late final Index idxStockMovementsProductOccurred = Index(
+    'idx_stock_movements_product_occurred',
+    'CREATE INDEX idx_stock_movements_product_occurred ON stock_movements (product_id, occurred_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -18257,6 +18285,13 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
     financialAccounts,
     financialEntries,
     paymentAllocations,
+    idxProductsName,
+    idxProductsSku,
+    idxProductsCategory,
+    idxProductsBrand,
+    idxProductsMinimumStock,
+    idxStockMovementsProduct,
+    idxStockMovementsProductOccurred,
   ];
 }
 

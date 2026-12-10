@@ -77,11 +77,19 @@ class InventoryBalance {
     required this.quantityMicros,
     required this.valuePaisa,
     required this.averageCostPaisaPerUnitMicros,
+    this.soldTodayMicros = 0,
+    this.inflowMicros = 0,
   });
   final Product product;
   final int quantityMicros;
   final int valuePaisa;
   final int averageCostPaisaPerUnitMicros;
+
+  /// Quantity sold today (sales_delivery movements, local day).
+  final int soldTodayMicros;
+
+  /// Total positive inflow (opening stock, purchases, restocks).
+  final int inflowMicros;
 }
 
 class PurchaseRepository {
@@ -102,6 +110,11 @@ class PurchaseRepository {
 
       final quantities = <String, int>{};
       final values = <String, int>{};
+      final soldToday = <String, int>{};
+      final inflow = <String, int>{};
+      final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
+      final tomorrowStart = todayStart.add(const Duration(days: 1));
       for (final movement in currentMovements) {
         quantities.update(
           movement.productId,
@@ -113,6 +126,25 @@ class PurchaseRepository {
           (value) => value + movement.valueDeltaPaisa,
           ifAbsent: () => movement.valueDeltaPaisa,
         );
+        if (movement.quantityDeltaMicros > 0) {
+          inflow.update(
+            movement.productId,
+            (total) => total + movement.quantityDeltaMicros,
+            ifAbsent: () => movement.quantityDeltaMicros,
+          );
+        }
+        if (movement.sourceType == 'sales_delivery' &&
+            movement.quantityDeltaMicros < 0) {
+          final occurred = movement.occurredAt.toLocal();
+          if (!occurred.isBefore(todayStart) &&
+              occurred.isBefore(tomorrowStart)) {
+            soldToday.update(
+              movement.productId,
+              (total) => total - movement.quantityDeltaMicros,
+              ifAbsent: () => -movement.quantityDeltaMicros,
+            );
+          }
+        }
       }
       controller.add([
         for (final product in currentProducts)
@@ -120,6 +152,8 @@ class PurchaseRepository {
             product,
             quantities[product.id] ?? 0,
             values[product.id] ?? 0,
+            soldTodayMicros: soldToday[product.id] ?? 0,
+            inflowMicros: inflow[product.id] ?? 0,
           ),
       ]);
     }
@@ -148,11 +182,15 @@ class PurchaseRepository {
   InventoryBalance _inventoryBalance(
     Product product,
     int quantity,
-    int value,
-  ) => InventoryBalance(
+    int value, {
+    int soldTodayMicros = 0,
+    int inflowMicros = 0,
+  }) => InventoryBalance(
     product: product,
     quantityMicros: quantity,
     valuePaisa: value,
+    soldTodayMicros: soldTodayMicros,
+    inflowMicros: inflowMicros,
     averageCostPaisaPerUnitMicros: quantity == 0
         ? 0
         : _round(BigInt.from(value) * _moneyScale, BigInt.from(quantity)),
