@@ -1,11 +1,11 @@
 {
-    "name": "Karobar360",
+    "name": "Karobar360 — Offline-First Business & Accounting Suite",
     "short_name": "Karobar360",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#FAF9F5",
-    "theme_color": "#174B3A",
-    "description": "Offline-first wholesale business management for Karobar360.",
+    "background_color": "#047857",
+    "theme_color": "#047857",
+    "description": "Karobar360 — Offline-First Business & Accounting Suite",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
