@@ -31,6 +31,8 @@ class CustomBusinessConfig {
     ],
     this.serviceNoStock = false,
     this.extraFieldLabels = const [],
+    this.extraFieldsEnabled,
+    this.showIslamicContent = true,
   });
 
   final String businessTitle;
@@ -40,6 +42,23 @@ class CustomBusinessConfig {
   final List<String> tags;
   final bool serviceNoStock;
   final List<String> extraFieldLabels;
+  final bool? extraFieldsEnabled;
+  final bool showIslamicContent;
+
+  bool get hasExtraFields => extraFieldsEnabled ?? extraFieldLabels.isNotEmpty;
+
+  CustomBusinessConfig copyWith({bool? showIslamicContent}) =>
+      CustomBusinessConfig(
+        businessTitle: businessTitle,
+        industry: industry,
+        brands: brands,
+        units: units,
+        tags: tags,
+        serviceNoStock: serviceNoStock,
+        extraFieldLabels: extraFieldLabels,
+        extraFieldsEnabled: extraFieldsEnabled,
+        showIslamicContent: showIslamicContent ?? this.showIslamicContent,
+      );
 
   static const presets = [
     'Wholesale/Retail',
@@ -67,6 +86,7 @@ class CustomBusinessConfig {
                 .where((item) => item.isNotEmpty)
                 .toList()
           : fallback;
+      final extraFieldLabels = strings(raw['extraFieldLabels'], const []);
       return CustomBusinessConfig(
         businessTitle: raw['businessTitle'] is String
             ? raw['businessTitle'] as String
@@ -76,7 +96,11 @@ class CustomBusinessConfig {
         units: strings(raw['units'], const CustomBusinessConfig().units),
         tags: strings(raw['tags'], const CustomBusinessConfig().tags),
         serviceNoStock: raw['serviceNoStock'] == true,
-        extraFieldLabels: strings(raw['extraFieldLabels'], const []),
+        extraFieldLabels: extraFieldLabels,
+        extraFieldsEnabled: raw['extraFieldsEnabled'] is bool
+            ? raw['extraFieldsEnabled'] as bool
+            : extraFieldLabels.isNotEmpty,
+        showIslamicContent: raw['showIslamicContent'] != false,
       );
     } on FormatException {
       return const CustomBusinessConfig();
@@ -91,6 +115,8 @@ class CustomBusinessConfig {
     'tags': tags,
     'serviceNoStock': serviceNoStock,
     'extraFieldLabels': extraFieldLabels.take(2).toList(),
+    'extraFieldsEnabled': hasExtraFields,
+    'showIslamicContent': showIslamicContent,
   };
 }
 
@@ -113,9 +139,6 @@ class CustomBusinessConfigEditor extends StatefulWidget {
 
 class _CustomBusinessConfigEditorState
     extends State<CustomBusinessConfigEditor> {
-  late final _industry = TextEditingController(
-    text: widget.initialValue.industry,
-  );
   late final _brandInput = TextEditingController();
   late final _unitInput = TextEditingController();
   late final _tagInput = TextEditingController();
@@ -127,10 +150,11 @@ class _CustomBusinessConfigEditorState
     widget.initialValue.extraFieldLabels,
   );
   late bool _serviceNoStock = widget.initialValue.serviceNoStock;
+  late bool _extraFieldsEnabled = widget.initialValue.hasExtraFields;
+  late bool _showIslamicContent = widget.initialValue.showIslamicContent;
 
   @override
   void dispose() {
-    _industry.dispose();
     _brandInput.dispose();
     _unitInput.dispose();
     _tagInput.dispose();
@@ -140,12 +164,14 @@ class _CustomBusinessConfigEditorState
 
   CustomBusinessConfig get _value => CustomBusinessConfig(
     businessTitle: widget.initialValue.businessTitle,
-    industry: _industry.text,
+    industry: widget.initialValue.industry,
     brands: _brands,
     units: _units,
     tags: _tags,
     serviceNoStock: _serviceNoStock,
     extraFieldLabels: _extraFields,
+    extraFieldsEnabled: _extraFieldsEnabled,
+    showIslamicContent: _showIslamicContent,
   );
 
   void _emit() => widget.onChanged(_value);
@@ -153,82 +179,91 @@ class _CustomBusinessConfigEditorState
   @override
   Widget build(BuildContext context) {
     final ur = widget.isUrdu;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          ur ? 'کاروبار کی اپنی ترتیب' : 'Customize your business',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _industry,
-          onChanged: (_) => _emit(),
-          decoration: InputDecoration(
-            labelText: ur ? 'کاروبار / صنعت' : 'Business / industry',
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 4,
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final preset in CustomBusinessConfig.presets)
-              ActionChip(
-                label: Text(preset),
-                onPressed: () {
-                  _industry.text = preset;
-                  _emit();
-                },
+            Text(
+              ur ? 'اپنے کاروبار کے مطابق ڈھالیں' : 'Tailor to Your Business',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              key: const Key('show-islamic-content-toggle'),
+              contentPadding: EdgeInsets.zero,
+              value: _showIslamicContent,
+              onChanged: (value) {
+                setState(() => _showIslamicContent = value);
+                _emit();
+              },
+              title: Text(
+                ur
+                    ? 'اسلامی تاریخ اور برکت کی دعا دکھائیں'
+                    : 'Show Daily Islamic Barkat & Hijri Date',
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _serviceNoStock,
+              onChanged: (value) {
+                setState(() => _serviceNoStock = value);
+                _emit();
+              },
+              title: Text(
+                ur
+                    ? 'سروس بلنگ (بغیر اسٹاک کے بل بنائیں)'
+                    : 'Service Billing Mode (No Stock Required)',
+              ),
+            ),
+            _listEditor(
+              title: ur ? 'اپنی کمپنیاں شامل کریں' : 'Add Your Brands',
+              hint: ur ? 'کمپنی کا نام' : 'Brand name',
+              controller: _brandInput,
+              values: _brands,
+              onAdd: (value) => _brands = [..._brands, value],
+            ),
+            _listEditor(
+              title: ur ? 'اپنے پیمانے' : 'Custom Units',
+              hint: ur ? 'اکائی شامل کریں' : 'Add a unit',
+              controller: _unitInput,
+              values: _units,
+              onAdd: (value) => _units = [..._units, value],
+            ),
+            _listEditor(
+              title: ur ? 'بل ٹیگ' : 'Bill tags',
+              hint: ur ? 'ٹیگ شامل کریں' : 'Add a tag',
+              controller: _tagInput,
+              values: _tags,
+              onAdd: (value) => _tags = [..._tags, value],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _extraFieldsEnabled,
+              onChanged: (value) {
+                setState(() => _extraFieldsEnabled = value);
+                _emit();
+              },
+              title: Text(ur ? 'بل پر اضافی خانہ' : 'Extra Bill Field'),
+            ),
+            if (_extraFieldsEnabled)
+              _listEditor(
+                title: ur
+                    ? 'خانے کا نام (زیادہ سے زیادہ ۲)'
+                    : 'Field label (up to 2)',
+                hint: ur
+                    ? 'مثلاً IMEI، سائز یا کیرٹ'
+                    : 'e.g. IMEI, Size or Carat',
+                controller: _extraInput,
+                values: _extraFields,
+                maximum: 2,
+                onAdd: (value) => _extraFields = [..._extraFields, value],
               ),
           ],
         ),
-        const SizedBox(height: 12),
-        _listEditor(
-          title: ur ? 'برانڈز / کمپنیاں' : 'Brands / companies',
-          hint: ur ? 'برانڈ شامل کریں' : 'Add a brand',
-          controller: _brandInput,
-          values: _brands,
-          onAdd: (value) => _brands = [..._brands, value],
-        ),
-        _listEditor(
-          title: ur ? 'پیمائش کی اکائیاں' : 'Measurement units',
-          hint: ur ? 'اکائی شامل کریں' : 'Add a unit',
-          controller: _unitInput,
-          values: _units,
-          onAdd: (value) => _units = [..._units, value],
-        ),
-        _listEditor(
-          title: ur ? 'آئٹم / بل ٹیگ' : 'Item / bill tags',
-          hint: ur ? 'ٹیگ شامل کریں' : 'Add a tag',
-          controller: _tagInput,
-          values: _tags,
-          onAdd: (value) => _tags = [..._tags, value],
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _serviceNoStock,
-          onChanged: (value) {
-            setState(() => _serviceNoStock = value);
-            _emit();
-          },
-          title: Text(
-            ur
-                ? 'نئی سروس آئٹمز میں اسٹاک نہ رکھیں'
-                : 'Default new products to service / no stock',
-          ),
-        ),
-        _listEditor(
-          title: ur
-              ? 'اضافی فیلڈ لیبل (زیادہ سے زیادہ ۲)'
-              : 'Extra field labels (up to 2)',
-          hint: ur ? 'فیلڈ کا نام شامل کریں' : 'Add a field label',
-          controller: _extraInput,
-          values: _extraFields,
-          maximum: 2,
-          onAdd: (value) => _extraFields = [..._extraFields, value],
-        ),
-      ],
+      ),
     );
   }
 
@@ -256,6 +291,7 @@ class _CustomBusinessConfigEditorState
             ),
             IconButton(
               tooltip: hint,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => _add(controller, values, maximum, onAdd),
               icon: const Icon(Icons.add_circle_outline),
             ),

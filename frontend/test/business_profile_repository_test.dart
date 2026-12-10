@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saeed_traders/core/business/custom_business_config.dart';
 import 'package:saeed_traders/core/database/local_database.dart';
 import 'package:saeed_traders/features/settings/business_profile_repository.dart';
 
@@ -70,10 +71,7 @@ void main() {
         expect(profile.logoData, png);
         expect(profile.stampData, png);
         expect(profile.brandColorArgb, 0xff14532d);
-        expect(
-          jsonDecode(profile.preferencesJson)['invoice_prefix'],
-          'ST',
-        );
+        expect(jsonDecode(profile.preferencesJson)['invoice_prefix'], 'ST');
       } finally {
         await reopened.close();
         await directory.delete(recursive: true);
@@ -160,7 +158,9 @@ void main() {
       profiles.map((profile) => profile.id),
       containsAll([firstId, secondId]),
     );
-    final firstProfile = profiles.firstWhere((profile) => profile.id == firstId);
+    final firstProfile = profiles.firstWhere(
+      (profile) => profile.id == firstId,
+    );
     expect(await repository.verifyPin(firstProfile, '1234'), isTrue);
     expect(await repository.verifyPin(firstProfile, '9999'), isFalse);
     expect((await repository.activeProfile())?.id, secondId);
@@ -169,4 +169,46 @@ void main() {
     expect((await repository.activeProfile())?.id, firstId);
     await database.close();
   });
+
+  test(
+    'dashboard banner preference saves without replacing other preferences',
+    () async {
+      final database = LocalDatabase(NativeDatabase.memory());
+      final repository = BusinessProfileRepository(database);
+      final profileId = await repository.save(
+        BusinessProfileDraft(
+          name: 'Preference Shop',
+          address: null,
+          currencyCode: 'PKR',
+          timezone: 'Asia/Karachi',
+          language: 'en',
+          preferencesJson: jsonEncode({
+            'invoice_prefix': 'SHOP',
+            'customBusinessConfig': const CustomBusinessConfig().toJson(),
+          }),
+          logoData: null,
+          stampData: null,
+          brandColorArgb: null,
+        ),
+      );
+
+      await repository.saveCustomBusinessConfig(
+        profileId,
+        const CustomBusinessConfig(showIslamicContent: false),
+      );
+      final profile = await (database.select(
+        database.localBusinessProfile,
+      )..where((row) => row.id.equals(profileId))).getSingle();
+      final preferences = jsonDecode(profile.preferencesJson) as Map;
+
+      expect(preferences['invoice_prefix'], 'SHOP');
+      expect(
+        CustomBusinessConfig.fromPreferences(
+          profile.preferencesJson,
+        ).showIslamicContent,
+        isFalse,
+      );
+      await database.close();
+    },
+  );
 }

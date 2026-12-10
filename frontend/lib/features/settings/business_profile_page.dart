@@ -15,6 +15,7 @@ import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
 import '../../shared/widgets/business_identity_widgets.dart';
+import '../../shared/widgets/business_setup_cards.dart';
 import 'business_onboarding_screen.dart';
 import 'business_profile_repository.dart';
 
@@ -267,342 +268,401 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(24),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _ur ? 'اپنا کاروبار ترتیب دیں' : 'Set up your business',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _ur
-                    ? 'کاروبار کی معلومات اور ریکارڈ اس آلے پر آف لائن محفوظ رہیں گے۔'
-                    : 'These details and records are saved offline on this device.',
-              ),
-              const SizedBox(height: 20),
-              TextFormField(
-                key: const Key('business-name'),
-                controller: _name,
-                maxLength: 160,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'کاروبار کا نام' : 'Business name',
+  Widget build(BuildContext context) {
+    final colorText = _brandColor.text.trim();
+    final previewColor = RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(colorText)
+        ? Color(0xff000000 | int.parse(colorText.substring(1), radix: 16))
+        : Color(widget.profile.brandColorArgb ?? 0xff047857);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _ur ? 'اپنی دکان کی ترتیب' : 'Set up your shop',
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? (_ur
-                          ? 'کاروبار کا نام درج کریں۔'
-                          : 'Enter a business name.')
-                    : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _nameUrdu,
-                decoration: InputDecoration(
-                  labelText: _ur
-                      ? 'کاروبار کا اردو نام'
-                      : 'Business name (Urdu)',
+                const SizedBox(height: 8),
+                Text(
+                  _ur
+                      ? 'آسانی سے اپنی دکان کی معلومات، لوگو اور بل ترتیب دیں۔'
+                      : 'Add your shop details, look and billing preferences.',
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _owner,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'مالک کا نام' : 'Owner name',
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'فون نمبر' : 'Phone number',
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _city,
-                decoration: InputDecoration(labelText: _ur ? 'شہر' : 'City'),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const Key('business-address'),
-                controller: _address,
-                maxLines: 2,
-                decoration: InputDecoration(labelText: _ur ? 'پتہ' : 'Address'),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _tagline,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'کاروبار کا تعارف' : 'Tagline',
-                ),
-              ),
-              const SizedBox(height: 16),
-              CustomBusinessConfigEditor(
-                key: const Key('custom-business-config'),
-                initialValue: _businessConfig,
-                isUrdu: _ur,
-                onChanged: (value) => _businessConfig = value,
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 16,
-                runSpacing: 16,
-                children: [
-                  SizedBox(
-                    width: 230,
-                    child: TextFormField(
-                      key: const Key('business-currency'),
-                      controller: _currency,
-                      maxLength: 3,
-                      decoration: InputDecoration(
-                        labelText: _ur ? 'کرنسی' : 'Currency code',
-                      ),
-                      validator: (v) =>
-                          v != null &&
-                              RegExp(r'^[A-Za-z]{3}$').hasMatch(v.trim())
-                          ? null
-                          : _ur
-                          ? 'تین حرفی کرنسی کوڈ درج کریں۔'
-                          : 'Use a 3-letter code.',
-                    ),
-                  ),
-                  SizedBox(
-                    width: 300,
-                    child: TextFormField(
-                      key: const Key('business-timezone'),
-                      controller: _timezone,
-                      maxLength: 80,
-                      decoration: InputDecoration(
-                        labelText: _ur ? 'وقت کا خطہ' : 'Time zone',
-                      ),
-                      validator: (v) => v == null || v.trim().isEmpty
-                          ? _ur
-                                ? 'وقت کا خطہ درج کریں۔'
-                                : 'Enter a time zone.'
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                key: const Key('business-language'),
-                initialValue: _language,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'کاروباری زبان' : 'Business language',
-                ),
-                items: [
-                  DropdownMenuItem(
-                    value: 'en',
-                    child: Text(_ur ? 'انگریزی' : 'English'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'ur',
-                    child: Text(_ur ? 'اردو' : 'Urdu'),
-                  ),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _language = v);
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const Key('business-brand-color'),
-                controller: _brandColor,
-                maxLength: 7,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'برانڈ کا رنگ' : 'Brand color (#RRGGBB)',
-                ),
-                validator: (v) =>
-                    v == null ||
-                        v.isEmpty ||
-                        RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)
-                    ? null
-                    : _ur
-                    ? 'درست رنگ کا کوڈ درج کریں۔'
-                    : 'Use #RRGGBB.',
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: _brandTheme,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'برانڈ کا رنگ' : 'Brand accent',
-                ),
-                items: [
-                  DropdownMenuItem(
-                    value: 'emerald',
-                    child: Text(_ur ? 'زمردی' : 'Royal Emerald'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'navy',
-                    child: Text(_ur ? 'گہرا نیلا' : 'Classic Navy'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'gold',
-                    child: Text(_ur ? 'سنہری' : 'Imperial Gold'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'crimson',
-                    child: Text(_ur ? 'عنابی' : 'Crimson'),
-                  ),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _brandTheme = value;
-                      final color = switch (value) {
-                        'navy' => 0xff172554,
-                        'gold' => 0xff9a6700,
-                        'crimson' => 0xff9f1239,
-                        _ => 0xff047857,
-                      };
-                      _brandColor.text =
-                          '#${color.toRadixString(16).substring(2)}';
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const Key('business-security-pin'),
-                controller: _pin,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                obscureText: true,
-                maxLength: 4,
-                decoration: InputDecoration(
-                  labelText: _ur ? 'حفاظتی پن' : 'Security PIN',
-                  helperText:
-                      BusinessProfileRepository.hasLocalPin(widget.profile)
-                      ? (_ur
-                            ? 'پن فعال ہے۔ نیا پن درج کر کے تبدیل کریں۔'
-                            : 'PIN is enabled. Enter a new PIN to change it.')
-                      : (_ur
-                            ? 'لاک کے لیے چار ہندسے درج کریں۔'
-                            : 'Enter four digits to enable app lock.'),
-                ),
-                validator: (value) =>
-                    value == null ||
-                        value.isEmpty ||
-                        RegExp(r'^\d{4}$').hasMatch(value)
-                    ? null
-                    : (_ur
-                          ? 'چار ہندسوں کا پن درج کریں۔'
-                          : 'Enter exactly four digits.'),
-                onChanged: (_) {
-                  if (_removePin) setState(() => _removePin = false);
-                },
-              ),
-              if (BusinessProfileRepository.hasLocalPin(widget.profile))
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() {
-                      _removePin = !_removePin;
-                      _pin.clear();
-                    }),
-                    icon: Icon(
-                      _removePin
-                          ? Icons.lock_outline
-                          : Icons.lock_open_outlined,
-                    ),
-                    label: Text(
-                      _removePin
-                          ? (_ur ? 'پن برقرار رکھیں' : 'Keep PIN enabled')
-                          : (_ur ? 'پن غیر فعال کریں' : 'Disable PIN'),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 16,
-                runSpacing: 12,
-                children: [
-                  _ImageInput(
-                    title: _ur ? 'کاروبار کا لوگو' : 'Business logo',
-                    image: _logo,
-                    isUrdu: _ur,
-                    onChoose: () => _pickImage(true),
-                    onClear: () => setState(() => _logo = null),
-                  ),
-                  _ImageInput(
-                    title: _ur ? 'مہر' : 'Stamp',
-                    image: _stamp,
-                    isUrdu: _ur,
-                    onChoose: () => _pickImage(false),
-                    onClear: () => setState(() => _stamp = null),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                key: const Key('business-profile-save'),
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_outlined),
-                label: Text(
-                  _ur ? 'کاروباری پروفائل محفوظ کریں' : 'Save business profile',
-                ),
-              ),
-              const SizedBox(height: 24),
-              _RecentActivitySection(isUrdu: _ur),
-              const SizedBox(height: 24),
-              _BackupDataSafetySection(isUrdu: _ur),
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 16),
+                BusinessSetupCard(
+                  title: _ur ? 'دکان کی بنیادی معلومات' : 'Shop Identity',
+                  icon: Icons.storefront_outlined,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth >= 620
+                          ? (constraints.maxWidth - 16) / 2
+                          : constraints.maxWidth;
+                      return Wrap(
+                        spacing: 16,
+                        runSpacing: 12,
                         children: [
-                          Text(
-                            'Karobar360 v1.0',
-                            style: Theme.of(context).textTheme.titleMedium,
+                          SizedBox(
+                            width: width,
+                            child: TextFormField(
+                              key: const Key('business-name'),
+                              controller: _name,
+                              maxLength: 160,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                labelText: _ur ? 'دکان کا نام' : 'Shop name',
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? (_ur
+                                        ? 'دکان کا نام درج کریں۔'
+                                        : 'Enter a shop name.')
+                                  : null,
+                            ),
                           ),
-                          Text(
-                            _ur
-                                ? 'اپنی رائے دیں'
-                                : 'Send Feedback / Share a review',
+                          SizedBox(
+                            width: width,
+                            child: TextFormField(
+                              controller: _nameUrdu,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                labelText: _ur
+                                    ? 'اردو نام · اختیاری'
+                                    : 'Urdu name · optional',
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: width,
+                            child: TextFormField(
+                              controller: _owner,
+                              decoration: InputDecoration(
+                                labelText: _ur ? 'مالک کا نام' : 'Owner name',
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: width,
+                            child: TextFormField(
+                              controller: _phone,
+                              keyboardType: TextInputType.phone,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                labelText: _ur ? 'فون نمبر' : 'Phone',
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: width,
+                            child: TextFormField(
+                              controller: _city,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                labelText: _ur ? 'شہر' : 'City',
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: width,
+                            child: DropdownButtonFormField<String>(
+                              key: const Key('business-language'),
+                              initialValue: _language,
+                              decoration: InputDecoration(
+                                labelText: _ur ? 'زبان' : 'Language',
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: 'en',
+                                  child: Text(_ur ? 'انگریزی' : 'English'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'ur',
+                                  child: Text(_ur ? 'اردو' : 'اردو'),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => _language = value);
+                                }
+                              },
+                            ),
+                          ),
+                          SizedBox(
+                            width: constraints.maxWidth,
+                            child: TextFormField(
+                              key: const Key('business-address'),
+                              controller: _address,
+                              maxLines: 2,
+                              decoration: InputDecoration(
+                                labelText: _ur ? 'پتہ' : 'Address',
+                              ),
+                            ),
                           ),
                         ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 16),
+                BusinessSetupCard(
+                  title: _ur
+                      ? 'لوگو، مہر اور رنگ'
+                      : 'Live Logo, Official Stamp & Theme',
+                  icon: Icons.palette_outlined,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BusinessBrandingPreview(
+                        name: _name.text,
+                        city: _city.text,
+                        phone: _phone.text,
+                        color: previewColor,
+                        isUrdu: _ur,
+                        logoData: _logo,
+                        stampData: _stamp,
                       ),
-                      FilledButton.icon(
-                        onPressed: _openFeedback,
-                        icon: const Icon(Icons.chat_outlined),
-                        label: Text(
-                          _ur
-                              ? 'واٹس ایپ پر رائے دیں'
-                              : 'WhatsApp Developer Feedback',
-                        ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _ur ? 'اپنا پسندیدہ رنگ چنیں' : 'Choose a brand color',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      BusinessAccentPicker(
+                        selectedTheme: _brandTheme,
+                        isUrdu: _ur,
+                        onSelected: (selection) => setState(() {
+                          _brandTheme = selection.$1;
+                          _brandColor.text =
+                              '#${selection.$2.toRadixString(16).substring(2)}';
+                        }),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => _pickImage(true),
+                            icon: const Icon(Icons.image_outlined),
+                            label: Text(
+                              _ur
+                                  ? _logo == null
+                                        ? 'لوگو منتخب کریں'
+                                        : 'لوگو تبدیل کریں'
+                                  : _logo == null
+                                  ? 'Choose logo'
+                                  : 'Change logo',
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => _pickImage(false),
+                            icon: const Icon(Icons.approval_outlined),
+                            label: Text(
+                              _ur
+                                  ? _stamp == null
+                                        ? 'مہر منتخب کریں'
+                                        : 'مہر تبدیل کریں'
+                                  : _stamp == null
+                                  ? 'Choose stamp'
+                                  : 'Change stamp',
+                            ),
+                          ),
+                          if (_logo != null)
+                            TextButton(
+                              onPressed: () => setState(() => _logo = null),
+                              child: Text(_ur ? 'لوگو ہٹائیں' : 'Remove logo'),
+                            ),
+                          if (_stamp != null)
+                            TextButton(
+                              onPressed: () => setState(() => _stamp = null),
+                              child: Text(_ur ? 'مہر ہٹائیں' : 'Remove stamp'),
+                            ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                CustomBusinessConfigEditor(
+                  key: const Key('custom-business-config'),
+                  initialValue: _businessConfig,
+                  isUrdu: _ur,
+                  onChanged: (value) => _businessConfig = value,
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ExpansionTile(
+                    title: Text(_ur ? 'مزید اختیارات' : 'More preferences'),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      TextFormField(
+                        controller: _tagline,
+                        decoration: InputDecoration(
+                          labelText: _ur
+                              ? 'دکان کا مختصر تعارف · اختیاری'
+                              : 'Short shop description · optional',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: const Key('business-currency'),
+                        controller: _currency,
+                        maxLength: 3,
+                        decoration: InputDecoration(
+                          labelText: _ur
+                              ? 'قیمتوں کی کرنسی'
+                              : 'Currency for prices',
+                        ),
+                        validator: (value) =>
+                            value != null &&
+                                RegExp(r'^[A-Za-z]{3}$').hasMatch(value.trim())
+                            ? null
+                            : _ur
+                            ? 'تین حرفی کوڈ درج کریں۔'
+                            : 'Use a 3-letter code.',
+                      ),
+                      TextFormField(
+                        key: const Key('business-timezone'),
+                        controller: _timezone,
+                        maxLength: 80,
+                        decoration: InputDecoration(
+                          labelText: _ur
+                              ? 'مقامی وقت کا خطہ'
+                              : 'Local time zone',
+                        ),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? _ur
+                                  ? 'وقت کا خطہ درج کریں۔'
+                                  : 'Enter a time zone.'
+                            : null,
+                      ),
+                      TextFormField(
+                        key: const Key('business-security-pin'),
+                        controller: _pin,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        obscureText: true,
+                        maxLength: 4,
+                        decoration: InputDecoration(
+                          labelText: _ur ? 'ایپ لاک پن' : 'App lock PIN',
+                          helperText:
+                              BusinessProfileRepository.hasLocalPin(
+                                widget.profile,
+                              )
+                              ? (_ur
+                                    ? 'پن تبدیل کرنے کے لیے نیا پن درج کریں۔'
+                                    : 'Enter a new PIN to change it.')
+                              : (_ur
+                                    ? 'لاک کے لیے چار ہندسے درج کریں۔'
+                                    : 'Enter four digits to enable the lock.'),
+                        ),
+                        validator: (value) =>
+                            value == null ||
+                                value.isEmpty ||
+                                RegExp(r'^\d{4}$').hasMatch(value)
+                            ? null
+                            : (_ur
+                                  ? 'چار ہندسوں کا پن درج کریں۔'
+                                  : 'Enter exactly four digits.'),
+                        onChanged: (_) {
+                          if (_removePin) setState(() => _removePin = false);
+                        },
+                      ),
+                      if (BusinessProfileRepository.hasLocalPin(widget.profile))
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: () => setState(() {
+                              _removePin = !_removePin;
+                              _pin.clear();
+                            }),
+                            icon: Icon(
+                              _removePin
+                                  ? Icons.lock_outline
+                                  : Icons.lock_open_outlined,
+                            ),
+                            label: Text(
+                              _removePin
+                                  ? (_ur ? 'پن برقرار رکھیں' : 'Keep lock on')
+                                  : (_ur
+                                        ? 'لاک بند کریں'
+                                        : 'Turn off app lock'),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  key: const Key('business-profile-save'),
+                  onPressed: _saving ? null : _save,
+                  icon: _saving
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(
+                    _ur ? 'کاروباری پروفائل محفوظ کریں' : 'Save shop details',
+                  ),
+                ),
+                const SizedBox(height: 24),
+                _RecentActivitySection(isUrdu: _ur),
+                const SizedBox(height: 24),
+                _BackupDataSafetySection(isUrdu: _ur),
+                const SizedBox(height: 20),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Karobar360 v1.0',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(
+                              _ur
+                                  ? 'اپنی رائے دیں'
+                                  : 'Send Feedback / Share a review',
+                            ),
+                          ],
+                        ),
+                        FilledButton.icon(
+                          onPressed: _openFeedback,
+                          icon: const Icon(Icons.chat_outlined),
+                          label: Text(
+                            _ur
+                                ? 'واٹس ایپ پر رائے دیں'
+                                : 'WhatsApp Developer Feedback',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _RecentActivitySection extends ConsumerWidget {
@@ -947,63 +1007,6 @@ class _BackupDataSafetySectionState
     return '${materialLocalizations.formatMediumDate(local)} '
         '${materialLocalizations.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
   }
-}
-
-class _ImageInput extends StatelessWidget {
-  const _ImageInput({
-    required this.title,
-    required this.image,
-    required this.isUrdu,
-    required this.onChoose,
-    required this.onClear,
-  });
-  final String title;
-  final Uint8List? image;
-  final bool isUrdu;
-  final VoidCallback onChoose;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 300,
-    child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            SizedBox(
-              height: 100,
-              width: double.infinity,
-              child: image == null
-                  ? const Icon(Icons.image_outlined)
-                  : Image.memory(image!, fit: BoxFit.contain),
-            ),
-            Wrap(
-              children: [
-                TextButton.icon(
-                  onPressed: onChoose,
-                  icon: const Icon(Icons.upload_file_outlined),
-                  label: Text(isUrdu ? 'تصویر منتخب کریں' : 'Choose image'),
-                ),
-                if (image != null)
-                  TextButton(
-                    onPressed: onClear,
-                    child: Text(isUrdu ? 'ہٹائیں' : 'Remove'),
-                  ),
-              ],
-            ),
-            Text(
-              isUrdu
-                  ? 'تصویر · زیادہ سے زیادہ ۱ ایم بی'
-                  : 'PNG/JPEG · max 1 MB',
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 class _LocalBusinessAccounts extends ConsumerWidget {

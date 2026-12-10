@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/business/custom_business_config.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 
@@ -90,6 +91,30 @@ class BusinessProfileRepository {
       if (_preferences(profile)['active'] == true) return profile;
     }
     return profiles.isEmpty ? null : profiles.first;
+  }
+
+  Future<void> saveCustomBusinessConfig(
+    String profileId,
+    CustomBusinessConfig config,
+  ) async {
+    final profile = await (_database.select(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+    if (profile == null || !profile.onboardingComplete) {
+      throw const BusinessProfileValidationException(
+        'The selected local business profile is unavailable.',
+      );
+    }
+    final preferences = _preferences(profile)
+      ..['customBusinessConfig'] = config.toJson(businessTitle: profile.name);
+    await (_database.update(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).write(
+      LocalBusinessProfileCompanion(
+        preferencesJson: Value(jsonEncode(preferences)),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
   }
 
   Future<String> save(

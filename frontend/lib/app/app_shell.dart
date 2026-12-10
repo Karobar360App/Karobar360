@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_config.dart';
+import '../core/business/custom_business_config.dart';
 import '../core/database/database_providers.dart';
 import '../core/database/local_database.dart';
 import '../core/localization/app_strings.dart';
@@ -606,9 +607,29 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
     with SingleTickerProviderStateMixin {
   final _searchController = TextEditingController();
   late final AnimationController _entranceController;
+  bool? _showIslamicContentOverride;
 
   bool get isUrdu => widget.isUrdu;
   String t(String en, String ur) => isUrdu ? ur : en;
+
+  Future<void> _hideIslamicContent() async {
+    final previous = _showIslamicContentOverride;
+    setState(() => _showIslamicContentOverride = false);
+    try {
+      final config = CustomBusinessConfig.fromPreferences(
+        widget.profile.preferencesJson,
+      ).copyWith(showIslamicContent: false);
+      await ref
+          .read(businessProfileRepositoryProvider)
+          .saveCustomBusinessConfig(widget.profile.id, config);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _showIslamicContentOverride = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -636,6 +657,11 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
     final financialEntries = ref.watch(financialEntriesProvider);
     final query = _searchController.text.trim().toLowerCase();
     final color = businessBrandColor(widget.profile);
+    final config = CustomBusinessConfig.fromPreferences(
+      widget.profile.preferencesJson,
+    );
+    final showIslamicContent =
+        _showIslamicContentOverride ?? config.showIslamicContent;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -645,7 +671,11 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DailyBarkatAyahCard(isUrdu: isUrdu),
+              DailyBarkatAyahCard(
+                isUrdu: isUrdu,
+                showIslamicContent: showIslamicContent,
+                onHide: _hideIslamicContent,
+              ),
               const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.all(20),

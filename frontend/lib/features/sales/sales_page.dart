@@ -1307,11 +1307,13 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
     final businessConfig = CustomBusinessConfig.fromPreferences(
       profile?.preferencesJson ?? '{}',
     );
-    for (final label in businessConfig.extraFieldLabels) {
-      _customFieldControllers.putIfAbsent(
-        label,
-        () => TextEditingController(text: customFieldValues[label] ?? ''),
-      );
+    if (businessConfig.hasExtraFields) {
+      for (final label in businessConfig.extraFieldLabels) {
+        _customFieldControllers.putIfAbsent(
+          label,
+          () => TextEditingController(text: customFieldValues[label] ?? ''),
+        );
+      }
     }
     final customerCodes = accountCodesById(
       widget.customers.map((customer) => customer.id),
@@ -1383,14 +1385,17 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
                   _customFieldControllers
                     ..clear()
                     ..addEntries(
-                      businessConfig.extraFieldLabels.map(
-                        (label) => MapEntry(
-                          label,
-                          TextEditingController(
-                            text: customFieldValues[label] ?? '',
+                      (businessConfig.hasExtraFields
+                              ? businessConfig.extraFieldLabels
+                              : const <String>[])
+                          .map(
+                            (label) => MapEntry(
+                              label,
+                              TextEditingController(
+                                text: customFieldValues[label] ?? '',
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
                     );
                 }),
               ),
@@ -1417,14 +1422,15 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
                   ],
                   onChanged: (value) => setState(() => customTag = value ?? ''),
                 ),
-              for (final label in businessConfig.extraFieldLabels)
-                TextField(
-                  key: ValueKey('sale-extra-$productId-$label'),
-                  controller: _customFieldControllers[label],
-                  maxLength: 500,
-                  decoration: InputDecoration(labelText: label),
-                  onChanged: (value) => customFieldValues[label] = value,
-                ),
+              if (businessConfig.hasExtraFields)
+                for (final label in businessConfig.extraFieldLabels)
+                  TextField(
+                    key: ValueKey('sale-extra-$productId-$label'),
+                    controller: _customFieldControllers[label],
+                    maxLength: 500,
+                    decoration: InputDecoration(labelText: label),
+                    onChanged: (value) => customFieldValues[label] = value,
+                  ),
               if (units.isNotEmpty)
                 DropdownButtonFormField<String>(
                   initialValue: units.any((u) => u.name == unitName)

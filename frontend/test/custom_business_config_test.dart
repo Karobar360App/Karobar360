@@ -29,6 +29,8 @@ void main() {
       expect(restored.tags, ['Repairing', 'Warranty']);
       expect(restored.serviceNoStock, isTrue);
       expect(restored.extraFieldLabels, ['IMEI / Serial', 'Batch']);
+      expect(restored.hasExtraFields, isTrue);
+      expect(restored.showIslamicContent, isTrue);
     },
   );
 
@@ -42,9 +44,40 @@ void main() {
     );
 
     expect(restored.extraFieldLabels, ['IMEI', 'Batch']);
+    expect(restored.hasExtraFields, isTrue);
+    expect(restored.showIslamicContent, isTrue);
     expect(
       CustomBusinessConfig.fromPreferences('{"existing":true}').industry,
       isEmpty,
     );
+  });
+
+  test('Islamic banner preference defaults on and can be turned off', () {
+    final oldPreferences = CustomBusinessConfig.fromPreferences(
+      '{"customBusinessConfig":{"industry":"Retail"}}',
+    );
+    final hidden = oldPreferences.copyWith(showIslamicContent: false);
+
+    expect(oldPreferences.showIslamicContent, isTrue);
+    expect(
+      CustomBusinessConfig.fromPreferences(
+        jsonEncode({'customBusinessConfig': hidden.toJson()}),
+      ).showIslamicContent,
+      isFalse,
+    );
+  });
+
+  test('extra bill fields can be disabled without dropping their labels', () {
+    const config = CustomBusinessConfig(
+      extraFieldLabels: ['IMEI'],
+      extraFieldsEnabled: false,
+    );
+
+    final restored = CustomBusinessConfig.fromPreferences(
+      jsonEncode({'customBusinessConfig': config.toJson()}),
+    );
+
+    expect(restored.hasExtraFields, isFalse);
+    expect(restored.extraFieldLabels, ['IMEI']);
   });
 }

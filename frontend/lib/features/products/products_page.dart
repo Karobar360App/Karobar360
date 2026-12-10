@@ -488,17 +488,18 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                     ],
                     onChanged: (value) => setState(() => _customTag = value),
                   ),
-                for (final label in businessConfig.extraFieldLabels)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: TextFormField(
-                      key: ValueKey('product-extra-$label'),
-                      initialValue: _customFieldValues[label] ?? '',
-                      maxLength: 500,
-                      decoration: InputDecoration(labelText: label),
-                      onChanged: (value) => _customFieldValues[label] = value,
+                if (businessConfig.hasExtraFields)
+                  for (final label in businessConfig.extraFieldLabels)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: TextFormField(
+                        key: ValueKey('product-extra-$label'),
+                        initialValue: _customFieldValues[label] ?? '',
+                        maxLength: 500,
+                        decoration: InputDecoration(labelText: label),
+                        onChanged: (value) => _customFieldValues[label] = value,
+                      ),
                     ),
-                  ),
                 _field('description', t('Description', 'تفصیل'), maxLines: 2),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
