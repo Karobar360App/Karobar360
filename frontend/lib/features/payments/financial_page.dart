@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show OrderingTerm;
 
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/security/app_lock_service.dart';
 import '../settings/business_profile_repository.dart';
 import 'financial_repository.dart';
@@ -124,7 +125,7 @@ class _PaymentsTab extends ConsumerWidget {
                         itemCount: rows.length,
                         itemBuilder: (context, index) {
                           final row = rows[index];
-                          return _entryTile(row, isUrdu);
+                          return _entryTile(context, ref, row, isUrdu);
                         },
                       ),
                 error: (e, _) => _error(e, isUrdu),
@@ -563,7 +564,8 @@ class _ExpensesTab extends ConsumerWidget {
                       )
                     : ListView(
                         children: [
-                          for (final e in expenses) _entryTile(e, isUrdu),
+                          for (final e in expenses)
+                            _entryTile(context, ref, e, isUrdu),
                         ],
                       );
               },
@@ -1275,7 +1277,108 @@ Future<void> _undoPayment(
   }
 }
 
-Widget _entryTile(FinancialEntry row, bool urdu) {
+Future<void> _quickEditPayment(
+  BuildContext context,
+  WidgetRef ref,
+  FinancialEntry entry,
+  bool urdu,
+) async {
+  final amount = TextEditingController(text: _money(entry.amountPaisa));
+  final reason = TextEditingController(
+    text: urdu ? 'فوری درستگی' : 'Quick edit',
+  );
+  final value = await showDialog<({int amountPaisa, String reason})>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(
+        urdu ? 'ادا کی فوری درستگی' : 'Quick Edit Payment / فوری درستگی',
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: amount,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: urdu ? 'نئی رقم (روپے)' : 'Amount (Rs.)',
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: reason,
+              decoration: InputDecoration(
+                labelText: urdu ? 'وجہ' : 'Reason',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: Text(urdu ? 'منسوخ' : 'Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final parsed = _parseMoney(amount.text);
+            if (parsed == null || parsed <= 0) return;
+            Navigator.pop(
+              c,
+              (amountPaisa: parsed, reason: reason.text),
+            );
+          },
+          child: Text(urdu ? 'محفوظ کریں' : 'Save'),
+        ),
+      ],
+    ),
+  );
+  amount.dispose();
+  reason.dispose();
+  if (value == null || !context.mounted) return;
+  try {
+    final profile = await ref.read(activeBusinessProfileProvider.future);
+    if (!context.mounted) return;
+    if (profile == null) {
+      throw StateError('No active business profile found.');
+    }
+    final secret = await ref
+        .read(businessProfileRepositoryProvider)
+        .ensureDeviceSigningSecret(profile.id);
+    await ref.read(financialRepositoryProvider).correctFinancialEntry(
+          entryId: entry.id,
+          amountPaisa: value.amountPaisa,
+          reason: value.reason,
+          deviceSigningSecret: secret,
+        );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            urdu
+                ? 'ادا میں درستگی محفوظ ہو گئی اور خفیہ مہر لگا دی گئی۔'
+                : 'Payment edit saved and silently re-sealed.',
+          ),
+        ),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).errorMessage(e))),
+      );
+    }
+  }
+}
+
+Widget _entryTile(
+  BuildContext context,
+  WidgetRef ref,
+  FinancialEntry row,
+  bool urdu,
+) {
   final settlement =
       row.kind == 'customer_payment' || row.kind == 'supplier_payment'
       ? urdu
@@ -1294,7 +1397,18 @@ Widget _entryTile(FinancialEntry row, bool urdu) {
     subtitle: Text(
       '${_day(row.occurredAt)} · ${urdu ? _methodLabel(row.method, true) : row.method ?? row.category ?? ''}$settlement · ${urdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
     ),
-    trailing: Text(_moneyLabel(row.amountPaisa, urdu)),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(_moneyLabel(row.amountPaisa, urdu)),
+        if (row.kind.contains('payment'))
+          IconButton(
+            tooltip: urdu ? 'فوری درستگی' : 'Quick Edit / فوری درستگی',
+            icon: const Icon(Icons.edit_outlined, size: 20),
+            onPressed: () => _quickEditPayment(context, ref, row, urdu),
+          ),
+      ],
+    ),
   );
 }
 

@@ -13,9 +13,10 @@ class LocalBackupService {
 
   Future<DateTime?> getLastBackupTime() => _implementation.getLastBackupTime();
 
-  Future<void> createDailySafetyBackup() async {
+  Future<bool> createDailySafetyBackup() async {
     final created = await _implementation.createDailySafetyBackup();
     if (created) await _recordBackupEvent('Daily safety backup created');
+    return created;
   }
 
   Future<String> createExportBackup() async {
@@ -29,11 +30,35 @@ class LocalBackupService {
     }
   }
 
+  /// Exports a VACUUMed snapshot of the local database into a
+  /// password-encrypted AES-256 / HMAC-SHA256 authenticated `.k360vault`
+  /// file. The file is unreadable and unmodifiable without the owner's
+  /// password, even if the device or file is stolen.
+  Future<String> createEncryptedExportBackup(String password) async {
+    final path = await _implementation.createEncryptedExportBackup(password);
+    try {
+      await _recordBackupEvent('Encrypted backup exported');
+      return path;
+    } catch (_) {
+      await _implementation.disposeExportBackup(path);
+      rethrow;
+    }
+  }
+
   Future<void> disposeExportBackup(String backupPath) =>
       _implementation.disposeExportBackup(backupPath);
 
   Future<void> restoreBackup(String backupPath) =>
       _implementation.restoreBackup(backupPath);
+
+  /// Restores a password-encrypted `.k360vault` backup onto this device,
+  /// replacing the live local database after verifying the password and the
+  /// vault authentication tag.
+  Future<void> restoreEncryptedBackup(
+    String backupPath,
+    String password,
+  ) =>
+      _implementation.restoreEncryptedBackup(backupPath, password);
 
   Future<void> _recordBackupEvent(String description) async {
     await _database

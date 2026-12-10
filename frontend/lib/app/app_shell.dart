@@ -614,8 +614,8 @@ class _LockedWorkspaceState extends ConsumerState<_LockedWorkspace> {
                 decoration: InputDecoration(
                   errorText: _error,
                   labelText: widget.isUrdu
-                      ? 'چار ہندسے درج کریں'
-                      : 'Enter 4 digits',
+                      ? 'مالک کا پاس ورڈ (چار ہندسے)'
+                      : 'Owner Password (4 digits)',
                 ),
               ),
               const SizedBox(height: 16),
@@ -685,8 +685,8 @@ class _BiometricCard extends StatelessWidget {
             : const Icon(Icons.fingerprint),
         label: Text(
           isUrdu
-              ? 'فنگر پرنٹ یا فیس لاک سے کھولیں · Unlock with Fingerprint / Face ID'
-              : 'Unlock with Fingerprint / Face ID · فنگر پرنٹ یا فیس لاک سے کھولیں',
+              ? 'فنگر پرنٹ، فیس یا پیٹرن سے کھولیں · Unlock with Fingerprint / Face / Pattern'
+              : 'Unlock with Fingerprint / Face / Pattern · فنگر پرنٹ، فیس یا پیٹرن سے کھولیں',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           textAlign: TextAlign.center,
         ),

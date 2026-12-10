@@ -204,6 +204,12 @@ class BusinessProfileRepository {
       final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
       preferences['pinSalt'] = base64Encode(salt);
       preferences['pinHash'] = base64Encode(await _derivePin(draft.pin!, salt));
+      preferences.putIfAbsent(
+        _deviceSigningSecretKey,
+        () => base64UrlEncode(
+          List<int>.generate(32, (_) => Random.secure().nextInt(256)),
+        ),
+      );
     } else if (draft.clearPin) {
       preferences.remove('pinSalt');
       preferences.remove('pinHash');
@@ -289,6 +295,45 @@ class BusinessProfileRepository {
   static bool biometricEnabled(LocalBusinessProfileData profile) {
     final values = _preferences(profile);
     return values['biometricEnabled'] == true;
+  }
+
+  /// Workspace-local device signing secret used for SHA-256 tamper seals on
+  /// every saved financial record. Generated once per workspace and persisted
+  /// in the profile preferences; never leaves the device.
+  static const _deviceSigningSecretKey = 'deviceSigningSecret';
+
+  static String? deviceSigningSecret(LocalBusinessProfileData profile) {
+    final values = _preferences(profile);
+    final secret = values[_deviceSigningSecretKey];
+    return secret is String && secret.isNotEmpty ? secret : null;
+  }
+
+  /// Ensures a device signing secret exists for the workspace, creating one
+  /// on first use, and returns it.
+  Future<String> ensureDeviceSigningSecret(String profileId) async {
+    final profile = await (_database.select(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+    if (profile == null || !profile.onboardingComplete) {
+      throw const BusinessProfileValidationException(
+        'The selected local business profile is unavailable.',
+      );
+    }
+    final existing = deviceSigningSecret(profile);
+    if (existing != null) return existing;
+    final secret = base64UrlEncode(
+      List<int>.generate(32, (_) => Random.secure().nextInt(256)),
+    );
+    final preferences = _preferences(profile)..[_deviceSigningSecretKey] = secret;
+    await (_database.update(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).write(
+      LocalBusinessProfileCompanion(
+        preferencesJson: Value(jsonEncode(preferences)),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+    return secret;
   }
 
   static Map<String, dynamic> _preferences(LocalBusinessProfileData profile) {

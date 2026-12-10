@@ -9,10 +9,16 @@ class LocalBackupImplementation {
 
   Future<String> createExportBackup() => Future.error(_unsupportedOperation);
 
+  Future<String> createEncryptedExportBackup(String password) =>
+      Future.error(_unsupportedOperation);
+
   Future<void> disposeExportBackup(String backupPath) =>
       Future.error(_unsupportedOperation);
 
   Future<void> restoreBackup(String backupPath) =>
+      Future.error(_unsupportedOperation);
+
+  Future<void> restoreEncryptedBackup(String backupPath, String password) =>
       Future.error(_unsupportedOperation);
 
   UnsupportedError get _unsupportedOperation => UnsupportedError(

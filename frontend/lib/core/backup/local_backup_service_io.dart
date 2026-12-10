@@ -6,12 +6,14 @@ import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../database/local_database.dart';
+import '../security/vault_crypto.dart';
 
 class LocalBackupImplementation {
   LocalBackupImplementation(this.database);
 
   static const _headerPrefix = 'K360BACKUP\n1\n';
   static const _backupExtension = '.k360backup';
+  static const _vaultExtension = '.k360vault';
   static const _dailyPrefix = 'safety-';
   static const _retainedDailyBackups = 5;
 
@@ -83,6 +85,34 @@ class LocalBackupImplementation {
     }
   }
 
+  Future<String> createEncryptedExportBackup(String password) async {
+    _ensureNativePlatform();
+    final directory = await Directory.systemTemp.createTemp('k360-vault-');
+    final snapshot = File(
+      '${directory.path}${Platform.pathSeparator}vault-snapshot-${DateTime.now().microsecondsSinceEpoch}.sqlite',
+    );
+    final vault = File(
+      '${directory.path}${Platform.pathSeparator}karobar360$_vaultExtension',
+    );
+    try {
+      final path = snapshot.path.replaceAll("'", "''");
+      await database.customStatement("VACUUM INTO '$path'");
+      final plaintext = await snapshot.readAsBytes();
+      final sealed = VaultCrypto.encryptVault(plaintext, password);
+      await vault.writeAsBytes(sealed, flush: true);
+      await _writeLastBackupTime(
+        await _backupDirectory(),
+        DateTime.now().toUtc(),
+      );
+      return vault.path;
+    } catch (_) {
+      await directory.delete(recursive: true);
+      rethrow;
+    } finally {
+      if (await snapshot.exists()) await snapshot.delete();
+    }
+  }
+
   Future<void> disposeExportBackup(String backupPath) async {
     final backup = File(backupPath);
     if (await backup.parent.exists()) {
@@ -103,17 +133,53 @@ class LocalBackupImplementation {
       '${directory.path}${Platform.pathSeparator}restore-$stamp.sqlite',
     );
     final live = File(databasePath);
-    final rollback = File(
-      '${directory.path}${Platform.pathSeparator}restore-$stamp.rollback',
-    );
-    var databaseClosed = false;
-    var liveMoved = false;
 
     try {
       await directory.create(recursive: true);
       await _extractAndVerify(backup, staged);
       await _validateDatabase(staged);
+      await _replaceLiveDatabase(staged, live);
+    } finally {
+      if (await staged.exists()) await staged.delete();
+    }
+  }
 
+  Future<void> restoreEncryptedBackup(String backupPath, String password) async {
+    _ensureNativePlatform();
+    final backup = File(backupPath);
+    if (!await backup.exists()) {
+      throw const FormatException('The selected backup file does not exist.');
+    }
+    final databasePath = await _databasePath();
+    final directory = File(databasePath).parent;
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final staged = File(
+      '${directory.path}${Platform.pathSeparator}restore-$stamp.sqlite',
+    );
+    final live = File(databasePath);
+
+    try {
+      await directory.create(recursive: true);
+      final vaultBytes = await backup.readAsBytes();
+      final plaintext = VaultCrypto.decryptVault(vaultBytes, password);
+      await staged.writeAsBytes(plaintext, flush: true);
+      await _validateDatabase(staged);
+      await _replaceLiveDatabase(staged, live);
+    } finally {
+      if (await staged.exists()) await staged.delete();
+    }
+  }
+
+  Future<void> _replaceLiveDatabase(File staged, File live) async {
+    var databaseClosed = false;
+    var liveMoved = false;
+    final directory = live.parent;
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final rollback = File(
+      '${directory.path}${Platform.pathSeparator}restore-$stamp.rollback',
+    );
+
+    try {
       await database.close();
       databaseClosed = true;
       await _removeSqliteSidecars(live.path);
@@ -129,7 +195,6 @@ class LocalBackupImplementation {
       }
       rethrow;
     } finally {
-      if (await staged.exists()) await staged.delete();
       if (await rollback.exists() && await live.exists()) {
         await rollback.delete();
       }

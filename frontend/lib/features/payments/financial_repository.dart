@@ -98,6 +98,7 @@ class FinancialRepository {
     Map<String, int> allocations = const {},
     String? reference,
     String? notes,
+    String? deviceSigningSecret,
   }) => _postPayment(
     partyType: 'customer',
     partyId: customerId,
@@ -108,6 +109,7 @@ class FinancialRepository {
     idempotencyKey: idempotencyKey,
     reference: reference,
     notes: notes,
+    deviceSigningSecret: deviceSigningSecret,
   );
 
   Future<String> recordSupplierPayment({
@@ -119,6 +121,7 @@ class FinancialRepository {
     Map<String, int> allocations = const {},
     String? reference,
     String? notes,
+    String? deviceSigningSecret,
   }) => _postPayment(
     partyType: 'supplier',
     partyId: supplierId,
@@ -129,6 +132,7 @@ class FinancialRepository {
     idempotencyKey: idempotencyKey,
     reference: reference,
     notes: notes,
+    deviceSigningSecret: deviceSigningSecret,
   );
 
   Future<String> _postPayment({
@@ -141,6 +145,7 @@ class FinancialRepository {
     required String idempotencyKey,
     String? reference,
     String? notes,
+    String? deviceSigningSecret,
   }) async {
     if (amount <= 0 ||
         !_methods.contains(method) ||
@@ -232,6 +237,20 @@ class FinancialRepository {
         reference: reference,
         notes: notes,
       );
+      if (deviceSigningSecret != null && deviceSigningSecret.isNotEmpty) {
+        await _sealEntry(
+          entryId: id,
+          kind: '${partyType}_payment',
+          amount: amount,
+          accountId: accountId,
+          partyType: partyType,
+          partyId: partyId,
+          method: method,
+          reference: reference,
+          notes: notes,
+          deviceSigningSecret: deviceSigningSecret,
+        );
+      }
       if (partyType == 'customer') {
         await db
             .into(db.customerLedgerEntries)
@@ -420,6 +439,7 @@ class FinancialRepository {
     required int amountPaisa,
     required String reason,
     required String idempotencyKey,
+    String? deviceSigningSecret,
   }) async {
     if (!{'customer', 'supplier'}.contains(partyType) ||
         amountPaisa <= 0 ||
@@ -490,6 +510,17 @@ class FinancialRepository {
         amount: amountPaisa,
         notes: reason.trim(),
       );
+      if (deviceSigningSecret != null && deviceSigningSecret.isNotEmpty) {
+        await _sealEntry(
+          entryId: id,
+          kind: '${partyType}_opening',
+          amount: amountPaisa,
+          partyType: partyType,
+          partyId: partyId,
+          notes: reason.trim(),
+          deviceSigningSecret: deviceSigningSecret,
+        );
+      }
       await _idempotency(idempotencyKey, 'opening_balance', fingerprint, id);
       await _audit(id, '${partyType}_opening', 'posted', reason.trim());
     });
@@ -501,6 +532,7 @@ class FinancialRepository {
     required int amountPaisa,
     required String reason,
     required String idempotencyKey,
+    String? deviceSigningSecret,
   }) async {
     if (amountPaisa <= 0 || reason.trim().isEmpty) {
       throw const FinancialValidationException(
@@ -522,6 +554,16 @@ class FinancialRepository {
         amount: amountPaisa,
         notes: reason.trim(),
       );
+      if (deviceSigningSecret != null && deviceSigningSecret.isNotEmpty) {
+        await _sealEntry(
+          entryId: id,
+          kind: 'account_opening',
+          amount: amountPaisa,
+          accountId: accountId,
+          notes: reason.trim(),
+          deviceSigningSecret: deviceSigningSecret,
+        );
+      }
       await _journal(id, 'account_opening', [
         _line(account.ledgerCode, debit: amountPaisa),
         _line('opening_equity', credit: amountPaisa),
@@ -539,6 +581,7 @@ class FinancialRepository {
     required String idempotencyKey,
     String? reference,
     String? notes,
+    String? deviceSigningSecret,
   }) async {
     if (fromAccountId == toAccountId || amountPaisa <= 0) {
       throw const FinancialValidationException(
@@ -568,6 +611,17 @@ class FinancialRepository {
         reference: reference,
         notes: notes,
       );
+      if (deviceSigningSecret != null && deviceSigningSecret.isNotEmpty) {
+        await _sealEntry(
+          entryId: id,
+          kind: 'account_transfer',
+          amount: amountPaisa,
+          accountId: fromAccountId,
+          reference: reference,
+          notes: notes,
+          deviceSigningSecret: deviceSigningSecret,
+        );
+      }
       await _journal(id, 'account_transfer', [
         _line(to.ledgerCode, debit: amountPaisa),
         _line(from.ledgerCode, credit: amountPaisa),
@@ -585,6 +639,7 @@ class FinancialRepository {
     required String idempotencyKey,
     required String notes,
     String? reference,
+    String? deviceSigningSecret,
   }) async {
     if (category.trim().isEmpty || amountPaisa <= 0 || notes.trim().isEmpty) {
       throw const FinancialValidationException(
@@ -611,6 +666,18 @@ class FinancialRepository {
         notes: notes.trim(),
         reference: reference,
       );
+      if (deviceSigningSecret != null && deviceSigningSecret.isNotEmpty) {
+        await _sealEntry(
+          entryId: id,
+          kind: 'expense',
+          amount: amountPaisa,
+          accountId: accountId,
+          category: category.trim(),
+          notes: notes.trim(),
+          reference: reference,
+          deviceSigningSecret: deviceSigningSecret,
+        );
+      }
       await _journal(id, 'expense', [
         _line('expense:${category.trim().toLowerCase()}', debit: amountPaisa),
         _line(account.ledgerCode, credit: amountPaisa),
@@ -759,6 +826,66 @@ class FinancialRepository {
     return _idempotentResult(idempotencyKey, id);
   }
 
+  /// Frictionless correction of a posted payment entry inside an unlocked
+  /// session. The original entry is reversed and a new entry with the
+  /// corrected amount is posted; both are sealed and the change is audited
+  /// with a before/after snapshot. No repeated unlock prompt is shown.
+  Future<String> correctFinancialEntry({
+    required String entryId,
+    required int amountPaisa,
+    String? notes,
+    required String reason,
+    required String deviceSigningSecret,
+  }) async {
+    if (amountPaisa <= 0) {
+      throw const FinancialValidationException('Amount must be positive.');
+    }
+    final reasonText = reason.trim().isEmpty
+        ? 'Quick edit correction'
+        : reason.trim();
+    final original = await (db.select(
+      db.financialEntries,
+    )..where((e) => e.id.equals(entryId))).getSingleOrNull();
+    if (original == null || original.partyType == null) {
+      throw const FinancialValidationException('Payment entry not found.');
+    }
+    final reversalId = await reverse(
+      entryId,
+      reason: reasonText,
+      idempotencyKey: 'correct-reverse-$entryId-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await sealEntry(reversalId, deviceSigningSecret: deviceSigningSecret);
+    final newId = original.partyType == 'customer'
+        ? await recordCustomerPayment(
+            customerId: original.partyId!,
+            accountId: original.accountId!,
+            method: original.method ?? 'cash',
+            amountPaisa: amountPaisa,
+            idempotencyKey:
+                'correct-new-$entryId-${DateTime.now().microsecondsSinceEpoch}',
+            notes: notes ?? original.notes,
+            deviceSigningSecret: deviceSigningSecret,
+          )
+        : await recordSupplierPayment(
+            supplierId: original.partyId!,
+            accountId: original.accountId!,
+            method: original.method ?? 'cash',
+            amountPaisa: amountPaisa,
+            idempotencyKey:
+                'correct-new-$entryId-${DateTime.now().microsecondsSinceEpoch}',
+            notes: notes ?? original.notes,
+            deviceSigningSecret: deviceSigningSecret,
+          );
+    await sealEntry(newId, deviceSigningSecret: deviceSigningSecret);
+    await _audit(
+      entryId,
+      'financial_entry',
+      'edited',
+      reasonText,
+    );
+    return newId;
+  }
+
   Future<bool> verifyReconciliation() async {
     final entries = await db.select(db.journalEntries).get();
     for (final journal in entries) {
@@ -874,6 +1001,68 @@ class FinancialRepository {
           occurredAt: DateTime.now().toUtc(),
         ),
       );
+
+  /// Silently recomputes and stores the SHA-256 tamper seal of a financial
+  /// entry using the workspace device signing secret. Called on every save
+  /// and on every correction so the audit trail stays verifiable.
+  Future<void> _sealEntry({
+    required String entryId,
+    required String kind,
+    required int amount,
+    String? accountId,
+    String? partyType,
+    String? partyId,
+    String? method,
+    String? reference,
+    String? category,
+    String? notes,
+    required String deviceSigningSecret,
+  }) async {
+    final entry = await (db.select(
+      db.financialEntries,
+    )..where((e) => e.id.equals(entryId))).getSingleOrNull();
+    if (entry == null) return;
+    final seal = computeTamperSeal(
+      deviceSigningSecret: deviceSigningSecret,
+      fields: {
+        'id': entry.id,
+        'kind': entry.kind,
+        'amount_paisa': entry.amountPaisa,
+        'applied_paisa': entry.appliedPaisa,
+        'method': entry.method,
+        'reference': entry.reference,
+        'category': entry.category,
+        'notes': entry.notes,
+        'occurred_at_ms': entry.occurredAt.millisecondsSinceEpoch,
+      },
+    );
+    await db.customStatement(
+      'UPDATE financial_entries SET tamper_seal = ? WHERE id = ?',
+      [seal, entryId],
+    );
+  }
+
+  /// Publicly seals an existing entry (for example after an external-driven
+  /// correction), returning normally when the entry is missing.
+  Future<void> sealEntry(String entryId, {required String deviceSigningSecret}) async {
+    final entry = await (db.select(
+      db.financialEntries,
+    )..where((e) => e.id.equals(entryId))).getSingleOrNull();
+    if (entry == null) return;
+    await _sealEntry(
+      entryId: entryId,
+      kind: entry.kind,
+      amount: entry.amountPaisa,
+      accountId: entry.accountId,
+      partyType: entry.partyType,
+      partyId: entry.partyId,
+      method: entry.method,
+      reference: entry.reference,
+      category: entry.category,
+      notes: entry.notes,
+      deviceSigningSecret: deviceSigningSecret,
+    );
+  }
   Future<void> _idempotency(
     String key,
     String operation,

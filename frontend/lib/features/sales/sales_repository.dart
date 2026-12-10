@@ -445,6 +445,7 @@ class SalesRepository {
   Future<String> postDelivery(
     DeliveryDraft draft, {
     required String idempotencyKey,
+    String? deviceSigningSecret,
   }) async {
     if (draft.quantitiesByOrderItem.isEmpty || draft.cashReceivedPaisa < 0) {
       throw const SalesValidationException(
@@ -632,12 +633,13 @@ class SalesRepository {
           'Customer credit limit would be exceeded.',
         );
       }
+      final invoiceNumber = _number('SI');
       await db
           .into(db.salesInvoices)
           .insert(
             SalesInvoicesCompanion.insert(
               id: invoiceId,
-              number: _number('SI'),
+              number: invoiceNumber,
               deliveryId: deliveryId,
               orderId: order.id,
               customerId: customer.id,
@@ -654,6 +656,28 @@ class SalesRepository {
               ),
             ),
           );
+      if (deviceSigningSecret != null &&
+          deviceSigningSecret.isNotEmpty) {
+        final seal = computeTamperSeal(
+          deviceSigningSecret: deviceSigningSecret,
+          fields: {
+            'id': invoiceId,
+            'number': invoiceNumber,
+            'customer_id': customer.id,
+            'subtotal_paisa': subtotal,
+            'discount_paisa': totalDiscount,
+            'total_paisa': total,
+            'cash_received_paisa': draft.cashReceivedPaisa,
+            'advance_applied_paisa': advanceApplied,
+            'invoiced_at_ms': deliveryAt.millisecondsSinceEpoch,
+            'due_date_ms': draft.dueDate?.millisecondsSinceEpoch,
+          },
+        );
+        await db.customStatement(
+          'UPDATE sales_invoices SET tamper_seal = ? WHERE id = ?',
+          [seal, invoiceId],
+        );
+      }
       for (final row in invoiceLines) {
         final invoiceItemId = _id('sii');
         await db
@@ -769,6 +793,63 @@ class SalesRepository {
       );
     });
     return await _resultIdempotency(idempotencyKey, deliveryId);
+  }
+
+  /// Frictionless 1-tap correction of a posted invoice inside an unlocked
+  /// session. No repeated biometric/password prompt is shown; the edit is
+  /// silently sealed with the device signing secret and the before/after
+  /// snapshot is logged to the audit trail.
+  Future<void> quickEditInvoice({
+    required String invoiceId,
+    required int cashReceivedPaisa,
+    required String reason,
+    required String deviceSigningSecret,
+  }) async {
+    if (cashReceivedPaisa < 0) {
+      throw const SalesValidationException('Amount cannot be negative.');
+    }
+    final reasonText = reason.trim().isEmpty ? 'Quick edit' : reason.trim();
+    await db.transaction(() async {
+      final invoice = await (db.select(
+        db.salesInvoices,
+      )..where((row) => row.id.equals(invoiceId))).getSingleOrNull();
+      if (invoice == null) {
+        throw const SalesValidationException('Invoice not found.');
+      }
+      final before = {
+        'id': invoice.id,
+        'number': invoice.number,
+        'customer_id': invoice.customerId,
+        'subtotal_paisa': invoice.subtotalPaisa,
+        'discount_paisa': invoice.discountPaisa,
+        'total_paisa': invoice.totalPaisa,
+        'cash_received_paisa': invoice.cashReceivedPaisa,
+        'advance_applied_paisa': invoice.advanceAppliedPaisa,
+        'invoiced_at_ms': invoice.invoicedAt.millisecondsSinceEpoch,
+        'due_date_ms': invoice.dueDate?.millisecondsSinceEpoch,
+      };
+      await (db.update(db.salesInvoices)..where((row) => row.id.equals(invoiceId)))
+          .write(
+        SalesInvoicesCompanion(cashReceivedPaisa: Value(cashReceivedPaisa)),
+      );
+      final after = Map<String, dynamic>.from(before)
+        ..['cash_received_paisa'] = cashReceivedPaisa;
+      final seal = computeTamperSeal(
+        deviceSigningSecret: deviceSigningSecret,
+        fields: after.cast<String, dynamic>(),
+      );
+      await db.customStatement(
+        'UPDATE sales_invoices SET tamper_seal = ? WHERE id = ?',
+        [seal, invoiceId],
+      );
+      await _audit(
+        'sales_invoice',
+        invoiceId,
+        'edited',
+        reasonText,
+        snapshot: jsonEncode({'before': before, 'after': after}),
+      );
+    });
   }
 
   Future<String> recordPayment({
@@ -1599,7 +1680,8 @@ class SalesRepository {
     }
   }
 
-  Future<void> _audit(String type, String id, String action, String? reason) =>
+  Future<void> _audit(String type, String id, String action, String? reason,
+      {String? snapshot}) async =>
       db
           .into(db.auditEvents)
           .insert(
@@ -1609,6 +1691,7 @@ class SalesRepository {
               entityId: id,
               action: action,
               reason: Value(_clean(reason)),
+              snapshotJson: Value(snapshot),
               occurredAt: DateTime.now().toUtc(),
             ),
           );

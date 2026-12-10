@@ -862,18 +862,31 @@ class _InvoicesList extends ConsumerWidget {
                           isUrdu ? 'اس آلے میں محفوظ' : 'Saved on this device',
                         ].join(' · '),
                       ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: isUrdu
-                                ? 'وی آئی پی بل پرنٹ / شیئر کریں'
-                                : 'Print / Share VIP Bill',
-                            icon: const Icon(Icons.print_outlined),
-                            onPressed: () =>
-                                _printInvoice(context, ref, invoice),
-                          ),
-                          PopupMenuButton<String>(
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: isUrdu
+                                    ? 'وی آئی پی بل پرنٹ / شیئر کریں'
+                                    : 'Print / Share VIP Bill',
+                                icon: const Icon(Icons.print_outlined),
+                                onPressed: () =>
+                                    _printInvoice(context, ref, invoice),
+                              ),
+                              IconButton(
+                                tooltip: isUrdu
+                                    ? 'انوائس کی فوری درستگی'
+                                    : 'Quick Edit Invoice / فوری درستگی',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () =>
+                                    _quickEditInvoice(
+                                      context,
+                                      ref,
+                                      invoice,
+                                      isUrdu,
+                                    ),
+                              ),
+                              PopupMenuButton<String>(
                             onSelected: (choice) {
                               if (choice == 'payment') {
                                 _payment(context, ref, invoice, isUrdu);
@@ -978,6 +991,104 @@ class _InvoicesList extends ConsumerWidget {
             action: SnackBarAction(
               label: urdu ? 'واپس کریں' : 'Undo',
               onPressed: () => _undoPayment(context, ref, paymentId, urdu),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(e))),
+        );
+      }
+    }
+  }
+
+  Future<void> _quickEditInvoice(
+    BuildContext context,
+    WidgetRef ref,
+    SalesInvoice invoice,
+    bool urdu,
+  ) async {
+    final amount = TextEditingController(text: _money(invoice.cashReceivedPaisa));
+    final reason = TextEditingController(
+      text: urdu ? 'فوری درستگی' : 'Quick edit',
+    );
+    final value = await showDialog<({int cashReceivedPaisa, String reason})>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(urdu ? 'انوائس کی فوری درستگی' : 'Quick Edit Invoice'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: urdu
+                      ? 'وصول شدہ رقم (روپے)'
+                      : 'Cash Received (Rs.)',
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: reason,
+                decoration: InputDecoration(
+                  labelText: urdu ? 'وجہ' : 'Reason',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: Text(urdu ? 'منسوخ' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final parsed = _parseMoney(amount.text);
+              if (parsed == null || parsed < 0) return;
+              Navigator.pop(
+                c,
+                (cashReceivedPaisa: parsed, reason: reason.text),
+              );
+            },
+            child: Text(urdu ? 'محفوظ کریں' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    amount.dispose();
+    reason.dispose();
+    if (value == null || !context.mounted) return;
+    try {
+      final profile = await ref.read(activeBusinessProfileProvider.future);
+      if (!context.mounted) return;
+      if (profile == null) {
+        throw StateError('No active business profile found.');
+      }
+      final secret = await ref
+          .read(businessProfileRepositoryProvider)
+          .ensureDeviceSigningSecret(profile.id);
+      await ref
+          .read(salesRepositoryProvider)
+          .quickEditInvoice(
+            invoiceId: invoice.id,
+            cashReceivedPaisa: value.cashReceivedPaisa,
+            reason: value.reason,
+            deviceSigningSecret: secret,
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              urdu
+                  ? 'انوائس میں درستگی محفوظ ہو گئی اور خفیہ مہر لگا دی گئی۔'
+                  : 'Invoice edit saved and silently re-sealed.',
             ),
           ),
         );
@@ -2136,4 +2247,12 @@ Future<void> _chooseInvoiceOutput(
       throw StateError('The PDF could not be sent to the printer.');
     }
   }
+}
+
+int? _parseMoney(String? input) {
+  final value = input?.trim() ?? '';
+  if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value)) return null;
+  final parts = value.split('.');
+  return int.tryParse(parts.first)! * 100 +
+      (parts.length > 1 ? int.tryParse(parts[1].padRight(2, '0')) ?? 0 : 0);
 }

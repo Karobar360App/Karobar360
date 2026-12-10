@@ -867,6 +867,9 @@ class _BackupDataSafetySectionState
   DateTime? _lastBackup;
   String? _lastBackupError;
   bool _busy = false;
+  String? _integrityStatus; // 'checking' | 'verified' | 'tampered'
+  int? _integrityValid;
+  int? _integrityTotal;
 
   bool get _ur => widget.isUrdu;
 
@@ -880,6 +883,7 @@ class _BackupDataSafetySectionState
       return;
     }
     _refreshLastBackup();
+    _checkIntegrity();
   }
 
   Future<void> _refreshLastBackup() async {
@@ -904,43 +908,104 @@ class _BackupDataSafetySectionState
     }
   }
 
+  Future<void> _checkIntegrity() async {
+    setState(() => _integrityStatus = 'checking');
+    try {
+      final profile = await ref.read(activeBusinessProfileProvider.future);
+      if (!mounted) return;
+      if (profile == null) {
+        setState(() => _integrityStatus = null);
+        return;
+      }
+      final secret = await ref
+          .read(businessProfileRepositoryProvider)
+          .ensureDeviceSigningSecret(profile.id);
+      final result = await ref
+          .read(localDatabaseProvider)
+          .verifyTamperSeals(deviceSigningSecret: secret);
+      if (!mounted) return;
+      setState(() {
+        _integrityStatus = result.mismatched.isEmpty ? 'verified' : 'tampered';
+        _integrityValid = result.valid;
+        _integrityTotal = result.total;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _integrityStatus = null);
+    }
+  }
+
   Future<void> _exportBackup() async {
+    final passwordController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_ur ? 'بیک اپ کے پاس ورڈ کا تعین کریں' : 'Set Vault Backup Password'),
+        content: TextField(
+          controller: passwordController,
+          obscureText: true,
+          decoration: InputDecoration(
+            labelText: _ur ? 'پاس ورڈ' : 'Password',
+            hintText: _ur ? 'کم از کم 8 حروف کا سخت پاس ورڈ' : 'At least 8 characters',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(_ur ? 'منسوخ' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: passwordController.text.isEmpty
+                ? null
+                : () => Navigator.of(context).pop(true),
+            child: Text(_ur ? 'بیک اپ بنائیں' : 'Create Backup'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() => _busy = true);
     final service = LocalBackupService(ref.read(localDatabaseProvider));
     try {
-      final backupPath = await service.createExportBackup();
+      final vaultPath = await service.createEncryptedExportBackup(
+        passwordController.text,
+      );
       try {
         final result = await SharePlus.instance.share(
           ShareParams(
-            files: [XFile(backupPath, mimeType: 'application/octet-stream')],
-            fileNameOverrides: ['karobar360.k360backup'],
+            files: [XFile(vaultPath, mimeType: 'application/octet-stream')],
+            fileNameOverrides: ['karobar360.k360vault'],
           ),
         );
         if (result.status == ShareResultStatus.unavailable) {
-          final saved = await _saveBackupToLocation(backupPath);
+          final saved = await _saveBackupToLocation(vaultPath);
           if (saved && mounted) {
             _message(
-              _ur ? 'بیک اپ محفوظ ہو گیا۔' : 'Backup saved successfully.',
+              _ur ? 'انکرپٹڈ بیک-ap محفوظ ہو گیا۔' : 'Encrypted backup saved successfully.',
             );
           }
         } else if (result.status == ShareResultStatus.success && mounted) {
-          _message(_ur ? 'بیک اپ شیئر ہو گیا۔' : 'Backup shared successfully.');
+          _message(
+            _ur ? 'انکرپٹڈ بیک-ap شیئر ہو گیا۔' : 'Encrypted backup shared successfully.',
+          );
         }
       } on UnimplementedError {
-        final saved = await _saveBackupToLocation(backupPath);
+        final saved = await _saveBackupToLocation(vaultPath);
         if (saved && mounted) {
-          _message(_ur ? 'بیک اپ محفوظ ہو گیا۔' : 'Backup saved successfully.');
+          _message(
+            _ur ? 'انکرپٹڈ بیک-ap محفوظ ہو گیا۔' : 'Encrypted backup saved successfully.',
+          );
         }
       } finally {
-        await service.disposeExportBackup(backupPath);
+        await service.disposeExportBackup(vaultPath);
       }
       await _refreshLastBackup();
     } catch (_) {
       if (mounted) {
         _message(
           _ur
-              ? 'بیک اپ نہیں بن سکا۔'
-              : 'Could not create or share the backup. Check available storage and try again.',
+              ? 'انکرپٹڈ بیک-ap نہیں بن سکا۔'
+              : 'Could not create or share the encrypted backup. Check available storage and try again.',
         );
       }
     } finally {
@@ -966,19 +1031,32 @@ class _BackupDataSafetySectionState
   Future<void> _restoreBackup() async {
     final selected = await openFile(
       acceptedTypeGroups: const [
-        XTypeGroup(label: 'Karobar360 backup', extensions: ['k360backup']),
+        XTypeGroup(label: 'Karobar360 vault backup', extensions: ['k360vault']),
       ],
     );
     if (selected == null || !mounted) return;
 
+    final passwordController = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(_ur ? 'بیک اپ بحال کریں؟' : 'Restore this backup?'),
-        content: Text(
-          _ur
-              ? 'موجودہ کاروباری ڈیٹا اس بیک اپ کے ڈیٹا سے بدل جائے گا۔ پہلے چیک سم کی تصدیق ہوگی۔'
-              : 'Current business data will be replaced. The backup checksum will be verified first.',
+        title: Text(_ur ? 'انکرپٹڈ بیک-ap بحال کریں' : 'Restore Encrypted Backup'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: _ur ? 'پاس ورڈ' : 'Password',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _ur ? 'موجودہ کاروباری ڈیٹا اس بیک-ap کے ڈیٹا سے بدل جائے گا۔' : 'Current business data will be replaced by the vault backup.',
+              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -986,7 +1064,9 @@ class _BackupDataSafetySectionState
             child: Text(_ur ? 'منسوخ' : 'Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: passwordController.text.isEmpty
+                ? null
+                : () => Navigator.of(context).pop(true),
             child: Text(_ur ? 'بحال کریں' : 'Restore'),
           ),
         ],
@@ -997,23 +1077,20 @@ class _BackupDataSafetySectionState
     setState(() => _busy = true);
     final service = LocalBackupService(ref.read(localDatabaseProvider));
     try {
-      await service.restoreBackup(selected.path);
+      await service.restoreEncryptedBackup(selected.path, passwordController.text);
       ref.invalidate(localDatabaseProvider);
       await _refreshLastBackup();
+      _checkIntegrity();
       if (mounted) {
         _message(
-          _ur
-              ? 'بیک اپ کامیابی سے بحال ہو گیا۔'
-              : 'Backup restored successfully.',
+          _ur ? 'انکرپٹڈ بیک-ap کامیابی سے بحال ہو گیا۔' : 'Encrypted backup restored successfully.',
         );
       }
     } catch (error) {
       ref.invalidate(localDatabaseProvider);
       if (mounted) {
         _message(
-          _ur
-              ? 'بیک اپ بحال نہیں ہو سکا۔'
-              : 'Could not restore the backup. Check that the selected file is valid.',
+          _ur ? 'انکرپٹڈ بیک-ap بحال نہیں ہو سکا۔' : 'Could not restore the encrypted backup. Check that the selected file and password are valid.',
         );
       }
     } finally {
@@ -1054,7 +1131,56 @@ class _BackupDataSafetySectionState
                       ? (_ur ? 'ابھی تک کوئی بیک اپ نہیں' : 'No backup yet')
                       : _formattedTime(context, _lastBackup!)),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            if (_integrityStatus != null) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _ur ? 'ڈیٹا کی سلامتی' : 'Data Integrity',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  _integrityStatus == 'checking'
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _integrityStatus == 'verified'
+                                  ? Icons.security
+                                  : Icons.warning,
+                              color: _integrityStatus == 'verified'
+                                  ? Colors.green
+                                  : Colors.red,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _ur
+                                  ? (_integrityStatus == 'verified'
+                                      ? 'توثیق شدہ ($_integrityValid / $_integrityTotal)'
+                                      : 'تغییر یافتہ ($_integrityValid / $_integrityTotal)')
+                                  : (_integrityStatus == 'verified'
+                                      ? 'Verified ($_integrityValid / $_integrityTotal)'
+                                      : 'Tampered ($_integrityValid / $_integrityTotal)'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _integrityStatus == 'verified'
+                                    ? Colors.green
+                                    : Colors.red,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
             Wrap(
               spacing: 12,
               runSpacing: 12,

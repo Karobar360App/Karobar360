@@ -64,6 +64,7 @@ class AppLockService {
         options: const AuthenticationOptions(
           stickyAuth: true,
           biometricOnly: false,
+          useErrorDialogs: true,
         ),
       );
     } on PlatformException catch (_) {
