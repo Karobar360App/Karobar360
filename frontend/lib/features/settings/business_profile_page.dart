@@ -124,7 +124,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
       final bytes = await file.readAsBytes();
       if (!mounted) return;
       if (bytes.length > 1000000) {
-        _message(_ur ? 'زیادہ سے زیادہ 1 MB کی تصویر منتخب کریں۔' : 'Choose an image up to 1 MB.');
+        _message(
+          _ur ? 'زیادہ سے زیادہ ۱ ایم بی کی تصویر منتخب کریں۔' : 'Choose an image up to 1 MB.',
+        );
         return;
       }
       setState(() => logo ? _logo = bytes : _stamp = bytes);
@@ -204,8 +206,8 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               const SizedBox(height: 8),
               Text(
                 _ur
-                    ? 'یہ تفصیلات آف لائن محفوظ ہیں۔ آن لائن رکنیت کے لیے سرور میں سائن اِن ضروری ہے۔'
-                    : 'These details are saved in this offline workspace. Hosted memberships require authenticated server access.',
+                    ? 'کاروبار کی معلومات اور ریکارڈ اس آلے پر آف لائن محفوظ رہیں گے۔'
+                    : 'These details and records are saved offline on this device.',
               ),
               const SizedBox(height: 20),
               TextFormField(
@@ -306,12 +308,12 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                 controller: _brandColor,
                 maxLength: 7,
                 decoration: InputDecoration(
-                  labelText: _ur ? 'برانڈ کا رنگ (#RRGGBB)' : 'Brand color (#RRGGBB)',
+                  labelText: _ur ? 'برانڈ کا رنگ' : 'Brand color (#RRGGBB)',
                 ),
                 validator: (v) => v == null || v.isEmpty || RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)
                     ? null
                     : _ur
-                    ? '#RRGGBB کی صورت میں رنگ درج کریں۔'
+                    ? 'درست رنگ کا کوڈ درج کریں۔'
                     : 'Use #RRGGBB.',
               ),
               const SizedBox(height: 16),
@@ -362,7 +364,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                   }
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Wrap(
                 spacing: 16,
                 runSpacing: 12,
@@ -443,7 +445,9 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _lastBackupError = '$error');
+      if (mounted) {
+        setState(() => _lastBackupError = _ur ? 'آخری بیک اپ کی معلومات نہیں مل سکیں۔' : '$error');
+      }
     }
   }
 
@@ -478,7 +482,7 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
       await _refreshLastBackup();
     } catch (error) {
       if (mounted) {
-        _message(_ur ? 'بیک اپ نہیں بن سکا: $error' : 'Could not export backup: $error');
+        _message(_ur ? 'بیک اپ نہیں بن سکا۔' : 'Could not export backup: $error');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -543,7 +547,7 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
     } catch (error) {
       ref.invalidate(localDatabaseProvider);
       if (mounted) {
-        _message(_ur ? 'بیک اپ بحال نہیں ہو سکا: $error' : 'Could not restore backup: $error');
+        _message(_ur ? 'بیک اپ بحال نہیں ہو سکا۔' : 'Could not restore backup: $error');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -569,14 +573,12 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _ur
-                  ? 'Backup & Data Safety / بیک اپ اور ڈیٹا کی حفاظت'
-                  : 'Backup & Data Safety / بیک اپ اور ڈیٹا کی حفاظت',
+              _ur ? 'بیک اپ اور ڈیٹا کی حفاظت' : 'Backup & Data Safety',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
             Text(
-              _ur ? 'آخری بیک اپ' : 'Last Backup Time',
+              _ur ? 'آخری بیک اپ کا وقت' : 'Last Backup Time',
               style: Theme.of(context).textTheme.titleSmall,
             ),
             Text(
@@ -593,18 +595,12 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
                 FilledButton.icon(
                   onPressed: _busy || kIsWeb ? null : _exportBackup,
                   icon: const Icon(Icons.ios_share_outlined),
-                  label: Text(
-                    _ur
-                        ? 'Export & Share Backup / بیک اپ محفوظ کریں'
-                        : 'Export & Share Backup / بیک اپ محفوظ کریں',
-                  ),
+                  label: Text(_ur ? 'بیک اپ محفوظ کریں' : 'Export & Share Backup'),
                 ),
                 OutlinedButton.icon(
                   onPressed: _busy || kIsWeb ? null : _restoreBackup,
                   icon: const Icon(Icons.settings_backup_restore_outlined),
-                  label: Text(
-                    _ur ? 'Restore Backup / بیک اپ بحال کریں' : 'Restore Backup / بیک اپ بحال کریں',
-                  ),
+                  label: Text(_ur ? 'بیک اپ بحال کریں' : 'Restore Backup'),
                 ),
               ],
             ),

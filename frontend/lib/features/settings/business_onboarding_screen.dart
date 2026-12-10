@@ -67,7 +67,7 @@ class _BusinessOnboardingScreenState extends ConsumerState<BusinessOnboardingScr
       final bytes = await file.readAsBytes();
       if (!mounted) return;
       if (bytes.length > 1000000) {
-        _message(_ur ? 'زیادہ سے زیادہ 1 MB کی تصویر منتخب کریں۔' : 'Choose an image up to 1 MB.');
+        _message(_ur ? 'زیادہ سے زیادہ ۱ ایم بی کی تصویر منتخب کریں۔' : 'Choose an image up to 1 MB.');
         return;
       }
       setState(() => _logo = bytes);
@@ -155,8 +155,8 @@ class _BusinessOnboardingScreenState extends ConsumerState<BusinessOnboardingScr
                             ),
                             Text(
                               _ur
-                                  ? 'تفصیلات اس آلے پر محفوظ رہیں گی اور آف لائن دستیاب ہوں گی۔'
-                                  : 'Your business profile and records stay on this device.',
+                                  ? 'کاروباری معلومات اور ریکارڈ اس آلے پر آف لائن محفوظ رہیں گے۔'
+                                  : 'Your business profile and records stay offline on this device.',
                             ),
                           ],
                         ),
@@ -259,7 +259,7 @@ class _BusinessOnboardingScreenState extends ConsumerState<BusinessOnboardingScr
                               : 'Use at least 4 characters.'
                         : null,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: _pickLogo,
                     icon: const Icon(Icons.upload_file_outlined),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -11,21 +12,17 @@ class DailyBarkatAyahCard extends StatefulWidget {
   State<DailyBarkatAyahCard> createState() => _DailyBarkatAyahCardState();
 }
 
-class _DailyBarkatAyahCardState extends State<DailyBarkatAyahCard>
-    with WidgetsBindingObserver {
+class _DailyBarkatAyahCardState extends State<DailyBarkatAyahCard> with WidgetsBindingObserver {
   int _previewOffset = 0;
   Timer? _midnightTimer;
   DateTime _displayedDay = DateUtils.dateOnly(DateTime.now());
 
   int get _dailyIndex {
-    final dayOfYear = _displayedDay
-        .difference(DateTime(_displayedDay.year))
-        .inDays;
-    return dayOfYear % _barkatAyahs.length;
+    final dayOfYear = _displayedDay.difference(DateTime(_displayedDay.year)).inDays;
+    return dayOfYear % _dailyBarkatEntries.length;
   }
 
-  int get _selectedIndex =>
-      (_dailyIndex + _previewOffset) % _barkatAyahs.length;
+  int get _selectedIndex => (_dailyIndex + _previewOffset) % _dailyBarkatEntries.length;
 
   @override
   void initState() {
@@ -66,312 +63,399 @@ class _DailyBarkatAyahCardState extends State<DailyBarkatAyahCard>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isUrdu = widget.isUrdu;
-    final ayah = _barkatAyahs[_selectedIndex];
-    final gold = const Color(0xffe6c77a);
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final isUrdu = widget.isUrdu;
+      final entry = _dailyBarkatEntries[_selectedIndex];
+      final wide = constraints.maxWidth >= 620;
+      final calendar = _CalendarPanel(date: _displayedDay, isUrdu: isUrdu);
+      final barkat = _BarkatPanel(
+        entry: entry,
+        isUrdu: isUrdu,
+        onNext: () =>
+            setState(() => _previewOffset = (_previewOffset + 1) % _dailyBarkatEntries.length),
+      );
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xff102f28), Color(0xff174b3a), Color(0xff102f28)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+      return Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xff102f28), Color(0xff174b3a), Color(0xff102f28)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
-        ),
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.auto_awesome, color: gold),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    isUrdu ? 'روزانہ کی برکت' : 'Daily Barkat',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: gold,
-                      fontWeight: FontWeight.w700,
-                    ),
+          padding: const EdgeInsets.all(14),
+          child: wide
+              ? SizedBox(
+                  height: 108,
+                  child: Row(
+                    children: [
+                      Expanded(flex: 4, child: calendar),
+                      const SizedBox(width: 14),
+                      Container(width: 1, color: Colors.white24),
+                      const SizedBox(width: 14),
+                      Expanded(flex: 8, child: barkat),
+                    ],
                   ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    calendar,
+                    const SizedBox(height: 10),
+                    const Divider(color: Colors.white24, height: 1),
+                    const SizedBox(height: 8),
+                    barkat,
+                  ],
                 ),
-                Text(
-                  ayah.reference(isUrdu),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(color: Colors.white70),
-                  textAlign: TextAlign.end,
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Directionality(
-              textDirection: TextDirection.rtl,
-              child: Text(
-                ayah.arabic,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  height: 1.9,
-                  fontFamily: 'NotoNaskhArabic',
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Divider(color: gold.withValues(alpha: 0.42)),
-            const SizedBox(height: 8),
-            Text(
-              ayah.urduTranslation,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: Colors.white, height: 1.7),
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.right,
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                onPressed: () => setState(
-                  () => _previewOffset =
-                      (_previewOffset + 1) % _barkatAyahs.length,
-                ),
-                icon: const Icon(Icons.navigate_next),
-                label: Text(isUrdu ? 'اگلی آیت' : 'Next Ayah'),
-                style: TextButton.styleFrom(foregroundColor: gold),
-              ),
-            ),
-          ],
         ),
-      ),
+      );
+    },
+  );
+}
+
+class _CalendarPanel extends StatelessWidget {
+  const _CalendarPanel({required this.date, required this.isUrdu});
+
+  final DateTime date;
+  final bool isUrdu;
+
+  @override
+  Widget build(BuildContext context) {
+    final hijri = _toHijri(date);
+    final day = isUrdu ? _urduWeekdays[date.weekday - 1] : _weekdays[date.weekday - 1];
+    final gregorian = isUrdu
+        ? '${_urduDigits(date.day)} ${_urduGregorianMonths[date.month - 1]} ${_urduDigits(date.year)}'
+        : '${date.day} ${_gregorianMonths[date.month - 1]} ${date.year}';
+    final hijriDate = isUrdu
+        ? '${_urduDigits(hijri.day)} ${_urduHijriMonths[hijri.month - 1]} ${_urduDigits(hijri.year)} ہجری'
+        : '${hijri.day} ${_hijriMonths[hijri.month - 1]} ${hijri.year} AH';
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          day,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          gregorian,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textDirection: isUrdu ? TextDirection.rtl : TextDirection.ltr,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          hijriDate,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textDirection: isUrdu ? TextDirection.rtl : TextDirection.ltr,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xffe6c77a)),
+        ),
+      ],
     );
   }
 }
 
-class _BarkatAyah {
-  const _BarkatAyah(this.surah, this.ayah, this.arabic, this.urduTranslation);
+class _BarkatPanel extends StatelessWidget {
+  const _BarkatPanel({required this.entry, required this.isUrdu, required this.onNext});
 
-  final int surah;
-  final int ayah;
-  final String arabic;
-  final String urduTranslation;
+  final _DailyBarkatEntry entry;
+  final bool isUrdu;
+  final VoidCallback onNext;
 
-  String reference(bool isUrdu) =>
-      isUrdu ? 'سورۃ $surah، آیت $ayah' : 'Surah $surah · Ayah $ayah';
+  @override
+  Widget build(BuildContext context) {
+    const gold = Color(0xffe6c77a);
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.auto_awesome, color: gold, size: 18),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                isUrdu
+                    ? 'روزانہ کی برکت، دعا اور اسمائے حسنیٰ'
+                    : 'Daily Barkat, Dua & Asma-ul-Husna',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(color: gold, fontWeight: FontWeight.w700),
+              ),
+            ),
+            IconButton(
+              tooltip: isUrdu ? 'اگلا' : 'Next',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              padding: EdgeInsets.zero,
+              onPressed: onNext,
+              icon: Icon(
+                isUrdu ? Icons.navigate_before : Icons.navigate_next,
+                color: gold,
+                size: 22,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 3),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          child: Column(
+            key: ValueKey(entry.arabic),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      entry.arabic,
+                      maxLines: 1,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontFamily: 'NotoNaskhArabic',
+                        height: 1.35,
+                      ),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                entry.urduTranslation,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: Colors.white, height: 1.35),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-const _barkatAyahs = <_BarkatAyah>[
-  _BarkatAyah(
-    2,
-    153,
-    'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ ٱسْتَعِينُوا۟ بِٱلصَّبْرِ وَٱلصَّلَوٰةِ ۚ إِنَّ ٱللَّهَ مَعَ ٱلصَّٰبِرِينَ',
-    'اے ایمان والو! صبر اور نماز سے مدد چاہو، بے شک اللہ صبر کرنے والوں کے ساتھ ہے۔',
+class _HijriDate {
+  const _HijriDate(this.day, this.month, this.year);
+
+  final int day;
+  final int month;
+  final int year;
+}
+
+_HijriDate _toHijri(DateTime date) {
+  final adjustment = (14 - date.month) ~/ 12;
+  final year = date.year + 4800 - adjustment;
+  final month = date.month + (12 * adjustment) - 3;
+  final julianDay =
+      date.day +
+      ((153 * month + 2) ~/ 5) +
+      (365 * year) +
+      (year ~/ 4) -
+      (year ~/ 100) +
+      (year ~/ 400) -
+      32045;
+  final hijriYear = (30 * (julianDay - 1948440) + 10646) ~/ 10631;
+  final firstOfYear = _islamicToJulianDay(hijriYear, 1, 1);
+  final hijriMonth = math.min(12, ((julianDay - (29 + firstOfYear)) / 29.5).ceil() + 1);
+  final hijriDay = julianDay - _islamicToJulianDay(hijriYear, hijriMonth, 1) + 1;
+  return _HijriDate(hijriDay, hijriMonth, hijriYear);
+}
+
+int _islamicToJulianDay(int year, int month, int day) =>
+    day + (29.5 * (month - 1)).ceil() + (year - 1) * 354 + ((3 + 11 * year) ~/ 30) + 1948440 - 1;
+
+String _urduDigits(int value) => value
+    .toString()
+    .replaceAll('0', '۰')
+    .replaceAll('1', '۱')
+    .replaceAll('2', '۲')
+    .replaceAll('3', '۳')
+    .replaceAll('4', '۴')
+    .replaceAll('5', '۵')
+    .replaceAll('6', '۶')
+    .replaceAll('7', '۷')
+    .replaceAll('8', '۸')
+    .replaceAll('9', '۹');
+
+class _DailyBarkatEntry {
+  const _DailyBarkatEntry(this.arabic, this.urduTranslation);
+
+  final String arabic;
+  final String urduTranslation;
+}
+
+const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const _urduWeekdays = ['پیر', 'منگل', 'بدھ', 'جمعرات', 'جمعہ', 'ہفتہ', 'اتوار'];
+
+const _gregorianMonths = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+const _urduGregorianMonths = [
+  'جنوری',
+  'فروری',
+  'مارچ',
+  'اپریل',
+  'مئی',
+  'جون',
+  'جولائی',
+  'اگست',
+  'ستمبر',
+  'اکتوبر',
+  'نومبر',
+  'دسمبر',
+];
+
+const _hijriMonths = [
+  'Muharram',
+  'Safar',
+  'Rabi al-Awwal',
+  'Rabi al-Thani',
+  'Jumada al-Awwal',
+  'Jumada al-Thani',
+  'Rajab',
+  'Shaban',
+  'Ramadan',
+  'Shawwal',
+  'Dhu al-Qadah',
+  'Dhu al-Hijjah',
+];
+
+const _urduHijriMonths = [
+  'محرم',
+  'صفر',
+  'ربیع الاول',
+  'ربیع الثانی',
+  'جمادی الاول',
+  'جمادی الثانی',
+  'رجب',
+  'شعبان',
+  'رمضان',
+  'شوال',
+  'ذوالقعدہ',
+  'ذوالحجہ',
+];
+
+const _dailyBarkatEntries = <_DailyBarkatEntry>[
+  _DailyBarkatEntry('رَبِّ زِدْنِي عِلْمًا', 'اے میرے رب، میرے علم میں اضافہ فرما۔'),
+  _DailyBarkatEntry(
+    'إِنَّ اللَّهَ هُوَ الرَّزَّاقُ ذُو الْقُوَّةِ الْمَتِينُ',
+    'بے شک اللہ ہی قوت والا، مضبوط رزق دینے والا ہے۔',
   ),
-  _BarkatAyah(
-    2,
-    267,
-    'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوٓا۟ أَنفِقُوا۟ مِن طَيِّبَٰتِ مَا كَسَبْتُمْ وَمِمَّآ أَخْرَجْنَا لَكُم مِّنَ ٱلْأَرْضِ ۖ وَلَا تَيَمَّمُوا۟ ٱلْخَبِيثَ مِنْهُ تُنفِقُونَ وَلَسْتُم بِـَٔاخِذِيهِ إِلَّآ أَن تُغْمِضُوا۟ فِيهِ ۚ وَٱعْلَمُوٓا۟ أَنَّ ٱللَّهَ غَنِىٌّ حَمِيدٌ',
-    'اے ایمان والو! اپنی پاکیزہ کمائی اور زمین سے نکالی ہوئی چیزوں میں سے خرچ کرو، اور ناقص چیز دینے کا ارادہ نہ کرو جسے تم خود لینا پسند نہ کرو؛ جان لو کہ اللہ بے نیاز اور خوبیوں والا ہے۔',
+  _DailyBarkatEntry(
+    'وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا',
+    'جو اللہ سے ڈرے، اللہ اس کے لیے نکلنے کا راستہ بنا دیتا ہے۔',
   ),
-  _BarkatAyah(
-    2,
-    275,
-    'ٱلَّذِينَ يَأْكُلُونَ ٱلرِّبَوٰا۟ لَا يَقُومُونَ إِلَّا كَمَا يَقُومُ ٱلَّذِى يَتَخَبَّطُهُ ٱلشَّيْطَٰنُ مِنَ ٱلْمَسِّ ۚ ذَٰلِكَ بِأَنَّهُمْ قَالُوٓا۟ إِنَّمَا ٱلْبَيْعُ مِثْلُ ٱلرِّبَوٰا۟ ۗ وَأَحَلَّ ٱللَّهُ ٱلْبَيْعَ وَحَرَّمَ ٱلرِّبَوٰا۟ ۚ فَمَن جَآءَهُۥ مَوْعِظَةٌۭ مِّن رَّبِّهِۦ فَٱنتَهَىٰ فَلَهُۥ مَا سَلَفَ وَأَمْرُهُۥٓ إِلَى ٱللَّهِ ۖ وَمَنْ عَادَ فَأُو۟لَٰٓئِكَ أَصْحَٰبُ ٱلنَّارِ ۖ هُمْ فِيهَا خَٰلِدُونَ',
-    'جو لوگ سود کھاتے ہیں وہ قیامت میں ایسے اٹھیں گے جیسے کسی کو شیطان نے چھو کر مخبوط الحواس کر دیا ہو۔ اللہ نے تجارت کو حلال اور سود کو حرام کیا ہے۔ جسے نصیحت پہنچے اور وہ باز آ جائے تو اس کا سابقہ معاملہ اللہ کے سپرد ہے؛ اور جو پھر لوٹے، وہ آگ والے ہیں۔',
+  _DailyBarkatEntry('إِنَّ مَعَ الْعُسْرِ يُسْرًا', 'بے شک ہر دشواری کے ساتھ آسانی ہے۔'),
+  _DailyBarkatEntry(
+    'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً',
+    'اے ہمارے رب، ہمیں دنیا میں بھلائی عطا فرما۔',
   ),
-  _BarkatAyah(
-    2,
-    282,
-    'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوٓا۟ إِذَا تَدَايَنتُم بِدَيْنٍ إِلَىٰٓ أَجَلٍۢ مُّسَمًّۭى فَٱكْتُبُوهُ ۚ وَلْيَكْتُب بَّيْنَكُمْ كَاتِبٌۢ بِٱلْعَدْلِ ۚ وَلَا يَأْبَ كَاتِبٌ أَن يَكْتُبَ كَمَا عَلَّمَهُ ٱللَّهُ ۚ فَلْيَكْتُبْ وَلْيُمْلِلِ ٱلَّذِى عَلَيْهِ ٱلْحَقُّ وَلْيَتَّقِ ٱللَّهَ رَبَّهُۥ وَلَا يَبْخَسْ مِنْهُ شَيْـًۭٔا ۚ فَإِن كَانَ ٱلَّذِى عَلَيْهِ ٱلْحَقُّ سَفِيهًا أَوْ ضَعِيفًا أَوْ لَا يَسْتَطِيعُ أَن يُمِلَّ هُوَ فَلْيُمْلِلْ وَلِيُّهُۥ بِٱلْعَدْلِ ۚ وَٱسْتَشْهِدُوا۟ شَهِيدَيْنِ مِن رِّجَالِكُمْ ۖ فَإِن لَّمْ يَكُونَا رَجُلَيْنِ فَرَجُلٌۭ وَٱمْرَأَتَانِ مِمَّن تَرْضَوْنَ مِنَ ٱلشُّهَدَآءِ أَن تَضِلَّ إِحْدَىٰهُمَا فَتُذَكِّرَ إِحْدَىٰهُمَا ٱلْأُخْرَىٰ ۚ وَلَا يَأْبَ ٱلشُّهَدَآءُ إِذَا مَا دُعُوا۟ ۚ وَلَا تَسْـَٔمُوٓا۟ أَن تَكْتُبُوهُ صَغِيرًا أَوْ كَبِيرًا إِلَىٰٓ أَجَلِهِۦ ۚ ذَٰلِكُمْ أَقْسَطُ عِندَ ٱللَّهِ وَأَقْوَمُ لِلشَّهَٰدَةِ وَأَدْنَىٰٓ أَلَّا تَرْتَابُوٓا۟ ۖ إِلَّآ أَن تَكُونَ تِجَٰرَةً حَاضِرَةًۭ تُدِيرُونَهَا بَيْنَكُمْ فَلَيْسَ عَلَيْكُمْ جُنَاحٌ أَلَّا تَكْتُبُوهَا ۗ وَأَشْهِدُوٓا۟ إِذَا تَبَايَعْتُمْ ۚ وَلَا يُضَآرَّ كَاتِبٌۭ وَلَا شَهِيدٌۭ ۚ وَإِن تَفْعَلُوا۟ فَإِنَّهُۥ فُسُوقٌۢ بِكُمْ ۗ وَٱتَّقُوا۟ ٱللَّهَ ۖ وَيُعَلِّمُكُمُ ٱللَّهُ ۗ وَٱللَّهُ بِكُلِّ شَىْءٍ عَلِيمٌۭ',
-    'اے ایمان والو! جب مقررہ مدت کے لیے ادھار کا معاملہ کرو تو اسے لکھ لیا کرو۔ لکھنے والا انصاف سے لکھے، حق دار خود بات لکھوائے، اور اس میں کمی نہ کرے۔ گواہ مقرر کرو اور لین دین میں شبہ سے بچنے کے لیے مدت اور تفصیل واضح رکھو۔ یہ اللہ کے نزدیک زیادہ انصاف، گواہی کے لیے مضبوط اور شک سے بچنے کا بہتر طریقہ ہے۔',
+  _DailyBarkatEntry('فَاصْبِرْ إِنَّ وَعْدَ اللَّهِ حَقٌّ', 'صبر کرو، بے شک اللہ کا وعدہ سچا ہے۔'),
+  _DailyBarkatEntry(
+    'حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ',
+    'ہمارے لیے اللہ کافی ہے، اور وہ بہترین کارساز ہے۔',
   ),
-  _BarkatAyah(
-    3,
-    159,
-    'فَبِمَا رَحْمَةٍۢ مِّنَ ٱللَّهِ لِنتَ لَهُمْ ۖ وَلَوْ كُنتَ فَظًّا غَلِيظَ ٱلْقَلْبِ لَٱنفَضُّوا۟ مِنْ حَوْلِكَ ۖ فَٱعْفُ عَنْهُمْ وَٱسْتَغْفِرْ لَهُمْ وَشَاوِرْهُمْ فِى ٱلْأَمْرِ ۖ فَإِذَا عَزَمْتَ فَتَوَكَّلْ عَلَى ٱللَّهِ ۚ إِنَّ ٱللَّهَ يُحِبُّ ٱلْمُتَوَكِّلِينَ',
-    'اللہ کی رحمت سے آپ ان کے لیے نرم دل ہوئے؛ اگر آپ سخت مزاج ہوتے تو وہ آپ کے گرد سے منتشر ہو جاتے۔ انہیں معاف کریں، ان کے لیے بخشش مانگیں اور کام میں مشورہ کریں؛ پھر فیصلہ کر کے اللہ پر بھروسا کریں۔',
+  _DailyBarkatEntry(
+    'رَبِّ إِنِّي لِمَا أَنْزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ',
+    'اے میرے رب، تو جو بھلائی بھی مجھ پر اتارے، میں اس کا محتاج ہوں۔',
   ),
-  _BarkatAyah(
-    3,
-    200,
-    'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ ٱصْبِرُوا۟ وَصَابِرُوا۟ وَرَابِطُوا۟ وَٱتَّقُوا۟ ٱللَّهَ لَعَلَّكُمْ تُفْلِحُونَ',
-    'اے ایمان والو! صبر کرو، ثابت قدمی میں ایک دوسرے سے بڑھو، تیار رہو اور اللہ سے ڈرو تاکہ تم کامیاب ہو جاؤ۔',
+  _DailyBarkatEntry(
+    'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا وَرِزْقًا طَيِّبًا وَعَمَلًا مُتَقَبَّلًا',
+    'اے اللہ، نفع بخش علم، پاکیزہ رزق اور قبول ہونے والا عمل عطا فرما۔',
   ),
-  _BarkatAyah(
-    4,
-    58,
-    'إِنَّ ٱللَّهَ يَأْمُرُكُمْ أَن تُؤَدُّوا۟ ٱلْأَمَٰنَٰتِ إِلَىٰٓ أَهْلِهَا وَإِذَا حَكَمْتُم بَيْنَ ٱلنَّاسِ أَن تَحْكُمُوا۟ بِٱلْعَدْلِ ۚ إِنَّ ٱللَّهَ نِعِمَّا يَعِظُكُم بِهِۦٓ ۗ إِنَّ ٱللَّهَ كَانَ سَمِيعًۢا بَصِيرًۭا',
-    'بے شک اللہ تمہیں حکم دیتا ہے کہ امانتیں ان کے حق داروں تک پہنچاؤ، اور جب لوگوں کے درمیان فیصلہ کرو تو انصاف سے کرو۔ اللہ تمہیں بہت اچھی نصیحت فرماتا ہے؛ بے شک وہ سننے والا، دیکھنے والا ہے۔',
+  _DailyBarkatEntry('وَمَا تَوْفِيقِي إِلَّا بِاللَّهِ', 'میری توفیق صرف اللہ ہی کی مدد سے ہے۔'),
+  _DailyBarkatEntry('فَاذْكُرُونِي أَذْكُرْكُمْ', 'تم مجھے یاد کرو، میں تمہیں یاد رکھوں گا۔'),
+  _DailyBarkatEntry('وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ', 'میرا شکر ادا کرو اور ناشکری نہ کرو۔'),
+  _DailyBarkatEntry('إِنَّ اللَّهَ مَعَ الصَّابِرِينَ', 'بے شک اللہ صبر کرنے والوں کے ساتھ ہے۔'),
+  _DailyBarkatEntry(
+    'إِنَّ اللَّهَ يُحِبُّ الْمُتَوَكِّلِينَ',
+    'بے شک اللہ بھروسا کرنے والوں سے محبت کرتا ہے۔',
   ),
-  _BarkatAyah(
-    5,
-    8,
-    'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ كُونُوا۟ قَوَّٰمِينَ لِلَّهِ شُهَدَآءَ بِٱلْقِسْطِ ۖ وَلَا يَجْرِمَنَّكُمْ شَنَـَٔانُ قَوْمٍ عَلَىٰٓ أَلَّا تَعْدِلُوا۟ ۚ ٱعْدِلُوا۟ هُوَ أَقْرَبُ لِلتَّقْوَىٰ ۖ وَٱتَّقُوا۟ ٱللَّهَ ۚ إِنَّ ٱللَّهَ خَبِيرٌۢ بِمَا تَعْمَلُونَ',
-    'اے ایمان والو! اللہ کے لیے انصاف پر قائم رہو اور گواہی دو۔ کسی قوم کی دشمنی تمہیں انصاف چھوڑنے پر آمادہ نہ کرے۔ انصاف کرو، یہی تقویٰ سے قریب تر ہے؛ اور اللہ سے ڈرو، بے شک وہ تمہارے کاموں سے باخبر ہے۔',
+  _DailyBarkatEntry(
+    'وَعَلَى اللَّهِ فَتَوَكَّلُوا إِن كُنتُم مُّؤْمِنِينَ',
+    'اگر تم ایمان والے ہو تو اللہ ہی پر بھروسا رکھو۔',
   ),
-  _BarkatAyah(
-    8,
-    27,
-    'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ لَا تَخُونُوا۟ ٱللَّهَ وَٱلرَّسُولَ وَتَخُونُوٓا۟ أَمَٰنَٰتِكُمْ وَأَنتُمْ تَعْلَمُونَ',
-    'اے ایمان والو! اللہ اور رسول سے خیانت نہ کرو، اور جانتے بوجھتے اپنی امانتوں میں خیانت نہ کرو۔',
+  _DailyBarkatEntry('رَبَّنَا أَفْرِغْ عَلَيْنَا صَبْرًا', 'اے ہمارے رب، ہم پر صبر انڈیل دے۔'),
+  _DailyBarkatEntry('لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ', 'اللہ کی رحمت سے ناامید نہ ہو۔'),
+  _DailyBarkatEntry('وَاللَّهُ خَيْرُ الرَّازِقِينَ', 'اور اللہ سب سے بہتر رزق دینے والا ہے۔'),
+  _DailyBarkatEntry('إِنَّ رَبِّي لَسَمِيعُ الدُّعَاءِ', 'بے شک میرا رب دعا سننے والا ہے۔'),
+  _DailyBarkatEntry('رَبِّ اشْرَحْ لِي صَدْرِي', 'اے میرے رب، میرا سینہ کھول دے۔'),
+  _DailyBarkatEntry('رَبِّ يَسِّرْ وَلَا تُعَسِّرْ', 'اے میرے رب، آسانی فرما اور دشواری نہ فرما۔'),
+  _DailyBarkatEntry(
+    'يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ',
+    'اے زندہ و قائم رب، تیری رحمت سے مدد چاہتا ہوں۔',
   ),
-  _BarkatAyah(
-    9,
-    105,
-    'وَقُلِ ٱعْمَلُوا۟ فَسَيَرَى ٱللَّهُ عَمَلَكُمْ وَرَسُولُهُۥ وَٱلْمُؤْمِنُونَ ۖ وَسَتُرَدُّونَ إِلَىٰ عَٰلِمِ ٱلْغَيْبِ وَٱلشَّهَٰدَةِ فَيُنَبِّئُكُم بِمَا كُنتُمْ تَعْمَلُونَ',
-    'کہہ دیجیے: عمل کرو، اللہ، اس کا رسول اور اہل ایمان تمہارے عمل کو دیکھیں گے؛ پھر تم غیب اور ظاہر کے جاننے والے کی طرف لوٹائے جاؤ گے، اور وہ تمہیں تمہارے اعمال بتا دے گا۔',
+  _DailyBarkatEntry(
+    'اللَّهُمَّ بَارِكْ لَنَا فِيمَا رَزَقْتَنَا',
+    'اے اللہ، جو رزق تو نے ہمیں دیا ہے اس میں برکت عطا فرما۔',
   ),
-  _BarkatAyah(
-    11,
-    6,
-    'وَمَا مِن دَآبَّةٍۢ فِى ٱلْأَرْضِ إِلَّا عَلَى ٱللَّهِ رِزْقُهَا وَيَعْلَمُ مُسْتَقَرَّهَا وَمُسْتَوْدَعَهَا ۚ كُلٌّۭ فِى كِتَٰبٍۢ مُّبِينٍۢ',
-    'زمین پر چلنے والا کوئی جاندار ایسا نہیں جس کا رزق اللہ کے ذمے نہ ہو؛ وہ اس کے ٹھکانے اور سپرد کیے جانے کی جگہ کو جانتا ہے۔ سب کچھ روشن کتاب میں درج ہے۔',
+  _DailyBarkatEntry(
+    'اللَّهُمَّ اكْفِنِي بِحَلَالِكَ عَنْ حَرَامِكَ',
+    'اے اللہ، اپنے حلال کے ذریعے مجھے حرام سے بے نیاز فرما۔',
   ),
-  _BarkatAyah(
-    13,
-    28,
-    'ٱلَّذِينَ ءَامَنُوا۟ وَتَطْمَئِنُّ قُلُوبُهُم بِذِكْرِ ٱللَّهِ ۗ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ',
-    'جو ایمان لائے اور جن کے دل اللہ کے ذکر سے اطمینان پاتے ہیں؛ سن لو، اللہ کے ذکر ہی سے دلوں کو اطمینان ملتا ہے۔',
+  _DailyBarkatEntry('رَبَّنَا تَقَبَّلْ مِنَّا', 'اے ہمارے رب، ہماری طرف سے قبول فرما۔'),
+  _DailyBarkatEntry(
+    'إِنَّ اللَّهَ يُحِبُّ الْمُحْسِنِينَ',
+    'بے شک اللہ نیکی کرنے والوں سے محبت کرتا ہے۔',
   ),
-  _BarkatAyah(
-    14,
-    7,
-    'وَإِذْ تَأَذَّنَ رَبُّكُمْ لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ ۖ وَلَئِن كَفَرْتُمْ إِنَّ عَذَابِى لَشَدِيدٌۭ',
-    'اور یاد کرو جب تمہارے رب نے اعلان فرمایا: اگر تم شکر کرو گے تو میں تمہیں اور زیادہ دوں گا، اور اگر ناشکری کرو گے تو میرا عذاب سخت ہے۔',
+  _DailyBarkatEntry('وَهُوَ خَيْرُ الرَّازِقِينَ', 'اور وہ سب سے بہتر رزق دینے والا ہے۔'),
+  _DailyBarkatEntry('إِنَّ اللَّهَ بَالِغُ أَمْرِهِ', 'بے شک اللہ اپنا کام پورا کر کے رہتا ہے۔'),
+  _DailyBarkatEntry(
+    'وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ',
+    'جو اللہ پر بھروسا کرے، اللہ اس کے لیے کافی ہے۔',
   ),
-  _BarkatAyah(
-    16,
-    90,
-    'إِنَّ ٱللَّهَ يَأْمُرُ بِٱلْعَدْلِ وَٱلْإِحْسَٰنِ وَإِيتَآئِ ذِى ٱلْقُرْبَىٰ وَيَنْهَىٰ عَنِ ٱلْفَحْشَآءِ وَٱلْمُنكَرِ وَٱلْبَغْىِ ۚ يَعِظُكُمْ لَعَلَّكُمْ تَذَكَّرُونَ',
-    'بے شک اللہ انصاف، نیکی اور رشتہ داروں کو دینے کا حکم دیتا ہے، اور بے حیائی، برائی اور زیادتی سے روکتا ہے؛ وہ تمہیں نصیحت کرتا ہے تاکہ تم سبق لو۔',
-  ),
-  _BarkatAyah(
-    17,
-    35,
-    'وَأَوْفُوا۟ ٱلْكَيْلَ إِذَا كِلْتُمْ وَزِنُوا۟ بِٱلْقِسْطَاسِ ٱلْمُسْتَقِيمِ ۚ ذَٰلِكَ خَيْرٌۭ وَأَحْسَنُ تَأْوِيلًۭا',
-    'جب ناپو تو پورا ناپو، اور سیدھی ترازو سے تولو؛ یہی بہتر ہے اور انجام کے اعتبار سے بھی اچھا ہے۔',
-  ),
-  _BarkatAyah(
-    23,
-    8,
-    'وَٱلَّذِينَ هُمْ لِأَمَٰنَٰتِهِمْ وَعَهْدِهِمْ رَٰعُونَ',
-    'اور وہ لوگ جو اپنی امانتوں اور اپنے وعدوں کی حفاظت کرتے ہیں۔',
-  ),
-  _BarkatAyah(
-    24,
-    37,
-    'رِجَالٌۭ لَّا تُلْهِيهِمْ تِجَٰرَةٌۭ وَلَا بَيْعٌ عَن ذِكْرِ ٱللَّهِ وَإِقَامِ ٱلصَّلَوٰةِ وَإِيتَآءِ ٱلزَّكَوٰةِ ۙ يَخَافُونَ يَوْمًۭا تَتَقَلَّبُ فِيهِ ٱلْقُلُوبُ وَٱلْأَبْصَٰرُ',
-    'ایسے لوگ جنہیں تجارت اور خرید و فروخت اللہ کے ذکر، نماز قائم کرنے اور زکوٰۃ دینے سے غافل نہیں کرتی؛ وہ اس دن سے ڈرتے ہیں جس میں دل اور نگاہیں پلٹ جائیں گی۔',
-  ),
-  _BarkatAyah(
-    28,
-    77,
-    'وَٱبْتَغِ فِيمَآ ءَاتَىٰكَ ٱللَّهُ ٱلدَّارَ ٱلْءَاخِرَةَ ۖ وَلَا تَنسَ نَصِيبَكَ مِنَ ٱلدُّنْيَا ۖ وَأَحْسِن كَمَآ أَحْسَنَ ٱللَّهُ إِلَيْكَ ۖ وَلَا تَبْغِ ٱلْفَسَادَ فِى ٱلْأَرْضِ ۖ إِنَّ ٱللَّهَ لَا يُحِبُّ ٱلْمُفْسِدِينَ',
-    'اللہ نے جو کچھ تمہیں دیا ہے اس سے آخرت کا گھر تلاش کرو، اور دنیا میں اپنا حصہ نہ بھولو؛ نیکی کرو جیسے اللہ نے تم پر احسان کیا، اور زمین میں فساد نہ چاہو۔ بے شک اللہ فساد کرنے والوں کو پسند نہیں کرتا۔',
-  ),
-  _BarkatAyah(
-    29,
-    69,
-    'وَٱلَّذِينَ جَٰهَدُوا۟ فِينَا لَنَهْدِيَنَّهُمْ سُبُلَنَا ۚ وَإِنَّ ٱللَّهَ لَمَعَ ٱلْمُحْسِنِينَ',
-    'جو لوگ ہماری راہ میں کوشش کرتے ہیں، ہم ضرور انہیں اپنی راہیں دکھاتے ہیں؛ اور بے شک اللہ نیکی کرنے والوں کے ساتھ ہے۔',
-  ),
-  _BarkatAyah(
-    39,
-    10,
-    'قُلْ يَٰعِبَادِ ٱلَّذِينَ ءَامَنُوا۟ ٱتَّقُوا۟ رَبَّكُمْ ۚ لِلَّذِينَ أَحْسَنُوا۟ فِى هَٰذِهِ ٱلدُّنْيَا حَسَنَةٌۭ ۗ وَأَرْضُ ٱللَّهِ وَٰسِعَةٌ ۗ إِنَّمَا يُوَفَّى ٱلصَّٰبِرُونَ أَجْرَهُم بِغَيْرِ حِسَابٍۢ',
-    'کہہ دیجیے: اے میرے ایمان والے بندو! اپنے رب سے ڈرو۔ نیکی کرنے والوں کے لیے اس دنیا میں بھلائی ہے، اور اللہ کی زمین وسیع ہے۔ صبر کرنے والوں کو ان کا اجر بے حساب دیا جائے گا۔',
-  ),
-  _BarkatAyah(
-    51,
-    58,
-    'إِنَّ ٱللَّهَ هُوَ ٱلرَّزَّاقُ ذُو ٱلْقُوَّةِ ٱلْمَتِينُ',
-    'بے شک اللہ ہی بڑا رزق دینے والا، قوت والا اور نہایت مضبوط ہے۔',
-  ),
-  _BarkatAyah(
-    55,
-    9,
-    'وَأَقِيمُوا۟ ٱلْوَزْنَ بِٱلْقِسْطِ وَلَا تُخْسِرُوا۟ ٱلْمِيزَانَ',
-    'اور وزن انصاف کے ساتھ قائم رکھو، اور ترازو میں کمی نہ کرو۔',
-  ),
-  _BarkatAyah(
-    57,
-    7,
-    'ءَامِنُوا۟ بِٱللَّهِ وَرَسُولِهِۦ وَأَنفِقُوا۟ مِمَّا جَعَلَكُم مُّسْتَخْلَفِينَ فِيهِ ۖ فَٱلَّذِينَ ءَامَنُوا۟ مِنكُمْ وَأَنفَقُوا۟ لَهُمْ أَجْرٌۭ كَبِيرٌۭ',
-    'اللہ اور اس کے رسول پر ایمان لاؤ، اور اس مال میں سے خرچ کرو جس میں اس نے تمہیں جانشین بنایا ہے؛ تم میں سے جو ایمان لائیں اور خرچ کریں ان کے لیے بڑا اجر ہے۔',
-  ),
-  _BarkatAyah(
-    62,
-    9,
-    'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوٓا۟ إِذَا نُودِىَ لِلصَّلَوٰةِ مِن يَوْمِ ٱلْجُمُعَةِ فَٱسْعَوْا۟ إِلَىٰ ذِكْرِ ٱللَّهِ وَذَرُوا۟ ٱلْبَيْعَ ۚ ذَٰلِكُمْ خَيْرٌۭ لَّكُمْ إِن كُنتُمْ تَعْلَمُونَ',
-    'اے ایمان والو! جمعہ کے دن جب نماز کے لیے پکارا جائے تو اللہ کے ذکر کی طرف چل پڑو اور خرید و فروخت چھوڑ دو؛ اگر تم جانو تو یہی تمہارے لیے بہتر ہے۔',
-  ),
-  _BarkatAyah(
-    62,
-    10,
-    'فَإِذَا قُضِيَتِ ٱلصَّلَوٰةُ فَٱنتَشِرُوا۟ فِى ٱلْأَرْضِ وَٱبْتَغُوا۟ مِن فَضْلِ ٱللَّهِ وَٱذْكُرُوا۟ ٱللَّهَ كَثِيرًۭا لَّعَلَّكُمْ تُفْلِحُونَ',
-    'پھر جب نماز پوری ہو جائے تو زمین میں پھیل جاؤ اور اللہ کا فضل تلاش کرو، اور اللہ کو کثرت سے یاد کرو تاکہ تم کامیاب ہو جاؤ۔',
-  ),
-  _BarkatAyah(
-    64,
-    16,
-    'فَٱتَّقُوا۟ ٱللَّهَ مَا ٱسْتَطَعْتُمْ وَٱسْمَعُوا۟ وَأَطِيعُوا۟ وَأَنفِقُوا۟ خَيْرًۭا لِّأَنفُسِكُمْ ۗ وَمَن يُوقَ شُحَّ نَفْسِهِۦ فَأُو۟لَٰٓئِكَ هُمُ ٱلْمُفْلِحُونَ',
-    'جہاں تک ہو سکے اللہ سے ڈرو، سنو اور اطاعت کرو، اور خرچ کرو کہ یہ تمہارے لیے بہتر ہے۔ جو اپنے نفس کے بخل سے بچا لیا گیا، وہی کامیاب ہے۔',
-  ),
-  _BarkatAyah(
-    65,
-    2,
-    'فَإِذَا بَلَغْنَ أَجَلَهُنَّ فَأَمْسِكُوهُنَّ بِمَعْرُوفٍ أَوْ فَارِقُوهُنَّ بِمَعْرُوفٍۢ وَأَشْهِدُوا۟ ذَوَىْ عَدْلٍۢ مِّنكُمْ وَأَقِيمُوا۟ ٱلشَّهَٰدَةَ لِلَّهِ ۚ ذَٰلِكُمْ يُوعَظُ بِهِۦ مَن كَانَ يُؤْمِنُ بِٱللَّهِ وَٱلْيَوْمِ ٱلْءَاخِرِ ۚ وَمَن يَتَّقِ ٱللَّهَ يَجْعَل لَّهُۥ مَخْرَجًۭا',
-    'پھر جب وہ اپنی مدت کے قریب پہنچیں تو انہیں بھلے طریقے سے روک لو یا بھلے طریقے سے جدا ہو جاؤ، اور اپنے میں سے دو عادل گواہ بنا لو۔ جو اللہ سے ڈرتا ہے، اللہ اس کے لیے نکلنے کا راستہ بنا دیتا ہے۔',
-  ),
-  _BarkatAyah(
-    65,
-    3,
-    'وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ ۚ وَمَن يَتَوَكَّلْ عَلَى ٱللَّهِ فَهُوَ حَسْبُهُۥٓ ۚ إِنَّ ٱللَّهَ بَٰلِغُ أَمْرِهِۦ ۚ قَدْ جَعَلَ ٱللَّهُ لِكُلِّ شَىْءٍۢ قَدْرًۭا',
-    'اور اسے وہاں سے رزق دیتا ہے جہاں سے اسے گمان بھی نہیں ہوتا۔ جو اللہ پر بھروسا کرے، اللہ اس کے لیے کافی ہے؛ بے شک اللہ اپنا کام پورا کرنے والا ہے اور اس نے ہر چیز کا ایک اندازہ مقرر کیا ہے۔',
-  ),
-  _BarkatAyah(
-    73,
-    20,
-    'إِنَّ رَبَّكَ يَعْلَمُ أَنَّكَ تَقُومُ أَدْنَىٰ مِن ثُلُثَىِ ٱلَّيْلِ وَنِصْفَهُۥ وَثُلُثَهُۥ وَطَآئِفَةٌۭ مِّنَ ٱلَّذِينَ مَعَكَ ۚ وَٱللَّهُ يُقَدِّرُ ٱلَّيْلَ وَٱلنَّهَارَ ۚ عَلِمَ أَن لَّن تُحْصُوهُ فَتَابَ عَلَيْكُمْ ۖ فَٱقْرَءُوا۟ مَا تَيَسَّرَ مِنَ ٱلْقُرْءَانِ ۚ عَلِمَ أَن سَيَكُونُ مِنكُم مَّرْضَىٰ ۙ وَءَاخَرُونَ يَضْرِبُونَ فِى ٱلْأَرْضِ يَبْتَغُونَ مِن فَضْلِ ٱللَّهِ ۙ وَءَاخَرُونَ يُقَٰتِلُونَ فِى سَبِيلِ ٱللَّهِ ۖ فَٱقْرَءُوا۟ مَا تَيَسَّرَ مِنْهُ ۚ وَأَقِيمُوا۟ ٱلصَّلَوٰةَ وَءَاتُوا۟ ٱلزَّكَوٰةَ وَأَقْرِضُوا۟ ٱللَّهَ قَرْضًا حَسَنًۭا ۚ وَمَا تُقَدِّمُوا۟ لِأَنفُسِكُم مِّنْ خَيْرٍۢ تَجِدُوهُ عِندَ ٱللَّهِ هُوَ خَيْرًۭا وَأَعْظَمَ أَجْرًۭا ۚ وَٱسْتَغْفِرُوا۟ ٱللَّهَ ۖ إِنَّ ٱللَّهَ غَفُورٌۭ رَّحِيمٌۢ',
-    'بے شک تمہارا رب جانتا ہے کہ تم اور تمہارے ساتھی رات کے مختلف حصوں میں عبادت کرتے ہو۔ وہ جانتا ہے کہ تم اس کا پورا حساب نہ رکھ سکو گے، سو اس نے تم پر مہربانی فرمائی۔ قرآن میں سے جتنا آسان ہو پڑھو، نماز قائم کرو، زکوٰۃ دو، اور اللہ کو اچھا قرض دو؛ جو بھلائی آگے بھیجو گے اسے اللہ کے ہاں بہتر اجر کے ساتھ پاؤ گے۔',
-  ),
-  _BarkatAyah(
-    83,
-    1,
-    'وَيْلٌۭ لِّلْمُطَفِّفِينَ',
-    'ناپ تول میں کمی کرنے والوں کے لیے ہلاکت ہے۔',
-  ),
-  _BarkatAyah(
-    83,
-    2,
-    'ٱلَّذِينَ إِذَا ٱكْتَالُوا۟ عَلَى ٱلنَّاسِ يَسْتَوْفُونَ',
-    'وہ لوگ کہ جب دوسروں سے ناپ کر لیتے ہیں تو پورا لیتے ہیں۔',
-  ),
-  _BarkatAyah(
-    83,
-    3,
-    'وَإِذَا كَالُوهُمْ أَو وَّزَنُوهُمْ يُخْسِرُونَ',
-    'اور جب انہیں ناپ کر یا تول کر دیتے ہیں تو گھٹا دیتے ہیں۔',
-  ),
-  _BarkatAyah(
-    83,
-    6,
-    'يَوْمَ يَقُومُ ٱلنَّاسُ لِرَبِّ ٱلْعَٰلَمِينَ',
-    'اس دن جب سب لوگ تمام جہانوں کے رب کے سامنے کھڑے ہوں گے۔',
-  ),
-  _BarkatAyah(
-    94,
-    5,
-    'فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا',
-    'پس بے شک دشواری کے ساتھ آسانی ہے۔',
-  ),
-  _BarkatAyah(
-    94,
-    6,
-    'إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا',
-    'یقیناً دشواری کے ساتھ آسانی ہے۔',
-  ),
+  _DailyBarkatEntry('رَبِّ اغْفِرْ وَارْحَمْ', 'اے میرے رب، بخش دے اور رحم فرما۔'),
+  _DailyBarkatEntry('يَا رَزَّاقُ', 'اے بے شمار رزق دینے والے۔'),
+  _DailyBarkatEntry('يَا فَتَّاحُ', 'اے برکت کے دروازے کھولنے والے۔'),
+  _DailyBarkatEntry('يَا رَحْمَٰنُ يَا رَحِيمُ', 'اے بے حد رحم فرمانے والے، اے نہایت مہربان۔'),
+  _DailyBarkatEntry('يَا وَهَّابُ', 'اے بے حساب عطا کرنے والے۔'),
+  _DailyBarkatEntry('يَا كَرِيمُ', 'اے بہت کرم فرمانے والے۔'),
+  _DailyBarkatEntry('يَا لَطِيفُ', 'اے نہایت لطف فرمانے والے۔'),
+  _DailyBarkatEntry('يَا غَنِيُّ', 'اے بے نیاز، سب کو بے نیاز کرنے والے۔'),
+  _DailyBarkatEntry('يَا وَاسِعُ', 'اے وسیع رحمت اور عطا والے۔'),
+  _DailyBarkatEntry('يَا شَكُورُ', 'اے تھوڑی نیکی کی بھی قدر فرمانے والے۔'),
+  _DailyBarkatEntry('يَا بَرُّ', 'اے بہت احسان فرمانے والے۔'),
+  _DailyBarkatEntry('يَا حَفِيظُ', 'اے حفاظت فرمانے والے۔'),
+  _DailyBarkatEntry('يَا وَكِيلُ', 'اے بہترین کارساز۔'),
+  _DailyBarkatEntry('يَا هَادِي', 'اے راہ دکھانے والے۔'),
+  _DailyBarkatEntry('يَا سَلَامُ', 'اے سلامتی عطا فرمانے والے۔'),
 ];
