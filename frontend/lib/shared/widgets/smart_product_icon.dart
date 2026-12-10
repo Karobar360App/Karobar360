@@ -108,7 +108,7 @@ class _SmartProductIconPickerState extends State<_SmartProductIconPicker> {
                 Text(widget.isUrdu ? 'تجویز کردہ علامت' : 'Suggested icon'),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             TextField(
               controller: _search,
               onChanged: (_) => setState(() {}),

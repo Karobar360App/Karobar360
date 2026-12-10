@@ -491,7 +491,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                 if (businessConfig.hasExtraFields)
                   for (final label in businessConfig.extraFieldLabels)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.only(top: 16),
                       child: TextFormField(
                         key: ValueKey('product-extra-$label'),
                         initialValue: _customFieldValues[label] ?? '',
@@ -501,6 +501,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                       ),
                     ),
                 _field('description', t('Description', 'تفصیل'), maxLines: 2),
+                const SizedBox(height: 16),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -603,6 +604,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(t('Product is active', 'سامان فعال ہے')),
@@ -639,7 +641,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
     int maxLines = 1,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 16),
       child: TextFormField(
         controller: _fields[key],
         maxLines: maxLines,

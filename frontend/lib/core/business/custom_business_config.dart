@@ -190,7 +190,7 @@ class _CustomBusinessConfigEditorState
               ur ? 'اپنے کاروبار کے مطابق ڈھالیں' : 'Tailor to Your Business',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             SwitchListTile(
               key: const Key('show-islamic-content-toggle'),
               contentPadding: EdgeInsets.zero,
@@ -205,6 +205,7 @@ class _CustomBusinessConfigEditorState
                     : 'Show Daily Islamic Barkat & Hijri Date',
               ),
             ),
+            const SizedBox(height: 16),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _serviceNoStock,
@@ -239,6 +240,7 @@ class _CustomBusinessConfigEditorState
               values: _tags,
               onAdd: (value) => _tags = [..._tags, value],
             ),
+            const SizedBox(height: 16),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _extraFieldsEnabled,

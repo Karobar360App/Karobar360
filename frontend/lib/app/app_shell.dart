@@ -427,6 +427,16 @@ class _LockedWorkspaceState extends ConsumerState<_LockedWorkspace> {
   final _pin = TextEditingController();
   String? _error;
   bool _checking = false;
+  bool _biometricChecking = false;
+  bool? _biometricSupported;
+
+  @override
+  void initState() {
+    super.initState();
+    AppLockService.canCheckBiometrics().then((supported) {
+      if (mounted) setState(() => _biometricSupported = supported);
+    });
+  }
 
   @override
   void dispose() {
@@ -434,7 +444,32 @@ class _LockedWorkspaceState extends ConsumerState<_LockedWorkspace> {
     super.dispose();
   }
 
-  Future<void> _unlock() async {
+  Future<void> _unlockWithBiometric() async {
+    setState(() {
+      _biometricChecking = true;
+      _error = null;
+    });
+    try {
+      final ok = await AppLockService.authenticateBiometric(
+        context: context,
+        isUrdu: widget.isUrdu,
+      );
+      if (!mounted) return;
+      if (ok) {
+        widget.onUnlocked();
+      } else {
+        setState(
+          () => _error = widget.isUrdu
+              ? 'بیومیٹرک تصدیق نہیں ہوئی۔ پِن استعمال کریں۔'
+              : 'Biometric verification failed. Use your PIN.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _biometricChecking = false);
+    }
+  }
+
+  Future<void> _unlockWithPin() async {
     setState(() {
       _checking = true;
       _error = null;
@@ -461,44 +496,143 @@ class _LockedWorkspaceState extends ConsumerState<_LockedWorkspace> {
   }
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.lock_outline, size: 48),
-            const SizedBox(height: 12),
-            Text(
-              widget.isUrdu ? 'حفاظتی پن' : 'Security PIN',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            TextField(
-              controller: _pin,
-              autofocus: true,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              maxLength: 4,
-              onSubmitted: (_) => _unlock(),
-              decoration: InputDecoration(
-                errorText: _error,
-                labelText: widget.isUrdu
-                    ? 'چار ہندسے درج کریں'
-                    : 'Enter 4 digits',
+  Widget build(BuildContext context) {
+    final color = Color(widget.profile.brandColorArgb ?? 0xff047857);
+    final biometricAvailable =
+        AppLockService.biometricEnabled(widget.profile) &&
+        _biometricSupported == true;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AutoBusinessLogo(
+                name: widget.profile.name,
+                color: color,
+                isUrdu: widget.isUrdu,
+                imageData: widget.profile.logoData,
+                size: 72,
               ),
-            ),
-            FilledButton(
-              onPressed: _checking ? null : _unlock,
-              child: Text(widget.isUrdu ? 'کھولیں' : 'Unlock'),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                widget.profile.name,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                widget.isUrdu ? 'کام سے پہلے تصدیق کریں' : 'Unlock to continue',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              if (biometricAvailable)
+                _BiometricCard(
+                  checking: _biometricChecking,
+                  isUrdu: widget.isUrdu,
+                  onAuthenticate: _unlockWithBiometric,
+                ),
+              if (biometricAvailable) const SizedBox(height: 16),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _pin,
+                autofocus: true,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 4,
+                onSubmitted: (_) => _unlockWithPin(),
+                decoration: InputDecoration(
+                  errorText: _error,
+                  labelText: widget.isUrdu
+                      ? 'چار ہندسے درج کریں'
+                      : 'Enter 4 digits',
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: (_checking || _biometricChecking)
+                          ? null
+                          : _unlockWithPin,
+                      child: _checking
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(widget.isUrdu ? 'کھولیں' : 'Unlock'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 13,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _BiometricCard extends StatelessWidget {
+  const _BiometricCard({
+    required this.checking,
+    required this.isUrdu,
+    required this.onAuthenticate,
+  });
+
+  final bool checking;
+  final bool isUrdu;
+  final VoidCallback onAuthenticate;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: checking ? null : onAuthenticate,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xff047857),
+          side: const BorderSide(color: Color(0xff047857)),
+          minimumSize: const Size.fromHeight(52),
+        ),
+        icon: checking
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.fingerprint),
+        label: Text(
+          isUrdu
+              ? 'فنگر پرنٹ یا فیس لاک سے کھولیں · Unlock with Fingerprint / Face ID'
+              : 'Unlock with Fingerprint / Face ID · فنگر پرنٹ یا فیس لاک سے کھولیں',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
 }
 
 class _MobileDrawer extends StatelessWidget {
@@ -900,7 +1034,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               TextField(
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),

@@ -7,7 +7,6 @@ import 'package:printing/printing.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
 import '../../core/database/database_providers.dart';
-import '../../core/business/custom_business_config.dart';
 import '../../core/security/app_lock_service.dart';
 import '../account_codes.dart';
 import '../customers/customer_repository.dart';
@@ -70,14 +69,14 @@ class _SalesPageState extends ConsumerState<SalesPage> {
             heroTag: 'quick-cash-sale',
             onPressed: () => _quickCashSale(context, ref),
             icon: const Icon(Icons.point_of_sale),
-            label: Text(t('Quick Cash Sale / نقد کاؤنٹر بل', 'نقد کاؤنٹر بل')),
+            label: Text(t('Quick Cash Bill / نقد بل', 'نقد بل')),
           ),
           const SizedBox(height: 10),
           FloatingActionButton.extended(
             heroTag: 'new-sales-order',
             onPressed: () => _newOrder(context, ref),
             icon: const Icon(Icons.add_shopping_cart),
-            label: Text(t('New order', 'نیا آرڈر')),
+            label: Text(t('Credit / Udhaar Sale / ادھار فروخت', 'ادھار فروخت')),
           ),
         ],
       ),
@@ -117,28 +116,95 @@ class _SalesPageState extends ConsumerState<SalesPage> {
     ),
   );
 
+  Future<Customer> _ensureWalkInCustomer(
+    String rawName,
+    String rawPhone,
+  ) async {
+    final db = ref.read(localDatabaseProvider);
+    final customerName = rawName.trim().isEmpty
+        ? 'Walk-in Cash Customer / نقد گاہک'
+        : rawName.trim();
+    final phoneValue = rawPhone.trim().isEmpty ? null : rawPhone.trim();
+    Future<Customer?> find() async {
+      final rows = await (db.select(
+        db.customers,
+      )..where((row) => row.isActive.equals(true))).get();
+      return rows
+          .where(
+            (row) => row.shopName == customerName && row.phone == phoneValue,
+          )
+          .firstOrNull;
+    }
+
+    var customer = await find();
+    if (customer == null) {
+      await CustomerRepository(db).save(
+        CustomerDraft(
+          shopName: customerName,
+          contactName: null,
+          phone: phoneValue,
+          address: null,
+          market: null,
+          creditLimitPaisa: null,
+          notes: 'Walk-in cash sale',
+          isActive: true,
+        ),
+      );
+      customer = await find();
+    }
+    if (customer == null) {
+      throw StateError('Walk-in customer could not be saved.');
+    }
+    return customer;
+  }
+
   Future<void> _newOrder(BuildContext context, WidgetRef ref) async {
-    final customers = await ref.read(customersProvider.future);
-    final products = await ref.read(productsProvider.future);
-    if (!context.mounted) return;
-    final result = await showDialog<SalesOrderDraft>(
-      context: context,
-      builder: (_) => _OrderForm(
-        isUrdu: isUrdu,
-        customers: customers.where((c) => c.isActive).toList(),
-        products: products.where((p) => p.product.isActive).toList(),
-        repository: ref.read(salesRepositoryProvider),
-      ),
-    );
-    if (result == null) return;
     try {
-      await ref
-          .read(salesRepositoryProvider)
-          .createOrder(
-            result,
-            idempotencyKey:
-                'sales-order-${DateTime.now().microsecondsSinceEpoch}',
-          );
+      final customers = await ref.read(customersProvider.future);
+      final products = await ref.read(productsProvider.future);
+      if (!context.mounted) return;
+      final result = await showDialog<_PosResult>(
+        context: context,
+        builder: (_) => _OrderForm(
+          isUrdu: isUrdu,
+          customers: customers.where((c) => c.isActive).toList(),
+          products: products.where((p) => p.product.isActive).toList(),
+          repository: ref.read(salesRepositoryProvider),
+        ),
+      );
+      if (result == null || !context.mounted) return;
+      final repository = ref.read(salesRepositoryProvider);
+      final orderId = await repository.createOrder(
+        result.draft,
+        idempotencyKey: 'sales-order-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (!result.postDelivery || !context.mounted) return;
+      final orderItems = await repository.orderItems(orderId);
+      await repository.postDelivery(
+        DeliveryDraft(
+          orderId: orderId,
+          quantitiesByOrderItem: {
+            for (final item in orderItems) item.id: item.quantityMicros,
+          },
+          cashReceivedPaisa: result.cashReceivedPaisa,
+          dueDate: result.dueDate,
+          notes: 'Udhaar sale',
+        ),
+        idempotencyKey:
+            'udhaar-delivery-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              t(
+                'Udhaar sale saved / ادھار فروخت محفوظ ہو گئی',
+                'ادھار فروخت محفوظ ہو گئی',
+              ),
+            ),
+          ),
+        );
+      }
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -149,111 +215,32 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   }
 
   Future<void> _quickCashSale(BuildContext context, WidgetRef ref) async {
-    final name = TextEditingController();
-    final phone = TextEditingController();
-    ({String name, String phone})? details;
     try {
-      details = await showDialog<({String name, String phone})>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(t('Walk-in cash customer', 'نقد گاہک')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                decoration: InputDecoration(
-                  labelText: t(
-                    'Customer name · optional',
-                    'گاہک کا نام · اختیاری',
-                  ),
-                ),
-              ),
-              TextField(
-                controller: phone,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(
-                  labelText: t('Phone · optional', 'فون · اختیاری'),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(t('Cancel', 'منسوخ')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, (
-                name: name.text.trim(),
-                phone: phone.text.trim(),
-              )),
-              child: Text(t('Continue', 'جاری رکھیں')),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      name.dispose();
-      phone.dispose();
-    }
-    if (details == null || !context.mounted) return;
-
-    try {
-      final db = ref.read(localDatabaseProvider);
-      final customerName = details.name.isEmpty
-          ? 'Walk-in Cash Customer / نقد گاہک'
-          : details.name;
-      final phoneValue = details.phone.isEmpty ? null : details.phone;
-      final candidates = await (db.select(
-        db.customers,
-      )..where((row) => row.isActive.equals(true))).get();
-      var customer = candidates
-          .where(
-            (row) => row.shopName == customerName && row.phone == phoneValue,
-          )
-          .firstOrNull;
-      if (customer == null) {
-        await CustomerRepository(db).save(
-          CustomerDraft(
-            shopName: customerName,
-            contactName: null,
-            phone: phoneValue,
-            address: null,
-            market: null,
-            creditLimitPaisa: null,
-            notes: 'Walk-in cash sale',
-            isActive: true,
-          ),
-        );
-        final updated = await (db.select(
-          db.customers,
-        )..where((row) => row.isActive.equals(true))).get();
-        customer = updated
-            .where(
-              (row) => row.shopName == customerName && row.phone == phoneValue,
-            )
-            .firstOrNull;
-      }
-      if (customer == null) {
-        throw StateError('Walk-in customer could not be saved.');
-      }
-
+      final defaultCustomer = await _ensureWalkInCustomer('', '');
       final products = await ref.read(productsProvider.future);
       if (!context.mounted) return;
-      final draft = await showDialog<SalesOrderDraft>(
+      final result = await showDialog<_PosResult>(
         context: context,
         builder: (_) => _OrderForm(
           isUrdu: isUrdu,
-          customers: [customer!],
+          customers: [defaultCustomer],
           products: products.where((p) => p.product.isActive).toList(),
           repository: ref.read(salesRepositoryProvider),
-          initialCustomerId: customer.id,
+          initialCustomerId: defaultCustomer.id,
           quickCash: true,
         ),
       );
-      if (draft == null || !context.mounted) return;
-
+      if (result == null || !context.mounted) return;
+      final customer =
+          result.walkInName.trim().isEmpty && result.walkInPhone.trim().isEmpty
+          ? defaultCustomer
+          : await _ensureWalkInCustomer(result.walkInName, result.walkInPhone);
+      final draft = SalesOrderDraft(
+        customerId: customer.id,
+        lines: result.draft.lines,
+        discountPaisa: result.draft.discountPaisa,
+        advancePaisa: 0,
+      );
       final repository = ref.read(salesRepositoryProvider);
       final orderId = await repository.createOrder(
         draft,
@@ -261,31 +248,19 @@ class _SalesPageState extends ConsumerState<SalesPage> {
             'walk-in-order-${DateTime.now().microsecondsSinceEpoch}',
       );
       final orderItems = await repository.orderItems(orderId);
-      final order = await (db.select(
-        db.salesOrders,
-      )..where((row) => row.id.equals(orderId))).getSingle();
-      final totalPaisa =
-          orderItems.fold<int>(
-            0,
-            (sum, item) =>
-                sum +
-                ((item.quantityMicros * item.ratePaisa + quantityScale ~/ 2) ~/
-                    quantityScale) -
-                item.discountPaisa,
-          ) -
-          order.discountPaisa;
       final deliveryId = await repository.postDelivery(
         DeliveryDraft(
           orderId: orderId,
           quantitiesByOrderItem: {
             for (final item in orderItems) item.id: item.quantityMicros,
           },
-          cashReceivedPaisa: totalPaisa,
+          cashReceivedPaisa: result.cashReceivedPaisa,
           notes: 'Walk-in cash sale',
         ),
         idempotencyKey:
             'walk-in-delivery-${DateTime.now().microsecondsSinceEpoch}',
       );
+      final db = ref.read(localDatabaseProvider);
       final invoice = await (db.select(
         db.salesInvoices,
       )..where((row) => row.deliveryId.equals(deliveryId))).getSingleOrNull();
@@ -293,40 +268,23 @@ class _SalesPageState extends ConsumerState<SalesPage> {
         throw StateError('The walk-in cash receipt could not be found.');
       }
       if (!context.mounted) return;
-      final output = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(t('Cash sale posted', 'نقد فروخت محفوظ ہو گئی')),
+      await _printInvoice(context, ref, invoice);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
           content: Text(
             t(
-              'The cash receipt is ready. Print/share it now, or undo this sale.',
-              'رسید تیار ہے۔ ابھی پرنٹ/شیئر کریں یا فروخت واپس کریں۔',
+              'Cash sale posted / نقد فروخت محفوظ ہو گئی',
+              'نقد فروخت محفوظ ہو گئی',
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(t('Close', 'بند کریں')),
-            ),
-            TextButton.icon(
-              onPressed: () => Navigator.pop(dialogContext, 'undo'),
-              icon: const Icon(Icons.undo),
-              label: Text(t('Undo', 'واپس کریں')),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(dialogContext, 'print'),
-              icon: const Icon(Icons.print_outlined),
-              label: Text(t('Print / Share', 'پرنٹ / شیئر')),
-            ),
-          ],
+          action: SnackBarAction(
+            label: t('Undo', 'واپس کریں'),
+            onPressed: () =>
+                _undoPostedInvoice(context, ref, invoice.id, isUrdu),
+          ),
         ),
       );
-      if (!context.mounted) return;
-      if (output == 'undo') {
-        await _undoPostedInvoice(context, ref, invoice.id, isUrdu);
-      } else if (output == 'print') {
-        await _printInvoice(context, ref, invoice);
-      }
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -734,18 +692,25 @@ class _OrdersList extends ConsumerWidget {
                           item.productId;
                       final remain =
                           item.quantityMicros - item.deliveredQuantityMicros;
-                      return TextField(
-                        controller: qtyControllers[i],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText:
-                              '$name · ${item.unitName} (${urdu ? 'باقی' : 'remaining'} ${_qty(remain)})',
-                        ),
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextField(
+                            controller: qtyControllers[i],
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText:
+                                  '$name · ${item.unitName} (${urdu ? 'باقی' : 'remaining'} ${_qty(remain)})',
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
                       );
                     },
                   ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: cash,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -754,15 +719,17 @@ class _OrdersList extends ConsumerWidget {
                   decoration: InputDecoration(
                     labelText: urdu
                         ? 'وصول شدہ رقم (روپے)'
-                        : 'Cash received (Rs.)',
+                        : 'Cash Received / وصول شدہ رقم (Rs.)',
                   ),
                 ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: deliveryPerson,
                   decoration: InputDecoration(
                     labelText: urdu ? 'ڈلیوری کرنے والا' : 'Delivery person',
                   ),
                 ),
+                const SizedBox(height: 16),
                 PaymentDueDatePicker(
                   isUrdu: urdu,
                   onChanged: (value) => dueDate = value,
@@ -1059,7 +1026,7 @@ class _InvoicesList extends ConsumerWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (var i = 0; i < items.length; i++)
+                      for (var i = 0; i < items.length; i++) ...[
                         TextField(
                           controller: quantities[i],
                           keyboardType: const TextInputType.numberWithOptions(
@@ -1070,12 +1037,16 @@ class _InvoicesList extends ConsumerWidget {
                                 '${products.where((p) => p.product.id == items[i].productId).firstOrNull?.product.name ?? items[i].productId} · ${items[i].unitName}',
                           ),
                         ),
+                        const SizedBox(height: 16),
+                      ],
+                      const SizedBox(height: 16),
                       TextField(
                         controller: reason,
                         decoration: InputDecoration(
                           labelText: urdu ? 'واپسی کی وجہ' : 'Return reason',
                         ),
                       ),
+                      const SizedBox(height: 16),
                       SwitchListTile(
                         value: accepted,
                         onChanged: (v) => set(() => accepted = v),
@@ -1085,6 +1056,7 @@ class _InvoicesList extends ConsumerWidget {
                               : 'Goods physically accepted',
                         ),
                       ),
+                      const SizedBox(height: 16),
                       SwitchListTile(
                         value: refund,
                         onChanged: (v) => set(() => refund = v),
@@ -1243,6 +1215,15 @@ Future<void> _undoPostedInvoice(
   }
 }
 
+typedef _PosResult = ({
+  SalesOrderDraft draft,
+  String walkInName,
+  String walkInPhone,
+  int cashReceivedPaisa,
+  DateTime? dueDate,
+  bool postDelivery,
+});
+
 class _OrderForm extends ConsumerStatefulWidget {
   const _OrderForm({
     required this.isUrdu,
@@ -1264,18 +1245,53 @@ class _OrderForm extends ConsumerStatefulWidget {
 
 class _OrderFormState extends ConsumerState<_OrderForm> {
   String? customerId;
-  String? productId;
-  String? unitName;
-  String? customTag;
-  Map<String, String> customFieldValues = {};
-  final Map<String, TextEditingController> _customFieldControllers = {};
-  final quantity = TextEditingController();
+  String _customerQuery = '';
+  String _productQuery = '';
+  final _customerSearch = TextEditingController();
+  final _productSearch = TextEditingController();
   final discount = TextEditingController(text: '0');
-  final advance = TextEditingController(text: '0');
+  final cashReceived = TextEditingController(text: '0');
+  final walkInName = TextEditingController();
+  final walkInPhone = TextEditingController();
   final lines = <SalesLineDraft>[];
+  DateTime? dueDate;
+  bool _cashTouched = false;
+
   String t(String en, String ur) => widget.isUrdu ? ur : en;
-  ProductRecord? get product =>
-      widget.products.where((p) => p.product.id == productId).firstOrNull;
+
+  String? get _effectiveCustomerId =>
+      widget.quickCash ? widget.initialCustomerId : customerId;
+
+  int get _subtotalPaisa {
+    var sum = 0;
+    for (final line in lines) {
+      final rate = line.ratePaisa ?? 0;
+      sum +=
+          ((line.quantityMicros * rate + quantityScale ~/ 2) ~/ quantityScale) -
+          line.discountPaisa;
+    }
+    return sum;
+  }
+
+  int get _discountPaisa => _scaled(discount.text, 2) ?? 0;
+
+  int get _grandPaisa {
+    final grand = _subtotalPaisa - _discountPaisa;
+    return grand < 0 ? 0 : grand;
+  }
+
+  String _plainRs(int paisa) =>
+      '${paisa ~/ 100}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
+
+  void _syncCash() {
+    if (widget.quickCash && !_cashTouched) {
+      cashReceived.text = _plainRs(_grandPaisa);
+    }
+  }
+
+  void _message(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
 
   @override
   void initState() {
@@ -1283,256 +1299,547 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
     customerId = widget.initialCustomerId;
   }
 
-  List<({String name, int factor})> get units => product == null
-      ? []
-      : [
-          (name: product!.product.baseUnit, factor: quantityScale),
-          for (final u in product!.units)
-            (name: u.name, factor: u.baseUnitsMicros),
-        ];
   @override
   void dispose() {
-    quantity.dispose();
+    _customerSearch.dispose();
+    _productSearch.dispose();
     discount.dispose();
-    advance.dispose();
-    for (final controller in _customFieldControllers.values) {
-      controller.dispose();
-    }
+    cashReceived.dispose();
+    walkInName.dispose();
+    walkInPhone.dispose();
     super.dispose();
+  }
+
+  Future<void> _tapProduct(ProductRecord record) async {
+    final effectiveCustomerId = _effectiveCustomerId;
+    if (effectiveCustomerId == null) {
+      _message(
+        t(
+          'Select a customer first / پہلے گاہک منتخب کریں',
+          'پہلے گاہک منتخب کریں',
+        ),
+      );
+      return;
+    }
+    final product = record.product;
+    try {
+      final quote = await CustomerRepository(widget.repository.db).resolvePrice(
+        customerId: effectiveCustomerId,
+        productId: product.id,
+        unitName: product.baseUnit,
+      );
+      if (!mounted) return;
+      setState(() {
+        final index = lines.indexWhere(
+          (line) =>
+              line.productId == product.id && line.unitName == product.baseUnit,
+        );
+        if (index >= 0) {
+          final old = lines[index];
+          lines[index] = SalesLineDraft(
+            productId: old.productId,
+            unitName: old.unitName,
+            unitFactorMicros: old.unitFactorMicros,
+            quantityMicros: old.quantityMicros + quantityScale,
+            ratePaisa: old.ratePaisa,
+            discountPaisa: old.discountPaisa,
+            customTag: old.customTag,
+            customFields: old.customFields,
+          );
+        } else {
+          lines.add(
+            SalesLineDraft(
+              productId: product.id,
+              unitName: product.baseUnit,
+              unitFactorMicros: quantityScale,
+              quantityMicros: quantityScale,
+              ratePaisa: quote.pricePaisa,
+              customTag: product.customTag ?? '',
+              customFields: _decodeCustomFields(product.customFieldsJson),
+            ),
+          );
+        }
+        _syncCash();
+      });
+      if (quote.isBelowMinimum && mounted) {
+        _message(
+          t(
+            'Warning: rate is below the minimum price.',
+            'تنبیہ: قیمت کم از کم قیمت سے کم ہے۔',
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        _message(AppStrings.of(context).errorMessage(error));
+      }
+    }
+  }
+
+  void _stepLine(int index, int delta) {
+    setState(() {
+      final old = lines[index];
+      final newQty = old.quantityMicros + delta * quantityScale;
+      if (newQty <= 0) {
+        lines.removeAt(index);
+      } else {
+        lines[index] = SalesLineDraft(
+          productId: old.productId,
+          unitName: old.unitName,
+          unitFactorMicros: old.unitFactorMicros,
+          quantityMicros: newQty,
+          ratePaisa: old.ratePaisa,
+          discountPaisa: old.discountPaisa,
+          customTag: old.customTag,
+          customFields: old.customFields,
+        );
+      }
+      _syncCash();
+    });
+  }
+
+  void _submit({required bool asDraft}) {
+    final effectiveCustomerId = _effectiveCustomerId;
+    if (effectiveCustomerId == null) {
+      _message(
+        t(
+          'Select a customer first / پہلے گاہک منتخب کریں',
+          'پہلے گاہک منتخب کریں',
+        ),
+      );
+      return;
+    }
+    if (lines.isEmpty) {
+      _message(
+        t(
+          'Add at least one item / کم از کم ایک آئٹم شامل کریں',
+          'کم از کم ایک آئٹم شامل کریں',
+        ),
+      );
+      return;
+    }
+    if (discount.text.trim().isNotEmpty && _scaled(discount.text, 2) == null) {
+      _message(
+        t(
+          'Enter a valid discount / درست رعایت درج کریں',
+          'درست رعایت درج کریں',
+        ),
+      );
+      return;
+    }
+    if (_discountPaisa > _subtotalPaisa) {
+      _message(
+        t(
+          'Discount is more than total / رعایت کل رقم سے زیادہ ہے',
+          'رعایت کل رقم سے زیادہ ہے',
+        ),
+      );
+      return;
+    }
+    var cashPaisa = 0;
+    if (!asDraft) {
+      final parsed = _scaled(cashReceived.text, 2);
+      if (parsed == null || parsed < 0) {
+        _message(
+          t('Enter Cash Received / وصول شدہ رقم', 'وصول شدہ رقم درج کریں'),
+        );
+        return;
+      }
+      if (parsed > _grandPaisa) {
+        _message(
+          t(
+            'Cash Received is more than Grand Total / رقم کل رقم سے زیادہ ہے',
+            'رقم کل رقم سے زیادہ ہے',
+          ),
+        );
+        return;
+      }
+      cashPaisa = parsed;
+    }
+    Navigator.pop(context, (
+      draft: SalesOrderDraft(
+        customerId: effectiveCustomerId,
+        lines: List<SalesLineDraft>.from(lines),
+        discountPaisa: _discountPaisa,
+        advancePaisa: 0,
+        isDraft: asDraft,
+      ),
+      walkInName: walkInName.text.trim(),
+      walkInPhone: walkInPhone.text.trim(),
+      cashReceivedPaisa: cashPaisa,
+      dueDate: asDraft ? null : dueDate,
+      postDelivery: !asDraft,
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
-    final profile = ref.watch(activeBusinessProfileProvider).value;
-    final businessConfig = CustomBusinessConfig.fromPreferences(
-      profile?.preferencesJson ?? '{}',
-    );
-    if (businessConfig.hasExtraFields) {
-      for (final label in businessConfig.extraFieldLabels) {
-        _customFieldControllers.putIfAbsent(
-          label,
-          () => TextEditingController(text: customFieldValues[label] ?? ''),
-        );
-      }
-    }
     final customerCodes = accountCodesById(
       widget.customers.map((customer) => customer.id),
       prefix: 'C',
     );
+    final customerQuery = _customerQuery.trim().toLowerCase();
+    final filteredCustomers = customerQuery.isEmpty
+        ? widget.customers
+        : widget.customers
+              .where(
+                (customer) => [
+                  customerCodes[customer.id] ?? '',
+                  customer.shopName,
+                  customer.contactName ?? '',
+                  customer.phone ?? '',
+                  customer.market ?? '',
+                ].any((value) => value.toLowerCase().contains(customerQuery)),
+              )
+              .toList();
+    final selectedCustomer = widget.customers
+        .where((customer) => customer.id == customerId)
+        .firstOrNull;
+    final productQuery = _productQuery.trim().toLowerCase();
+    final filteredProducts = productQuery.isEmpty
+        ? widget.products
+        : widget.products
+              .where(
+                (record) => [
+                  record.product.name,
+                  record.product.sku,
+                  record.product.barcode ?? '',
+                  record.product.category ?? '',
+                ].any((value) => value.toLowerCase().contains(productQuery)),
+              )
+              .toList();
+    final paidParsed = _scaled(cashReceived.text, 2) ?? 0;
+    final remaining = _grandPaisa - paidParsed;
     return AlertDialog(
       title: Text(
         widget.quickCash
-            ? t('Quick cash sale', 'فوری نقد فروخت')
-            : t('Create sales order', 'سیلز آرڈر بنائیں'),
+            ? t('Quick Cash Bill / نقد بل', 'نقد بل')
+            : t('Udhar Sale / ادھار فروخت', 'ادھار فروخت'),
       ),
       content: SizedBox(
-        width: 560,
+        width: 720,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!widget.quickCash)
-                DropdownButtonFormField<String>(
-                  initialValue: customerId,
-                  decoration: InputDecoration(
-                    labelText: t('Customer / shop', 'کسٹمر / دکان'),
+              if (widget.quickCash) ...[
+                ExpansionTile(
+                  title: Text(
+                    t(
+                      'Walk-in customer · optional / نقد گاہک',
+                      'نقد گاہک · اختیاری',
+                    ),
                   ),
-                  items: [
-                    for (final c in widget.customers)
-                      DropdownMenuItem(
-                        value: c.id,
-                        child: Text('${customerCodes[c.id]} · ${c.shopName}'),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() => customerId = v),
-                ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: productId,
-                decoration: InputDecoration(labelText: t('Product', 'مصنوعات')),
-                items: [
-                  for (final p in widget.products)
-                    DropdownMenuItem(
-                      value: p.product.id,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SmartProductIcon(
-                            name: p.product.name,
-                            category: p.product.category,
-                            iconName: p.product.iconName,
-                            size: 30,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(p.product.name),
-                        ],
+                  subtitle: Text(
+                    t(
+                      'Walk-in Cash Customer / نقد گاہک',
+                      'Walk-in Cash Customer / نقد گاہک',
+                    ),
+                  ),
+                  children: [
+                    TextField(
+                      controller: walkInName,
+                      decoration: InputDecoration(
+                        labelText: t(
+                          'Customer name · optional / گاہک کا نام',
+                          'گاہک کا نام · اختیاری',
+                        ),
+                        hintText: 'Walk-in Cash Customer / نقد گاہک',
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: walkInPhone,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: t('Phone · optional / فون', 'فون · اختیاری'),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ] else ...[
+                TextField(
+                  controller: _customerSearch,
+                  decoration: InputDecoration(
+                    labelText: t(
+                      'Search customer / گاہک تلاش کریں',
+                      'گاہک تلاش کریں',
+                    ),
+                    hintText: t(
+                      'Account code C-1001, name or phone',
+                      'اکاؤنٹ کوڈ C-1001، نام یا فون',
+                    ),
+                    prefixIcon: const Icon(Icons.search),
+                  ),
+                  onChanged: (value) => setState(() => _customerQuery = value),
+                ),
+                const SizedBox(height: 16),
+                if (selectedCustomer != null)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(
+                      '${customerCodes[selectedCustomer.id] ?? ''} · ${selectedCustomer.shopName}',
+                    ),
+                    subtitle: Text(selectedCustomer.phone ?? ''),
+                    trailing: IconButton(
+                      tooltip: t('Clear', 'صاف کریں'),
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(() {
+                        customerId = null;
+                        lines.clear();
+                        _syncCash();
+                      }),
+                    ),
+                  ),
+                if (_customerQuery.trim().isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 180,
+                    child: filteredCustomers.isEmpty
+                        ? Text(
+                            t(
+                              'No customer found / گاہک نہیں ملا',
+                              'گاہک نہیں ملا',
+                            ),
+                          )
+                        : ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: filteredCustomers.length,
+                            itemBuilder: (context, index) {
+                              final customer = filteredCustomers[index];
+                              return ListTile(
+                                dense: true,
+                                title: Text(
+                                  '${customerCodes[customer.id] ?? ''} · ${customer.shopName}',
+                                ),
+                                subtitle: Text(
+                                  [
+                                    if (customer.phone != null &&
+                                        customer.phone!.isNotEmpty)
+                                      customer.phone!,
+                                    if (customer.market != null &&
+                                        customer.market!.isNotEmpty)
+                                      customer.market!,
+                                  ].join(' · '),
+                                ),
+                                onTap: () => setState(() {
+                                  customerId = customer.id;
+                                  _customerQuery = '';
+                                  _customerSearch.clear();
+                                  lines.clear();
+                                  _syncCash();
+                                }),
+                              );
+                            },
+                          ),
+                  ),
                 ],
-                onChanged: (v) => setState(() {
-                  productId = v;
-                  final selected = widget.products
-                      .where((p) => p.product.id == v)
-                      .firstOrNull;
-                  unitName = selected?.product.baseUnit;
-                  customTag = selected?.product.customTag;
-                  customFieldValues = _decodeCustomFields(
-                    selected?.product.customFieldsJson ?? '{}',
-                  );
-                  for (final controller in _customFieldControllers.values) {
-                    controller.dispose();
-                  }
-                  _customFieldControllers
-                    ..clear()
-                    ..addEntries(
-                      (businessConfig.hasExtraFields
-                              ? businessConfig.extraFieldLabels
-                              : const <String>[])
-                          .map(
-                            (label) => MapEntry(
-                              label,
-                              TextEditingController(
-                                text: customFieldValues[label] ?? '',
+                const SizedBox(height: 16),
+              ],
+              Text(
+                t('Add Item / آئٹم شامل کریں', 'آئٹم شامل کریں'),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _productSearch,
+                decoration: InputDecoration(
+                  labelText: t(
+                    'Search item / آئٹم تلاش کریں',
+                    'آئٹم تلاش کریں',
+                  ),
+                  prefixIcon: const Icon(Icons.search),
+                ),
+                onChanged: (value) => setState(() => _productQuery = value),
+              ),
+              const SizedBox(height: 16),
+              if (filteredProducts.isEmpty)
+                Text(t('No items found / آئٹم نہیں ملا', 'آئٹم نہیں ملا'))
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final record in filteredProducts)
+                      SizedBox(
+                        width: 168,
+                        child: Card(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _tapProduct(record),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SmartProductIcon(
+                                    name: record.product.name,
+                                    category: record.product.category,
+                                    iconName: record.product.iconName,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    record.product.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${_money(record.product.sellingPricePaisa, widget.isUrdu)} · ${record.product.baseUnit}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                    );
-                }),
-              ),
-              if (businessConfig.tags.isNotEmpty)
-                DropdownButtonFormField<String?>(
-                  key: ValueKey('sale-tag-$productId'),
-                  initialValue: customTag ?? '',
-                  decoration: InputDecoration(
-                    labelText: t('Item tag / mode', 'آئٹم ٹیگ / موڈ'),
-                  ),
-                  items: [
-                    DropdownMenuItem<String?>(
-                      value: '',
-                      child: Text(t('No tag', 'کوئی ٹیگ نہیں')),
-                    ),
-                    for (final tag in businessConfig.tags)
-                      DropdownMenuItem(value: tag, child: Text(tag)),
-                    if (customTag != null &&
-                        !businessConfig.tags.contains(customTag))
-                      DropdownMenuItem(
-                        value: customTag,
-                        child: Text(customTag!),
+                        ),
                       ),
                   ],
-                  onChanged: (value) => setState(() => customTag = value ?? ''),
                 ),
-              if (businessConfig.hasExtraFields)
-                for (final label in businessConfig.extraFieldLabels)
-                  TextField(
-                    key: ValueKey('sale-extra-$productId-$label'),
-                    controller: _customFieldControllers[label],
-                    maxLength: 500,
-                    decoration: InputDecoration(labelText: label),
-                    onChanged: (value) => customFieldValues[label] = value,
-                  ),
-              if (units.isNotEmpty)
-                DropdownButtonFormField<String>(
-                  initialValue: units.any((u) => u.name == unitName)
-                      ? unitName
-                      : units.first.name,
-                  decoration: InputDecoration(labelText: t('Unit', 'پیمائش')),
-                  items: [
-                    for (final u in units)
-                      DropdownMenuItem(value: u.name, child: Text(u.name)),
-                  ],
-                  onChanged: (v) => setState(() => unitName = v),
-                ),
-              TextField(
-                controller: quantity,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(labelText: t('Quantity', 'مقدار')),
+              const SizedBox(height: 16),
+              Text(
+                t('Cart / ٹوکری', 'ٹوکری'),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: _addLine,
-                  icon: const Icon(Icons.add),
-                  label: Text(
-                    t(
-                      'Add line at customer rate',
-                      'کسٹمر ریٹ پر آئٹم شامل کریں',
-                    ),
+              const SizedBox(height: 16),
+              if (lines.isEmpty)
+                Text(
+                  t(
+                    'Tap an item above to add it / اوپر آئٹم پر ٹیپ کریں',
+                    'اوپر آئٹم پر ٹیپ کریں',
                   ),
                 ),
-              ),
-              for (final line in lines)
+              for (var i = 0; i < lines.length; i++)
                 ListTile(
                   dense: true,
                   leading: SmartProductIcon(
                     name:
                         widget.products
-                            .where((p) => p.product.id == line.productId)
+                            .where((p) => p.product.id == lines[i].productId)
                             .firstOrNull
                             ?.product
                             .name ??
                         '',
                     category: widget.products
-                        .where((p) => p.product.id == line.productId)
+                        .where((p) => p.product.id == lines[i].productId)
                         .firstOrNull
                         ?.product
                         .category,
                     iconName: widget.products
-                        .where((p) => p.product.id == line.productId)
+                        .where((p) => p.product.id == lines[i].productId)
                         .firstOrNull
                         ?.product
                         .iconName,
                     size: 34,
                   ),
                   title: Text(
-                    '${line.unitName} · ${_qty(line.quantityMicros)}',
+                    widget.products
+                            .where((p) => p.product.id == lines[i].productId)
+                            .firstOrNull
+                            ?.product
+                            .name ??
+                        lines[i].productId,
                   ),
                   subtitle: Text(
-                    [
-                      widget.products
-                              .where((p) => p.product.id == line.productId)
-                              .firstOrNull
-                              ?.product
-                              .name ??
-                          line.productId,
-                      if (line.customTag != null && line.customTag!.isNotEmpty)
-                        line.customTag!,
-                      for (final entry in line.customFields.entries)
-                        if (entry.value.isNotEmpty)
-                          '${entry.key}: ${entry.value}',
-                      '${t('rate', 'ریٹ')} ${_money(line.ratePaisa ?? 0, widget.isUrdu)}',
-                    ].join(' · '),
+                    '${lines[i].unitName} · ${_money(lines[i].ratePaisa ?? 0, widget.isUrdu)} × ${lines[i].quantityMicros ~/ quantityScale} = ${_money(((lines[i].quantityMicros * (lines[i].ratePaisa ?? 0) + quantityScale ~/ 2) ~/ quantityScale) - lines[i].discountPaisa, widget.isUrdu)}',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: '-',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: () => _stepLine(i, -1),
+                      ),
+                      Text('${lines[i].quantityMicros ~/ quantityScale}'),
+                      IconButton(
+                        tooltip: '+',
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed: () => _stepLine(i, 1),
+                      ),
+                    ],
                   ),
                 ),
+              const SizedBox(height: 16),
               TextField(
                 controller: discount,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 decoration: InputDecoration(
-                  labelText: t('Order discount (Rs.)', 'آرڈر رعایت (روپے)'),
+                  labelText: t('Discount / رعایت', 'رعایت'),
                 ),
+                onChanged: (_) => setState(_syncCash),
               ),
+              const SizedBox(height: 16),
               TextField(
-                controller: advance,
+                controller: cashReceived,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 decoration: InputDecoration(
-                  labelText: t(
-                    'Cash advance received (Rs.)',
-                    'وصول شدہ پیشگی (روپے)',
+                  labelText: widget.quickCash
+                      ? t('Cash Received / وصول شدہ رقم', 'وصول شدہ رقم')
+                      : t('Paid Now / ابھی ادا شدہ رقم', 'ابھی ادا شدہ رقم'),
+                ),
+                onChanged: (_) => _cashTouched = true,
+              ),
+              const SizedBox(height: 16),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '${t('Subtotal / کل', 'ذیلی کل')}: ${_money(_subtotalPaisa, widget.isUrdu)}',
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        '${t('Discount / رعایت', 'رعایت')}: ${_money(_discountPaisa, widget.isUrdu)}',
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        '${t('Grand Total / کل رقم', 'کل رقم')}: ${_money(_grandPaisa, widget.isUrdu)}',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      if (!widget.quickCash) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          '${t('Remaining Udhaar / باقی ادھار', 'باقی ادھار')}: ${_money(remaining, widget.isUrdu)}',
+                          style: TextStyle(
+                            color: remaining > 0
+                                ? const Color(0xffb71c1c)
+                                : null,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
-              Text(
-                t(
-                  'Advance is a customer liability until delivery; no order revenue or stock change.',
-                  'پیشگی رقم ڈلیوری تک کسٹمر کی واجب الادا رقم ہے؛ آرڈر پر اسٹاک یا آمدن نہیں بدلتی۔',
+              if (!widget.quickCash) ...[
+                const SizedBox(height: 16),
+                PaymentDueDatePicker(
+                  isUrdu: widget.isUrdu,
+                  onChanged: (value) => dueDate = value,
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -1544,80 +1851,22 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
         ),
         if (!widget.quickCash)
           OutlinedButton(
-            onPressed: () {
-              if (customerId == null || lines.isEmpty) return;
-              Navigator.pop(
-                context,
-                SalesOrderDraft(
-                  customerId: customerId!,
-                  lines: lines,
-                  discountPaisa: _scaled(discount.text, 2) ?? 0,
-                  advancePaisa: _scaled(advance.text, 2) ?? 0,
-                  isDraft: true,
-                ),
-              );
-            },
+            onPressed: () => _submit(asDraft: true),
             child: Text(t('Save draft', 'مسودہ محفوظ کریں')),
           ),
         FilledButton(
-          onPressed: () {
-            if (customerId == null || lines.isEmpty) return;
-            Navigator.pop(
-              context,
-              SalesOrderDraft(
-                customerId: customerId!,
-                lines: lines,
-                discountPaisa: _scaled(discount.text, 2) ?? 0,
-                advancePaisa: _scaled(advance.text, 2) ?? 0,
-              ),
-            );
-          },
+          onPressed: () => _submit(asDraft: false),
           child: Text(
             widget.quickCash
-                ? t('Post cash sale', 'نقد فروخت محفوظ کریں')
-                : t('Save order', 'آرڈر محفوظ کریں'),
+                ? t('Complete & Print Receipt / بل مکمل کریں', 'بل مکمل کریں')
+                : t(
+                    'Save Udhaar Sale / ادھار فروخت محفوظ کریں',
+                    'ادھار فروخت محفوظ کریں',
+                  ),
           ),
         ),
       ],
     );
-  }
-
-  Future<void> _addLine() async {
-    if (customerId == null || product == null || unitName == null) return;
-    final qty = _scaled(quantity.text, 6);
-    if (qty == null || qty <= 0) return;
-    final quote = await CustomerRepository(widget.repository.db).resolvePrice(
-      customerId: customerId!,
-      productId: productId!,
-      unitName: unitName!,
-    );
-    if (!mounted) return;
-    setState(() {
-      lines.add(
-        SalesLineDraft(
-          productId: productId!,
-          unitName: unitName!,
-          unitFactorMicros: units.firstWhere((u) => u.name == unitName).factor,
-          quantityMicros: qty,
-          ratePaisa: quote.pricePaisa,
-          customTag: customTag ?? '',
-          customFields: Map<String, String>.from(customFieldValues),
-        ),
-      );
-      quantity.clear();
-    });
-    if (quote.isBelowMinimum) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'Warning: rate is below the minimum price.',
-              'تنبیہ: قیمت کم از کم قیمت سے کم ہے۔',
-            ),
-          ),
-        ),
-      );
-    }
   }
 }
 

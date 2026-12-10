@@ -75,7 +75,9 @@ class _PaymentsTab extends ConsumerWidget {
                       : null,
                   icon: const Icon(Icons.call_received),
                   label: Text(
-                    isUrdu ? 'گاہک سے وصولی' : 'Receive from customer',
+                    isUrdu
+                        ? 'وصولی / نقد وصولی'
+                        : 'Wasooli / Cash Received / وصول شدہ رقم',
                   ),
                 ),
                 OutlinedButton.icon(
@@ -605,39 +607,139 @@ Future<void> _paymentDialog(
   String? party = list.first.id;
   String account = accounts.first.id;
   String method = 'cash';
+  Future<int> balanceFor(String partyId) async {
+    if (type == 'customer') {
+      final rows = await (db.select(
+        db.customerLedgerEntries,
+      )..where((row) => row.customerId.equals(partyId))).get();
+      return rows.fold<int>(0, (sum, row) => sum + row.receivableDeltaPaisa);
+    }
+    final rows = await (db.select(
+      db.supplierLedgerEntries,
+    )..where((row) => row.supplierId.equals(partyId))).get();
+    return rows.fold<int>(0, (sum, row) => sum + row.payableDeltaPaisa);
+  }
+
+  var balanceFuture = balanceFor(list.first.id);
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
         title: Text(
           isUrdu
-              ? (type == 'customer' ? 'گاہک سے وصولی' : 'سپلائر کو ادائیگی')
-              : (type == 'customer' ? 'Receive payment' : 'Pay supplier'),
+              ? (type == 'customer' ? 'وصولی / نقد وصولی' : 'سپلائر کو ادائیگی')
+              : (type == 'customer'
+                    ? 'Wasooli / Cash Received / وصول شدہ رقم'
+                    : 'Pay supplier'),
         ),
         content: SingleChildScrollView(
           child: Form(
             key: form,
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: party,
+                  decoration: InputDecoration(
+                    labelText: isUrdu
+                        ? (type == 'customer' ? 'گاہک' : 'سپلائر')
+                        : (type == 'customer' ? 'Customer / گاہک' : 'Supplier'),
+                  ),
                   items: [
                     for (final p in list)
                       DropdownMenuItem(value: p.id, child: Text(p.name)),
                   ],
-                  onChanged: (v) => set(() => party = v),
+                  onChanged: (v) => set(() {
+                    party = v;
+                    if (v != null) balanceFuture = balanceFor(v);
+                  }),
                 ),
+                const SizedBox(height: 16),
+                FutureBuilder<int>(
+                  future: balanceFuture,
+                  builder: (context, snapshot) {
+                    final balance = snapshot.data ?? 0;
+                    return Card(
+                      margin: EdgeInsets.zero,
+                      color: balance > 0 ? const Color(0xffffebee) : null,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              snapshot.connectionState ==
+                                      ConnectionState.waiting
+                                  ? (isUrdu
+                                        ? 'موجودہ بقایا: …'
+                                        : 'Current Balance: …')
+                                  : '${isUrdu ? 'موجودہ بقایا' : 'Current Balance / موجودہ بقایا'}: ${_moneyLabel(balance, isUrdu)}',
+                              style: TextStyle(
+                                color: balance > 0
+                                    ? const Color(0xffb71c1c)
+                                    : null,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                              ),
+                            ),
+                            if (balance > 0) ...[
+                              const SizedBox(height: 16),
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: ActionChip(
+                                  label: Text(
+                                    isUrdu
+                                        ? 'پوری رقم'
+                                        : 'Full amount / پوری رقم',
+                                  ),
+                                  onPressed: () =>
+                                      set(() => amount.text = _money(balance)),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: amount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: isUrdu
+                        ? 'وصول شدہ رقم (روپے)'
+                        : 'Cash Received / وصول شدہ رقم (Rs)',
+                  ),
+                  validator: (v) => _parseMoney(v) == null
+                      ? (isUrdu
+                            ? 'درست مثبت رقم درج کریں'
+                            : 'Enter a valid positive amount')
+                      : null,
+                ),
+                const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: account,
+                  decoration: InputDecoration(
+                    labelText: isUrdu ? 'اکاؤنٹ' : 'Account / اکاؤنٹ',
+                  ),
                   items: [
                     for (final a in accounts)
                       DropdownMenuItem(value: a.id, child: Text(a.name)),
                   ],
                   onChanged: (v) => set(() => account = v!),
                 ),
+                const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: method,
+                  decoration: InputDecoration(
+                    labelText: isUrdu ? 'طریقہ' : 'Method / طریقہ',
+                  ),
                   items: [
                     for (final m in [
                       'cash',
@@ -653,18 +755,7 @@ Future<void> _paymentDialog(
                   ],
                   onChanged: (v) => set(() => method = v!),
                 ),
-                TextFormField(
-                  controller: amount,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
-                  ),
-                  validator: (v) => _parseMoney(v) == null
-                      ? (isUrdu
-                            ? 'درست مثبت رقم درج کریں'
-                            : 'Enter a valid positive amount')
-                      : null,
-                ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: note,
                   decoration: InputDecoration(
@@ -684,7 +775,11 @@ Future<void> _paymentDialog(
             onPressed: () => form.currentState!.validate()
                 ? Navigator.pop(context, true)
                 : null,
-            child: Text(isUrdu ? 'محفوظ کریں' : 'Post'),
+            child: Text(
+              isUrdu
+                  ? 'وصولی محفوظ کریں'
+                  : (type == 'customer' ? 'Save Wasooli / وصولی کریں' : 'Post'),
+            ),
           ),
         ],
       ),
@@ -765,6 +860,7 @@ Future<void> _openingDialog(
               ],
               onChanged: (v) => set(() => id = v!),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
@@ -772,6 +868,7 @@ Future<void> _openingDialog(
                 labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
               ),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: reason,
               decoration: InputDecoration(
@@ -832,6 +929,7 @@ Future<void> _accountDialog(
               controller: name,
               decoration: InputDecoration(labelText: isUrdu ? 'نام' : 'Name'),
             ),
+            const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: kind,
               items: [
@@ -911,6 +1009,7 @@ Future<void> _cashOpeningDialog(
               ],
               onChanged: (v) => set(() => account = v!),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
@@ -918,6 +1017,7 @@ Future<void> _cashOpeningDialog(
                 labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
               ),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: reason,
               decoration: InputDecoration(labelText: isUrdu ? 'وجہ' : 'Reason'),
@@ -998,6 +1098,7 @@ Future<void> _transferDialog(
               ],
               onChanged: (v) => set(() => from = v!),
             ),
+            const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: to,
               items: [
@@ -1009,6 +1110,7 @@ Future<void> _transferDialog(
               ],
               onChanged: (v) => set(() => to = v!),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
@@ -1078,12 +1180,14 @@ Future<void> _expenseDialog(
               ],
               onChanged: (v) => set(() => account = v!),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: category,
               decoration: InputDecoration(
                 labelText: isUrdu ? 'مد' : 'Category',
               ),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
@@ -1091,6 +1195,7 @@ Future<void> _expenseDialog(
                 labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
               ),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: notes,
               decoration: InputDecoration(

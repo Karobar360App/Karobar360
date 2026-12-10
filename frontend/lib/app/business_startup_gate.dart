@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/database/database_providers.dart';
 import '../core/database/local_database.dart';
-import '../features/settings/business_onboarding_screen.dart';
+import '../features/onboarding/welcome_landing_page.dart';
 import '../features/settings/business_profile_repository.dart';
 
 class BusinessStartupGate extends ConsumerWidget {
@@ -67,7 +67,10 @@ class BusinessStartupGate extends ConsumerWidget {
           ),
           data: (profile) {
             if (profile == null) {
-              return BusinessOnboardingScreen(isUrdu: isUrdu, isInitial: true);
+              return WelcomeLandingPage(
+                isUrdu: isUrdu,
+                onToggleLanguage: onToggleLanguage,
+              );
             }
             if (ref.watch(activeBusinessIdProvider) != profile.id) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -185,7 +188,7 @@ class _BusinessPinScreenState extends ConsumerState<_BusinessPinScreen> {
                   style: Theme.of(context).textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 TextField(
                   controller: _pin,
                   obscureText: true,

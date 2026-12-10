@@ -73,7 +73,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                       t('Suppliers', 'سپلائرز'),
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     TextField(
                       controller: _search,
                       onChanged: (_) => setState(() {}),
@@ -624,6 +624,7 @@ class _SupplierFormState extends ConsumerState<_SupplierForm> {
               _field('address', t('Address', 'پتہ'), maxLines: 2),
               _field('market', t('Market', 'مارکیٹ')),
               _field('notes', t('Notes', 'نوٹس'), maxLines: 3),
+              const SizedBox(height: 16),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(t('Supplier is active', 'سپلائر فعال ہے')),
@@ -654,7 +655,7 @@ class _SupplierFormState extends ConsumerState<_SupplierForm> {
     TextInputType? keyboard,
     int maxLines = 1,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
       controller: _fields[key],
       keyboardType: keyboard,

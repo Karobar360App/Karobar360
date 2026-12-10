@@ -70,7 +70,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                       t('Shops / Customers', 'دکانیں / گاہک'),
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     TextField(
                       controller: _search,
                       onChanged: (_) => setState(() {}),
@@ -494,7 +494,7 @@ class _ProductRateFormState extends ConsumerState<_ProductRateForm> {
                   });
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: _units.contains(_unitName) ? _unitName : null,
                 decoration: InputDecoration(
@@ -506,7 +506,7 @@ class _ProductRateFormState extends ConsumerState<_ProductRateForm> {
                 ],
                 onChanged: (value) => setState(() => _unitName = value),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _price,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -614,7 +614,7 @@ class _CategoryRateFormState extends ConsumerState<_CategoryRateForm> {
                   ? t('Required', 'ضروری ہے')
                   : null,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _price,
               keyboardType: const TextInputType.numberWithOptions(
@@ -752,6 +752,7 @@ class _CustomerFormState extends ConsumerState<_CustomerForm> {
                 validator: _creditValidator,
               ),
               _field('notes', t('Notes', 'نوٹس'), maxLines: 3),
+              const SizedBox(height: 16),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(t('Shop is active', 'دکان فعال ہے')),
@@ -793,7 +794,7 @@ class _CustomerFormState extends ConsumerState<_CustomerForm> {
     int maxLines = 1,
     String? Function(String?)? validator,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
       controller: _fields[key],
       keyboardType: keyboard,

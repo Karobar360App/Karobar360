@@ -69,7 +69,7 @@ class _PaymentDueDatePickerState extends State<PaymentDueDatePicker> {
                 : _dateLabel(_date!),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           runSpacing: 4,

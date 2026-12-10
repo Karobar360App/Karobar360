@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_providers.dart';
+import '../../core/security/app_lock_service.dart';
 import '../../core/business/custom_business_config.dart';
 import '../../shared/widgets/business_setup_cards.dart';
 import 'business_profile_repository.dart';
@@ -35,12 +36,17 @@ class _BusinessOnboardingScreenState
   final _address = TextEditingController();
   final _tagline = TextEditingController();
   final _currency = TextEditingController(text: 'PKR');
+  final _timezone = TextEditingController(text: 'Asia/Karachi');
   final _pin = TextEditingController();
+  final _confirmPin = TextEditingController();
   Uint8List? _logo;
   Uint8List? _stamp;
   String _theme = 'emerald';
   String _language = 'en';
   bool _saving = false;
+  bool _obscurePin = true;
+  bool _useBiometric = false;
+  bool _biometricChecking = false;
   CustomBusinessConfig _businessConfig = const CustomBusinessConfig();
 
   bool get _ur => widget.isUrdu;
@@ -68,7 +74,9 @@ class _BusinessOnboardingScreenState
     _address.dispose();
     _tagline.dispose();
     _currency.dispose();
+    _timezone.dispose();
     _pin.dispose();
+    _confirmPin.dispose();
     super.dispose();
   }
 
@@ -108,8 +116,71 @@ class _BusinessOnboardingScreenState
     }
   }
 
+  /// Opts the workspace in or out of device biometric unlock.
+  /// Turning it on requires a one-time hardware biometric verification.
+  Future<void> _toggleBiometric(bool value) async {
+    if (!value) {
+      setState(() => _useBiometric = false);
+      return;
+    }
+    final pin = _pin.text.trim();
+    if (pin.isEmpty || !RegExp(r'^\d{4}$').hasMatch(pin)) {
+      if (mounted) {
+        _message(
+          _ur
+              ? 'پہلے چار ہندسے کا پن بنائیں۔'
+              : 'Create a four-digit PIN first.',
+        );
+      }
+      return;
+    }
+    setState(() => _biometricChecking = true);
+    try {
+      final ok = await AppLockService.authenticateBiometric(
+        context: context,
+        isUrdu: _ur,
+      );
+      if (!mounted) return;
+      if (ok) {
+        setState(() => _useBiometric = true);
+      } else {
+        setState(() => _useBiometric = false);
+        _message(
+          _ur
+              ? 'بیومیٹرک تصدیق نہیں ہوئی۔ پِن استعمال کریں۔'
+              : 'Biometric verification failed. Use your PIN.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _biometricChecking = false);
+    }
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    final pin = _pin.text.trim();
+    if (pin.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(pin)) {
+      _message(
+        _ur ? 'پِن چار ہندسے کا ہونا چاہیے۔' : 'PIN must be four digits.',
+      );
+      return;
+    }
+    if (pin.isNotEmpty && pin != _confirmPin.text.trim()) {
+      _message(
+        _ur
+            ? 'پِن کی تصدیق میل نہیں کھاتی۔'
+            : 'PIN confirmation does not match.',
+      );
+      return;
+    }
+    if (_useBiometric && pin.isEmpty) {
+      _message(
+        _ur
+            ? 'بیومیٹرک کے لیے پِن ضروری ہے۔'
+            : 'PIN is required for biometric unlock.',
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       final profileId = await ref
@@ -124,7 +195,7 @@ class _BusinessOnboardingScreenState
               address: _address.text,
               tagline: _tagline.text,
               currencyCode: _currency.text,
-              timezone: 'Asia/Karachi',
+              timezone: _timezone.text,
               language: _language,
               preferencesJson: jsonEncode({
                 'customBusinessConfig': _businessConfig.toJson(
@@ -135,7 +206,8 @@ class _BusinessOnboardingScreenState
               stampData: _stamp,
               brandColorArgb: _themes[_theme]!.$2,
               brandTheme: _theme,
-              pin: _pin.text,
+              pin: pin.isEmpty ? null : pin,
+              biometricEnabled: _useBiometric,
             ),
           );
       ref.read(activeBusinessIdProvider.notifier).select(profileId);
@@ -375,13 +447,16 @@ class _BusinessOnboardingScreenState
                       title: Text(_ur ? 'مزید اختیارات' : 'More preferences'),
                       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       children: [
-                        _field(
-                          _tagline,
-                          _ur
-                              ? 'دکان کا مختصر تعارف · اختیاری'
-                              : 'Short shop description · optional',
+                        TextFormField(
+                          controller: _tagline,
+                          decoration: InputDecoration(
+                            labelText: _ur
+                                ? 'دکان کا مختصر تعارف · اختیاری'
+                                : 'Short shop description · optional',
+                          ),
                           maxLength: 160,
                         ),
+                        const SizedBox(height: 16),
                         TextFormField(
                           key: const Key('business-currency'),
                           controller: _currency,
@@ -401,29 +476,187 @@ class _BusinessOnboardingScreenState
                               ? 'تین حرفی کوڈ درج کریں۔'
                               : 'Use a 3-letter code.',
                         ),
-                        _field(
-                          _pin,
-                          _ur
-                              ? 'ایپ لاک پن · اختیاری'
-                              : 'App lock PIN · optional',
-                          obscureText: true,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          maxLength: 4,
-                          helperText: _ur
-                              ? 'لاک کے لیے چار ہندسے درج کریں۔'
-                              : 'Enter four digits to enable the lock.',
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          key: const Key('business-timezone'),
+                          controller: _timezone,
+                          maxLength: 80,
+                          decoration: InputDecoration(
+                            labelText: _ur
+                                ? 'مقامی وقت کا خطہ'
+                                : 'Local time zone',
+                          ),
                           validator: (value) =>
-                              value != null &&
-                                  value.isNotEmpty &&
-                                  !RegExp(r'^\d{4}$').hasMatch(value)
+                              value == null || value.trim().isEmpty
                               ? _ur
-                                    ? 'چار ہندسوں کا پن درج کریں۔'
-                                    : 'Enter exactly four digits.'
+                                    ? 'وقت کا خطہ درج کریں۔'
+                                    : 'Enter a time zone.'
                               : null,
                         ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  BusinessSetupCard(
+                    title: _ur
+                        ? 'ایپ لاک اور بائیومیٹرک انلاک'
+                        : 'App Lock & Biometric Unlock',
+                    icon: Icons.lock_outline,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final width = constraints.maxWidth >= 620
+                                ? (constraints.maxWidth - 16) / 2
+                                : constraints.maxWidth;
+                            return Wrap(
+                              spacing: 16,
+                              runSpacing: 12,
+                              children: [
+                                SizedBox(
+                                  width: width,
+                                  child: TextFormField(
+                                    key: const Key('security-create-pin'),
+                                    controller: _pin,
+                                    maxLength: 4,
+                                    obscureText: _obscurePin,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: InputDecoration(
+                                      labelText: _ur
+                                          ? 'مالک کا پن بنائیں'
+                                          : 'Create owner PIN',
+                                      helperText: _ur
+                                          ? 'چار ہندسے کا پِن بنائیں۔'
+                                          : 'Four digits to lock this workspace.',
+                                      suffixIcon: IconButton(
+                                        icon: Icon(
+                                          _obscurePin
+                                              ? Icons.visibility_off
+                                              : Icons.visibility,
+                                        ),
+                                        onPressed: () => setState(() {
+                                          _obscurePin = !_obscurePin;
+                                        }),
+                                      ),
+                                    ),
+                                    validator: (value) {
+                                      if (value == null || value.isEmpty) {
+                                        if (_useBiometric) {
+                                          return _ur
+                                              ? 'بیومیٹرک کے لیے پِن درکار ہے۔'
+                                              : 'PIN is required for biometric unlock.';
+                                        }
+                                        return null;
+                                      }
+                                      if (!RegExp(r'^\d{4}$').hasMatch(value)) {
+                                        return _ur
+                                            ? 'چار ہندسے کا پِن درج کریں۔'
+                                            : 'Enter exactly four digits.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: width,
+                                  child: TextFormField(
+                                    key: const Key('security-confirm-pin'),
+                                    controller: _confirmPin,
+                                    maxLength: 4,
+                                    obscureText: _obscurePin,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    decoration: InputDecoration(
+                                      labelText: _ur
+                                          ? 'پِن کی تصدیق کریں'
+                                          : 'Confirm PIN',
+                                      helperText: _ur
+                                          ? 'ہی اوپر پن جیسا ہی لکھیں۔'
+                                          : 'Type the same PIN again.',
+                                      suffixIcon: IconButton(
+                                        icon: Icon(
+                                          _obscurePin
+                                              ? Icons.visibility_off
+                                              : Icons.visibility,
+                                        ),
+                                        onPressed: () => setState(() {
+                                          _obscurePin = !_obscurePin;
+                                        }),
+                                      ),
+                                    ),
+                                    validator: (value) {
+                                      if (value == null || value.isEmpty) {
+                                        return _ur
+                                            ? 'پِن کی تصدیق ضروری ہے۔'
+                                            : 'Confirm the PIN.';
+                                      }
+                                      if (value != _pin.text.trim()) {
+                                        return _ur
+                                            ? 'پِن میل نہیں کھاتا۔'
+                                            : 'PIN does not match.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        SwitchListTile(
+                          key: const Key('security-enable-biometric'),
+                          title: Text(
+                            _ur
+                                ? 'ڈیوائس فنگر پرنٹ / فیس لاک سے کھولیں'
+                                : 'Unlock with device fingerprint / face lock',
+                          ),
+                          subtitle: Text(
+                            _ur
+                                ? 'ایک بار بیومیٹرک تصدیق درکار ہے'
+                                : 'One-time biometric verification required',
+                          ),
+                          value: _useBiometric,
+                          onChanged:
+                              _biometricChecking || _pin.text.trim().isEmpty
+                              ? null
+                              : _toggleBiometric,
+                          secondary: _biometricChecking
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.fingerprint),
+                          controlAffinity: ListTileControlAffinity.leading,
+                        ),
+                        if (_useBiometric)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 56,
+                            ),
+                            child: Chip(
+                              label: Text(
+                                _ur
+                                    ? 'بیومیٹرک انلاک فعال'
+                                    : 'Biometric unlock enabled',
+                              ),
+                              backgroundColor: const Color(
+                                0xff047857,
+                              ).withValues(alpha: 0.10),
+                              labelStyle: const TextStyle(
+                                color: Color(0xff047857),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -442,8 +675,8 @@ class _BusinessOnboardingScreenState
                         : const Icon(Icons.storefront_outlined),
                     label: Text(
                       _ur
-                          ? 'کاروبار محفوظ کریں اور کھولیں'
-                          : 'Save and open workspace',
+                          ? 'کاروبار مکمل کریں اور ڈیش بورڈ کھولیں'
+                          : 'Complete Registration & Open Dashboard',
                     ),
                   ),
                 ],

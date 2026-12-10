@@ -14,6 +14,7 @@ import '../../core/business/custom_business_config.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/security/app_lock_service.dart';
 import '../../shared/widgets/business_identity_widgets.dart';
 import '../../shared/widgets/business_setup_cards.dart';
 import 'business_onboarding_screen.dart';
@@ -106,6 +107,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   Uint8List? _stamp;
   bool _saving = false;
   bool _removePin = false;
+  bool _biometricChecking = false;
   late CustomBusinessConfig _businessConfig =
       CustomBusinessConfig.fromPreferences(widget.profile.preferencesJson);
 
@@ -197,8 +199,13 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
     }
   }
 
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
+  /// Persists the current draft, optionally flipping the biometric unlock flag.
+  Future<bool> _saveProfile({
+    bool? biometricEnabled,
+    String? pin,
+    bool clearPin = false,
+  }) async {
+    if (!_form.currentState!.validate()) return false;
     setState(() => _saving = true);
     try {
       final colorText = _brandColor.text.trim();
@@ -217,14 +224,15 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               timezone: _timezone.text,
               language: _language,
               preferencesJson: _preferencesWithBusinessConfig(),
-              pin: _pin.text.isEmpty ? null : _pin.text,
-              clearPin: _removePin,
+              pin: pin,
+              clearPin: clearPin,
               logoData: _logo,
               stampData: _stamp,
               brandColorArgb: colorText.isEmpty
                   ? null
                   : 0xff000000 | int.parse(colorText.substring(1), radix: 16),
               brandTheme: _brandTheme,
+              biometricEnabled: biometricEnabled,
             ),
             profileId: widget.profile.id,
           );
@@ -235,6 +243,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               : 'Business profile saved on this device.',
         );
       }
+      return true;
     } on BusinessProfileValidationException catch (error) {
       if (mounted) {
         _message(_ur ? 'کاروباری معلومات محفوظ نہیں ہو سکیں۔' : error.message);
@@ -250,7 +259,49 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+    return false;
   }
+
+  /// Enables or disables device biometric unlock (fingerprint / face).
+  /// Enabling requires one-time hardware biometric verification and an
+  /// existing owner PIN/password as the fallback.
+  Future<void> _toggleBiometric(bool value) async {
+    if (!value) {
+      await _saveProfile(biometricEnabled: false);
+      return;
+    }
+    if (!BusinessProfileRepository.hasLocalPin(widget.profile)) {
+      if (mounted) {
+        _message(
+          _ur ? 'پہلے ایپ لاک پِن ترتیب دیں۔' : 'Set an app lock PIN first.',
+        );
+      }
+      return;
+    }
+    setState(() => _biometricChecking = true);
+    try {
+      final ok = await AppLockService.authenticateBiometric(
+        context: context,
+        isUrdu: _ur,
+      );
+      if (!mounted) return;
+      if (ok) {
+        await _saveProfile(biometricEnabled: true);
+      } else {
+        if (mounted) {
+          _message(
+            _ur
+                ? 'بیومیٹرک تصدیق نہیں ہوئی۔ پِن استعمال کریں۔'
+                : 'Biometric verification failed. Use your PIN.',
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _biometricChecking = false);
+    }
+  }
+
+  Future<void> _save() async => await _saveProfile();
 
   void _message(String value) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -380,9 +431,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                                   value: 'en',
                                   child: Text(_ur ? 'انگریزی' : 'English'),
                                 ),
-                                DropdownMenuItem(
+                                const DropdownMenuItem(
                                   value: 'ur',
-                                  child: Text(_ur ? 'اردو' : 'اردو'),
+                                  child: Text('اردو'),
                                 ),
                               ],
                               onChanged: (value) {
@@ -504,11 +555,11 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                         controller: _tagline,
                         decoration: InputDecoration(
                           labelText: _ur
-                              ? 'دکان کا مختصر تعارف · اختیاری'
+                              ? 'دukan کا مختصر تعارف · اختیاری'
                               : 'Short shop description · optional',
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       TextFormField(
                         key: const Key('business-currency'),
                         controller: _currency,
@@ -526,6 +577,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                             ? 'تین حرفی کوڈ درج کریں۔'
                             : 'Use a 3-letter code.',
                       ),
+                      const SizedBox(height: 16),
                       TextFormField(
                         key: const Key('business-timezone'),
                         controller: _timezone,
@@ -542,6 +594,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                                   : 'Enter a time zone.'
                             : null,
                       ),
+                      const SizedBox(height: 16),
                       TextFormField(
                         key: const Key('business-security-pin'),
                         controller: _pin,
@@ -552,7 +605,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                         obscureText: true,
                         maxLength: 4,
                         decoration: InputDecoration(
-                          labelText: _ur ? 'ایپ لاک پن' : 'App lock PIN',
+                          labelText: _ur ? 'ایپ لاک پِن' : 'App lock PIN',
                           helperText:
                               BusinessProfileRepository.hasLocalPin(
                                 widget.profile,
@@ -598,6 +651,35 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                             ),
                           ),
                         ),
+                      const SizedBox(height: 16),
+                      SwitchListTile(
+                        key: const Key('profile-enable-biometric'),
+                        title: Text(
+                          _ur
+                              ? 'ڈیوائس فنگر پرنٹ / فیس لاک سے کھولیں'
+                              : 'Unlock with device fingerprint / face lock',
+                        ),
+                        subtitle: Text(
+                          _ur
+                              ? 'پِن کے ساتھ ہار्डویئر تصدیق'
+                              : 'Biometric unlock with PIN fallback',
+                        ),
+                        value: BusinessProfileRepository.biometricEnabled(
+                          widget.profile,
+                        ),
+                        onChanged: _saving || _biometricChecking
+                            ? null
+                            : _toggleBiometric,
+                        secondary: _biometricChecking
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.fingerprint),
+                        controlAffinity: ListTileControlAffinity.leading,
+                      ),
                     ],
                   ),
                 ),

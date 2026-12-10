@@ -43,6 +43,7 @@ class BusinessProfileDraft {
     this.brandTheme = 'emerald',
     this.pin,
     this.clearPin = false,
+    this.biometricEnabled,
   });
 
   final String name;
@@ -62,6 +63,9 @@ class BusinessProfileDraft {
   final String brandTheme;
   final String? pin;
   final bool clearPin;
+  /// When provided, opts the workspace in or out of device biometric unlock
+  /// (fingerprint / face). A PIN/password must exist for biometric to work.
+  final bool? biometricEnabled;
 }
 
 class BusinessProfileRepository {
@@ -193,6 +197,9 @@ class BusinessProfileRepository {
       'brandTheme': draft.brandTheme,
       'active': active,
     });
+    if (draft.biometricEnabled != null) {
+      preferences['biometricEnabled'] = draft.biometricEnabled;
+    }
     if (draft.pin != null && draft.pin!.isNotEmpty) {
       final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
       preferences['pinSalt'] = base64Encode(salt);
@@ -277,6 +284,11 @@ class BusinessProfileRepository {
   static bool hasLocalPin(LocalBusinessProfileData profile) {
     final values = _preferences(profile);
     return values['pinSalt'] is String && values['pinHash'] is String;
+  }
+
+  static bool biometricEnabled(LocalBusinessProfileData profile) {
+    final values = _preferences(profile);
+    return values['biometricEnabled'] == true;
   }
 
   static Map<String, dynamic> _preferences(LocalBusinessProfileData profile) {

@@ -89,7 +89,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           TextField(
             controller: _search,
             onChanged: (value) =>
@@ -341,6 +341,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                       .toList(),
                   onChanged: (v) => setDialogState(() => supplier = v),
                 ),
+                const SizedBox(height: 16),
                 DropdownButtonFormField<ProductRecord>(
                   initialValue: product,
                   decoration: InputDecoration(
@@ -375,6 +376,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                     }
                   }),
                 ),
+                const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   key: ValueKey('order-unit-$selectedUnit'),
                   initialValue: selectedUnit,
@@ -396,6 +398,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                     ).firstWhere((unit) => unit.name == selectedUnit).factor;
                   }),
                 ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: quantity,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -405,6 +408,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                     labelText: ur ? 'آرڈر مقدار' : 'Ordered quantity',
                   ),
                 ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: rate,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -504,17 +508,15 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
               .toList();
     if (!context.mounted) return;
     if (order != null && orderItems.isEmpty) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ur
-                  ? 'آرڈر مکمل موصول ہوچکا ہے'
-                  : 'This order is already fully received',
-            ),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ur
+                ? 'آرڈر مکمل موصول ہوچکا ہے'
+                : 'This order is already fully received',
           ),
-        );
-      }
+        ),
+      );
       return;
     }
     final supplierCodes = accountCodesById(
@@ -531,281 +533,431 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
               )
               .toList();
     if (candidateProducts.isEmpty) return;
-    PurchaseOrderItem? selectedOrderItem = orderItems.isEmpty
-        ? null
-        : orderItems.first;
-    ProductRecord? product = orderItems.isEmpty
-        ? candidateProducts.first
-        : candidateProducts.firstWhere(
-            (p) => p.product.id == selectedOrderItem!.productId,
-          );
-    var selectedUnit = selectedOrderItem?.unitName ?? product.product.baseUnit;
-    var selectedFactor = selectedOrderItem?.unitFactorMicros ?? quantityScale;
-    final invoice = TextEditingController();
-    final qty = TextEditingController(
-      text: selectedOrderItem == null
-          ? '1'
-          : _quantity(
-              selectedOrderItem.quantityMicros -
-                  selectedOrderItem.receivedQuantityMicros,
-            ),
+    Supplier? supplier = order == null
+        ? suppliers.first
+        : suppliers.firstWhere((s) => s.id == order.supplierId);
+    final invoice = TextEditingController(
+      text: 'PUR-${DateTime.now().millisecondsSinceEpoch}',
     );
-    final rate = TextEditingController(
-      text: _rupees(
-        selectedOrderItem?.ratePaisa ?? product.product.purchasePricePaisa,
-      ),
-    );
+    final purchaseSearch = TextEditingController();
+    var purchaseQuery = '';
     final freight = TextEditingController(text: '0');
     final cash = TextEditingController(text: '0');
     final discount = TextEditingController(text: '0');
     DateTime? dueDate;
-    Supplier? supplier = order == null
-        ? suppliers.first
-        : suppliers.firstWhere((s) => s.id == order.supplierId);
+    final cart =
+        <
+          ({
+            ProductRecord product,
+            String unitName,
+            int unitFactorMicros,
+            int quantityMicros,
+            int ratePaisa,
+            PurchaseOrderItem? orderItem,
+          })
+        >[
+          for (final item in orderItems)
+            (
+              product: candidateProducts.firstWhere(
+                (p) => p.product.id == item.productId,
+              ),
+              unitName: item.unitName,
+              unitFactorMicros: item.unitFactorMicros,
+              quantityMicros: item.quantityMicros - item.receivedQuantityMicros,
+              ratePaisa: item.ratePaisa,
+              orderItem: item,
+            ),
+        ];
+    int cartTotalPaisa() => cart.fold<int>(
+      0,
+      (sum, line) =>
+          sum +
+          ((line.quantityMicros * line.ratePaisa + quantityScale ~/ 2) ~/
+              quantityScale),
+    );
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(ur ? 'خریداری کی رسید' : 'Purchase receipt'),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<Supplier>(
-                    initialValue: supplier,
-                    decoration: InputDecoration(
-                      labelText: ur ? 'سپلائر' : 'Supplier',
-                    ),
-                    items: suppliers
-                        .map(
-                          (s) => DropdownMenuItem(
-                            value: s,
-                            child: Text('${supplierCodes[s.id]} · ${s.name}'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: order == null
-                        ? (value) => setDialogState(() => supplier = value)
-                        : null,
-                  ),
-                  TextField(
-                    controller: invoice,
-                    decoration: InputDecoration(
-                      labelText: ur ? 'انوائس نمبر' : 'Invoice number',
-                    ),
-                  ),
-                  DropdownButtonFormField<ProductRecord>(
-                    initialValue: product,
-                    decoration: InputDecoration(
-                      labelText: ur ? 'مصنوعہ' : 'Product',
-                    ),
-                    items: candidateProducts
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SmartProductIcon(
-                                  name: p.product.name,
-                                  category: p.product.category,
-                                  iconName: p.product.iconName,
-                                  size: 30,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(p.product.name),
-                              ],
+        builder: (context, setDialogState) {
+          final query = purchaseQuery.trim().toLowerCase();
+          final visibleProducts = query.isEmpty
+              ? candidateProducts
+              : candidateProducts
+                    .where(
+                      (record) => [
+                        record.product.name,
+                        record.product.sku,
+                        record.product.category ?? '',
+                      ].any((v) => v.toLowerCase().contains(query)),
+                    )
+                    .toList();
+          final freightPaisa = parseScaled(freight.text, scaleDigits: 2) ?? 0;
+          final discountPaisa = parseScaled(discount.text, scaleDigits: 2) ?? 0;
+          final cashPaisa = parseScaled(cash.text, scaleDigits: 2) ?? 0;
+          final grandPaisa = cartTotalPaisa() - discountPaisa + freightPaisa;
+          final remainingPaisa = grandPaisa - cashPaisa;
+          void tapAdd(ProductRecord record) {
+            setDialogState(() {
+              final index = cart.indexWhere(
+                (line) => line.product.product.id == record.product.id,
+              );
+              if (index >= 0) {
+                final old = cart[index];
+                cart[index] = (
+                  product: old.product,
+                  unitName: old.unitName,
+                  unitFactorMicros: old.unitFactorMicros,
+                  quantityMicros: old.quantityMicros + quantityScale,
+                  ratePaisa: old.ratePaisa,
+                  orderItem: old.orderItem,
+                );
+                return;
+              }
+              if (order != null) {
+                final orderItem = orderItems
+                    .where((i) => i.productId == record.product.id)
+                    .firstOrNull;
+                if (orderItem == null) return;
+                cart.add((
+                  product: record,
+                  unitName: orderItem.unitName,
+                  unitFactorMicros: orderItem.unitFactorMicros,
+                  quantityMicros: quantityScale,
+                  ratePaisa: orderItem.ratePaisa,
+                  orderItem: orderItem,
+                ));
+              } else {
+                cart.add((
+                  product: record,
+                  unitName: record.product.baseUnit,
+                  unitFactorMicros: quantityScale,
+                  quantityMicros: quantityScale,
+                  ratePaisa: record.product.purchasePricePaisa,
+                  orderItem: null,
+                ));
+              }
+            });
+          }
+
+          void stepLine(int index, int delta) {
+            setDialogState(() {
+              final old = cart[index];
+              final newQty = old.quantityMicros + delta * quantityScale;
+              if (newQty <= 0) {
+                cart.removeAt(index);
+              } else {
+                cart[index] = (
+                  product: old.product,
+                  unitName: old.unitName,
+                  unitFactorMicros: old.unitFactorMicros,
+                  quantityMicros: newQty,
+                  ratePaisa: old.ratePaisa,
+                  orderItem: old.orderItem,
+                );
+              }
+            });
+          }
+
+          return AlertDialog(
+            title: Text(
+              ur ? 'خریداری درج کریں' : 'Purchase Entry / خریداری درج کریں',
+            ),
+            content: SizedBox(
+              width: 640,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DropdownButtonFormField<Supplier>(
+                      initialValue: supplier,
+                      decoration: InputDecoration(
+                        labelText: ur ? 'سپلائر' : 'Supplier',
+                      ),
+                      items: suppliers
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s,
+                              child: Text('${supplierCodes[s.id]} · ${s.name}'),
                             ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) => setDialogState(() {
-                      product = value;
-                      selectedOrderItem = orderItems
-                          .where((i) => i.productId == value?.product.id)
-                          .firstOrNull;
-                      selectedUnit =
-                          selectedOrderItem?.unitName ??
-                          value?.product.baseUnit ??
-                          '';
-                      selectedFactor =
-                          selectedOrderItem?.unitFactorMicros ?? quantityScale;
-                      if (selectedOrderItem != null) {
-                        qty.text = _quantity(
-                          selectedOrderItem!.quantityMicros -
-                              selectedOrderItem!.receivedQuantityMicros,
-                        );
-                      }
-                      rate.text = value == null
-                          ? ''
-                          : _rupees(
-                              selectedOrderItem?.ratePaisa ??
-                                  value.product.purchasePricePaisa,
-                            );
-                    }),
-                  ),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('receipt-unit-$selectedUnit'),
-                    initialValue: selectedUnit,
-                    decoration: InputDecoration(
-                      labelText: ur ? 'اکائی' : 'Unit',
+                          )
+                          .toList(),
+                      onChanged: order == null
+                          ? (value) => setDialogState(() => supplier = value)
+                          : null,
                     ),
-                    items: product == null
-                        ? const []
-                        : (order == null
-                                  ? _unitOptions(product!)
-                                  : orderItems
-                                        .where(
-                                          (row) =>
-                                              row.productId ==
-                                              product!.product.id,
-                                        )
-                                        .map(
-                                          (row) => (
-                                            name: row.unitName,
-                                            factor: row.unitFactorMicros,
-                                          ),
-                                        )
-                                        .toList())
-                              .map(
-                                (unit) => DropdownMenuItem(
-                                  value: unit.name,
-                                  child: Text(unit.name),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: invoice,
+                      decoration: InputDecoration(
+                        labelText: ur ? 'انوائس نمبر' : 'Invoice number',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: purchaseSearch,
+                      decoration: InputDecoration(
+                        labelText: ur
+                            ? 'آئٹم تلاش کریں'
+                            : 'Search item / آئٹم تلاش کریں',
+                        prefixIcon: const Icon(Icons.search),
+                      ),
+                      onChanged: (value) =>
+                          setDialogState(() => purchaseQuery = value),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      ur ? 'آئٹم شامل کریں' : 'Add Item / آئٹم شامل کریں',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (visibleProducts.isEmpty)
+                      Text(ur ? 'آئٹم نہیں ملا' : 'No items found')
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final record in visibleProducts)
+                            SizedBox(
+                              width: 168,
+                              child: Card(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => tapAdd(record),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SmartProductIcon(
+                                          name: record.product.name,
+                                          category: record.product.category,
+                                          iconName: record.product.iconName,
+                                          size: 36,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          record.product.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${_money(record.product.purchasePricePaisa, ur)} · ${record.product.baseUnit}',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                              )
-                              .toList(),
-                    onChanged: (value) => setDialogState(() {
-                      selectedUnit = value ?? selectedUnit;
-                      if (order != null) {
-                        selectedOrderItem = orderItems
-                            .where(
-                              (row) =>
-                                  row.productId == product!.product.id &&
-                                  row.unitName == selectedUnit,
-                            )
-                            .firstOrNull;
-                      } else {
-                        selectedFactor = _unitOptions(product!)
-                            .firstWhere((unit) => unit.name == selectedUnit)
-                            .factor;
-                      }
-                      if (selectedOrderItem != null) {
-                        selectedFactor = selectedOrderItem!.unitFactorMicros;
-                        qty.text = _quantity(
-                          selectedOrderItem!.quantityMicros -
-                              selectedOrderItem!.receivedQuantityMicros,
-                        );
-                        rate.text = _rupees(selectedOrderItem!.ratePaisa);
-                      }
-                    }),
-                  ),
-                  TextField(
-                    controller: qty,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                              ),
+                            ),
+                        ],
+                      ),
+                    const SizedBox(height: 16),
+                    Text(
+                      ur ? 'ٹوکری' : 'Cart / ٹوکری',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    decoration: InputDecoration(
-                      labelText: ur ? 'مقدار' : 'Quantity',
+                    const SizedBox(height: 16),
+                    if (cart.isEmpty)
+                      Text(
+                        ur
+                            ? 'اوپر آئٹم پر ٹیپ کریں'
+                            : 'Tap an item above to add it',
+                      ),
+                    for (var i = 0; i < cart.length; i++)
+                      ListTile(
+                        dense: true,
+                        title: Text(cart[i].product.product.name),
+                        subtitle: Text(
+                          '${cart[i].unitName} · ${_money(cart[i].ratePaisa, ur)} × ${cart[i].quantityMicros ~/ quantityScale} = ${_money(((cart[i].quantityMicros * cart[i].ratePaisa + quantityScale ~/ 2) ~/ quantityScale), ur)}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: '-',
+                              icon: const Icon(Icons.remove_circle_outline),
+                              onPressed: () => stepLine(i, -1),
+                            ),
+                            Text('${cart[i].quantityMicros ~/ quantityScale}'),
+                            IconButton(
+                              tooltip: '+',
+                              icon: const Icon(Icons.add_circle_outline),
+                              onPressed: () => stepLine(i, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: freight,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: ur
+                            ? 'کرایہ / لوڈنگ (روپے)'
+                            : 'Freight / کرایہ (Rs.)',
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
                     ),
-                  ),
-                  TextField(
-                    controller: rate,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: discount,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: ur
+                            ? 'رعایت (روپے)'
+                            : 'Discount / رعایت (Rs.)',
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
                     ),
-                    decoration: InputDecoration(
-                      labelText: ur
-                          ? 'فی اکائی قیمت (روپے)'
-                          : 'Unit rate (PKR)',
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: cash,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: ur
+                            ? 'ابھی ادا شدہ رقم (روپے)'
+                            : 'Paid Now / ابھی ادا شدہ رقم (Rs.)',
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
                     ),
-                  ),
-                  TextField(
-                    controller: freight,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: ur
-                          ? 'فریٹ / لوڈنگ (پیسہ)'
-                          : 'Freight / loading (paisa)',
+                    const SizedBox(height: 16),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '${ur ? 'کل خریداری' : 'Purchase Total'}: ${_money(grandPaisa < 0 ? 0 : grandPaisa, ur)}',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              '${ur ? 'باقی ادائیگی' : 'Remaining to Pay / باقی ادائیگی'}: ${_money(remainingPaisa, ur)}',
+                              style: TextStyle(
+                                color: remainingPaisa > 0
+                                    ? const Color(0xffb71c1c)
+                                    : null,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  TextField(
-                    controller: cash,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: ur
-                          ? 'ادا شدہ نقد (پیسہ)'
-                          : 'Cash paid (paisa)',
+                    const SizedBox(height: 16),
+                    PaymentDueDatePicker(
+                      isUrdu: ur,
+                      onChanged: (value) => dueDate = value,
                     ),
-                  ),
-                  TextField(
-                    controller: discount,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: ur
-                          ? 'انوائس رعایت (پیسہ)'
-                          : 'Invoice discount (paisa)',
+                    const SizedBox(height: 16),
+                    Text(
+                      ur
+                          ? 'صرف موصولہ مال اسٹاک میں شامل ہوگا'
+                          : 'Only goods received are added to stock.',
                     ),
-                  ),
-                  PaymentDueDatePicker(
-                    isUrdu: ur,
-                    onChanged: (value) => dueDate = value,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    ur
-                        ? 'صرف موصولہ مال اسٹاک میں شامل ہوگا'
-                        : 'Only goods received are added to stock.',
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(ur ? 'منسوخ' : 'Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(ur ? 'محفوظ کریں' : 'Post receipt'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(ur ? 'منسوخ' : 'Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(
+                  ur
+                      ? 'خریداری محفوظ کریں'
+                      : 'Save Purchase / خریداری محفوظ کریں',
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (saved != true || supplier == null || product == null || !mounted) {
+    if (saved != true || supplier == null || !mounted) {
+      return;
+    }
+    if (cart.isEmpty) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ur ? 'کم از کم ایک آئٹم شامل کریں' : 'Add at least one item',
+          ),
+        ),
+      );
       return;
     }
     try {
-      final qtyMicros = parseScaled(qty.text, scaleDigits: 6);
-      final ratePaisa = parseScaled(rate.text, scaleDigits: 2);
-      final freightPaisa = int.tryParse(freight.text) ?? -1;
-      final cashPaisa = int.tryParse(cash.text) ?? -1;
-      if (qtyMicros == null || ratePaisa == null) {
+      final freightPaisa = parseScaled(freight.text, scaleDigits: 2);
+      final cashPaisa = parseScaled(cash.text, scaleDigits: 2);
+      final discountPaisa = parseScaled(discount.text, scaleDigits: 2);
+      if (freightPaisa == null ||
+          cashPaisa == null ||
+          discountPaisa == null ||
+          freightPaisa < 0 ||
+          cashPaisa < 0 ||
+          discountPaisa < 0) {
         throw const PurchaseValidationException(
-          'Enter a valid quantity and rate.',
+          'Enter valid freight, discount and paid amounts.',
         );
+      }
+      for (final line in cart) {
+        final orderItem = line.orderItem;
+        if (orderItem != null) {
+          final remaining =
+              orderItem.quantityMicros - orderItem.receivedQuantityMicros;
+          if (line.quantityMicros > remaining) {
+            throw const PurchaseValidationException(
+              'Received quantity is more than the ordered quantity.',
+            );
+          }
+        }
       }
       final receiptId = await ref
           .read(purchaseRepositoryProvider)
           .postReceipt(
             PurchaseReceiptDraft(
               supplierId: supplier!.id,
-              invoiceNumber: invoice.text,
+              invoiceNumber: invoice.text.trim().isEmpty
+                  ? 'PUR-${DateTime.now().millisecondsSinceEpoch}'
+                  : invoice.text.trim(),
               orderId: order?.id,
               lines: [
-                PurchaseLineDraft(
-                  productId: product!.product.id,
-                  unitName: selectedUnit,
-                  unitFactorMicros: selectedFactor,
-                  quantityMicros: qtyMicros,
-                  ratePaisa: ratePaisa,
-                ),
+                for (final line in cart)
+                  PurchaseLineDraft(
+                    productId: line.product.product.id,
+                    unitName: line.unitName,
+                    unitFactorMicros: line.unitFactorMicros,
+                    quantityMicros: line.quantityMicros,
+                    ratePaisa: line.ratePaisa,
+                  ),
               ],
               freightPaisa: freightPaisa,
-              discountPaisa: int.tryParse(discount.text) ?? -1,
+              discountPaisa: discountPaisa,
               cashPaidPaisa: cashPaisa,
               dueDate: dueDate,
             ),
@@ -898,6 +1050,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                 }).toList(),
                 onChanged: (value) => setDialogState(() => item = value),
               ),
+              const SizedBox(height: 16),
               TextField(
                 controller: quantity,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -907,12 +1060,14 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                   labelText: ur ? 'واپسی مقدار' : 'Return quantity (base unit)',
                 ),
               ),
+              const SizedBox(height: 16),
               TextField(
                 controller: reason,
                 decoration: InputDecoration(
                   labelText: ur ? 'وجہ لازمی' : 'Reason (required)',
                 ),
               ),
+              const SizedBox(height: 16),
               SwitchListTile(
                 value: cashRefund,
                 onChanged: (value) => setDialogState(() => cashRefund = value),
@@ -1063,6 +1218,7 @@ class InventoryPage extends ConsumerWidget {
                           : 'Counted quantity (${row.product.baseUnit})',
                     ),
                   ),
+                  const SizedBox(height: 16),
                   TextField(
                     controller: reason,
                     decoration: InputDecoration(
@@ -1079,6 +1235,7 @@ class InventoryPage extends ConsumerWidget {
                             : 'Unit cost in paisa (for opening stock)',
                       ),
                     ),
+                  const SizedBox(height: 16),
                   CheckboxListTile(
                     value: damaged,
                     onChanged: (v) =>
