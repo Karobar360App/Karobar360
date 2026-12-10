@@ -14,11 +14,16 @@ Karobar360 stores business records on the user's device. The application has no 
 
 ## Backup and recovery
 
-Backup/restore is a commercial release gate, not a feature currently claimed as complete.
+The local Flutter app creates a daily SQLite snapshot on startup and retains the five
+most recent daily safety backups. Users can export/share a `.k360backup` file or
+restore one from Settings. The archive contains a versioned SHA-256 checksum, which
+is checked before the staged SQLite database is integrity-checked and installed.
+Restore closes the active database and keeps a rollback copy until the replacement
+is in place. Backups remain on-device unless the user explicitly exports or shares
+one.
 
-- Provide user-controlled export and encrypted backup with clear destination and retention behavior.
-- Protect backup keys independently from the backup files; do not silently upload backups.
-- Verify integrity and restore into a separate test location before claiming recovery.
-- Preserve schema versions, attachments, accounting records, checksums and data dictionaries in portable archives where practical.
-- Explain that device loss before a verified backup may result in permanent data loss.
-- Treat long-term retention as an objective requiring periodic media, format and restore verification, not a guarantee.
+These backups are **not encrypted**. Treat exported files as sensitive business
+records and store/share them only with trusted recipients. Device loss before a
+verified export may result in permanent data loss. Encryption, key management and
+long-term retention remain separate release considerations; checksum verification
+detects corruption but does not authenticate who created a backup.

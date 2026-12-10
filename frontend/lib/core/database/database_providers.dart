@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backup/local_backup_service.dart';
 import 'local_database.dart';
 
 final profileRegistryDatabaseProvider = Provider<LocalDatabase>((ref) {
@@ -27,4 +29,10 @@ final localDatabaseProvider = Provider<LocalDatabase>((ref) {
   final database = LocalDatabase.named('karobar360-$businessId');
   ref.onDispose(database.close);
   return database;
+});
+
+final dailySafetyBackupProvider = FutureProvider<void>((ref) async {
+  if (kIsWeb) return;
+  final database = ref.watch(localDatabaseProvider);
+  await LocalBackupService(database).createDailySafetyBackup();
 });

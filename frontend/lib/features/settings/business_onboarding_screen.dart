@@ -9,22 +9,16 @@ import '../../shared/widgets/business_identity_widgets.dart';
 import 'business_profile_repository.dart';
 
 class BusinessOnboardingScreen extends ConsumerStatefulWidget {
-  const BusinessOnboardingScreen({
-    required this.isUrdu,
-    this.isInitial = false,
-    super.key,
-  });
+  const BusinessOnboardingScreen({required this.isUrdu, this.isInitial = false, super.key});
 
   final bool isUrdu;
   final bool isInitial;
 
   @override
-  ConsumerState<BusinessOnboardingScreen> createState() =>
-      _BusinessOnboardingScreenState();
+  ConsumerState<BusinessOnboardingScreen> createState() => _BusinessOnboardingScreenState();
 }
 
-class _BusinessOnboardingScreenState
-    extends ConsumerState<BusinessOnboardingScreen> {
+class _BusinessOnboardingScreenState extends ConsumerState<BusinessOnboardingScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _nameUrdu = TextEditingController();
@@ -73,21 +67,13 @@ class _BusinessOnboardingScreenState
       final bytes = await file.readAsBytes();
       if (!mounted) return;
       if (bytes.length > 1000000) {
-        _message(
-          _ur
-              ? 'زیادہ سے زیادہ 1 MB کی تصویر منتخب کریں۔'
-              : 'Choose an image up to 1 MB.',
-        );
+        _message(_ur ? 'زیادہ سے زیادہ 1 MB کی تصویر منتخب کریں۔' : 'Choose an image up to 1 MB.');
         return;
       }
       setState(() => _logo = bytes);
     } catch (error) {
       if (mounted) {
-        _message(
-          _ur
-              ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔'
-              : 'Could not open image: $error',
-        );
+        _message(_ur ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔' : 'Could not open image: $error');
       }
     }
   }
@@ -164,9 +150,7 @@ class _BusinessOnboardingScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _ur
-                                  ? 'اپنا کاروبار شروع کریں'
-                                  : 'Set up your business',
+                              _ur ? 'اپنا کاروبار شروع کریں' : 'Set up your business',
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             Text(
@@ -182,20 +166,18 @@ class _BusinessOnboardingScreenState
                   const SizedBox(height: 24),
                   _field(
                     _name,
-                    _ur
-                        ? 'کاروبار کا نام (انگریزی)'
-                        : 'Business name (English)',
+                    _ur ? 'کاروبار کا نام (انگریزی)' : 'Business name (English)',
                     key: const Key('business-name'),
                     required: true,
                     maxLength: 160,
                     onChanged: (_) => setState(() {}),
                   ),
+                  const SizedBox(height: 16),
                   _field(
                     _nameUrdu,
-                    _ur
-                        ? 'کاروبار کا اردو نام · اختیاری'
-                        : 'Business name (Urdu) · optional',
+                    _ur ? 'کاروبار کا اردو نام · اختیاری' : 'Business name (Urdu) · optional',
                   ),
+                  const SizedBox(height: 16),
                   _field(
                     _owner,
                     _ur ? 'مالک کا نام' : 'Owner name',
@@ -203,19 +185,24 @@ class _BusinessOnboardingScreenState
                     required: true,
                     maxLength: 160,
                   ),
+                  const SizedBox(height: 16),
                   _field(
                     _phone,
                     _ur ? 'فون نمبر' : 'Phone number',
                     keyboardType: TextInputType.phone,
                     maxLength: 40,
                   ),
+                  const SizedBox(height: 16),
                   _field(_city, _ur ? 'شہر' : 'City'),
+                  const SizedBox(height: 16),
                   _field(_address, _ur ? 'پتہ' : 'Address', maxLines: 2),
+                  const SizedBox(height: 16),
                   _field(
                     _tagline,
                     _ur ? 'کاروبار کا تعارف · اختیاری' : 'Tagline · optional',
                     maxLength: 160,
                   ),
+                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
@@ -224,10 +211,7 @@ class _BusinessOnboardingScreenState
                           _ur ? 'کرنسی کا کوڈ' : 'Currency',
                           maxLength: 3,
                           validator: (value) =>
-                              value != null &&
-                                  RegExp(
-                                    r'^[A-Za-z]{3}$',
-                                  ).hasMatch(value.trim())
+                              value != null && RegExp(r'^[A-Za-z]{3}$').hasMatch(value.trim())
                               ? null
                               : _ur
                               ? 'کرنسی کا تین حرفی کوڈ درج کریں۔'
@@ -247,16 +231,9 @@ class _BusinessOnboardingScreenState
                                 value: entry.key,
                                 child: Row(
                                   children: [
-                                    CircleAvatar(
-                                      radius: 8,
-                                      backgroundColor: Color(entry.value.$2),
-                                    ),
+                                    CircleAvatar(radius: 8, backgroundColor: Color(entry.value.$2)),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      _ur
-                                          ? _themeName(entry.key)
-                                          : entry.value.$1,
-                                    ),
+                                    Text(_ur ? _themeName(entry.key) : entry.value.$1),
                                   ],
                                 ),
                               ),
@@ -268,17 +245,15 @@ class _BusinessOnboardingScreenState
                       ),
                     ],
                   ),
+                  const SizedBox(height: 16),
                   _field(
                     _pin,
-                    _ur
-                        ? 'مقامی پن یا پاس ورڈ · اختیاری'
-                        : 'Local PIN/password · optional',
+                    _ur ? 'مقامی پن یا پاس ورڈ · اختیاری' : 'Local PIN/password · optional',
                     obscureText: true,
                     helperText: _ur
                         ? 'کم از کم ۴ حروف یا ہندسے۔ صرف اسی آلے پر محفوظ ہوگا۔'
                         : 'At least 4 characters. Stored on this device only.',
-                    validator: (value) =>
-                        value != null && value.isNotEmpty && value.length < 4
+                    validator: (value) => value != null && value.isNotEmpty && value.length < 4
                         ? _ur
                               ? 'کم از کم ۴ حروف یا ہندسے درج کریں۔'
                               : 'Use at least 4 characters.'
@@ -313,11 +288,7 @@ class _BusinessOnboardingScreenState
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.storefront_outlined),
-                    label: Text(
-                      _ur
-                          ? 'کاروبار محفوظ کریں اور کھولیں'
-                          : 'Save and open workspace',
-                    ),
+                    label: Text(_ur ? 'کاروبار محفوظ کریں اور کھولیں' : 'Save and open workspace'),
                   ),
                 ],
               ),
@@ -340,27 +311,24 @@ class _BusinessOnboardingScreenState
     String? helperText,
     String? Function(String?)? validator,
     ValueChanged<String>? onChanged,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: TextFormField(
-      key: key,
-      controller: controller,
-      maxLength: maxLength,
-      maxLines: obscureText ? 1 : maxLines,
-      obscureText: obscureText,
-      keyboardType: keyboardType,
-      onChanged: onChanged,
-      decoration: InputDecoration(labelText: label, helperText: helperText),
-      validator:
-          validator ??
-          (required
-              ? (value) => value == null || value.trim().isEmpty
-                    ? _ur
-                          ? 'یہ خانہ پُر کرنا ضروری ہے۔'
-                          : 'This field is required.'
-                    : null
-              : null),
-    ),
+  }) => TextFormField(
+    key: key,
+    controller: controller,
+    maxLength: maxLength,
+    maxLines: obscureText ? 1 : maxLines,
+    obscureText: obscureText,
+    keyboardType: keyboardType,
+    onChanged: onChanged,
+    decoration: InputDecoration(labelText: label, helperText: helperText),
+    validator:
+        validator ??
+        (required
+            ? (value) => value == null || value.trim().isEmpty
+                  ? _ur
+                        ? 'یہ خانہ پُر کرنا ضروری ہے۔'
+                        : 'This field is required.'
+                  : null
+            : null),
   );
 
   String _themeName(String key) => switch (key) {

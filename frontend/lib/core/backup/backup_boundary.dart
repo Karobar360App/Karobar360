@@ -1,6 +1,6 @@
-/// Boundary for future encrypted backup and restore implementations.
+/// Legacy boundary retained for callers that may add encrypted backups later.
 ///
-/// No backup operation is available in Phase 01.
+/// The current local checksum-verified workflow lives in LocalBackupService.
 abstract interface class BackupBoundary {
   Future<void> createEncryptedBackup();
 

@@ -20,6 +20,25 @@ class BusinessStartupGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(dailySafetyBackupProvider, (previous, next) {
+      next.whenOrNull(
+        error: (error, _) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(
+                content: Text(
+                  isUrdu
+                      ? 'روزانہ بیک اپ نہیں بن سکا: $error'
+                      : 'Could not create daily safety backup: $error',
+                ),
+              ),
+            );
+          });
+        },
+      );
+    });
+
     ref.listen(activeBusinessProfileProvider, (previous, next) {
       next.whenData((profile) {
         if (profile != null &&
@@ -62,6 +81,7 @@ class BusinessStartupGate extends ConsumerWidget {
                 body: Center(child: CircularProgressIndicator()),
               );
             }
+            ref.watch(dailySafetyBackupProvider);
             if (BusinessProfileRepository.hasLocalPin(profile)) {
               return _BusinessPinScreen(
                 key: ValueKey(profile.id),
