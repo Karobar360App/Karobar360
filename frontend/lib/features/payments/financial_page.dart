@@ -1212,12 +1212,15 @@ Widget _empty(String text) => Center(
 );
 Widget _error(Object e, bool urdu) => Center(
   child: Text(
-    urdu ? 'معلومات لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔' : 'Error: $e',
+    urdu
+        ? 'معلومات لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔'
+        : 'Information could not be loaded. Please try again.',
     textAlign: TextAlign.center,
   ),
 );
-String _operationFailure(Object error, bool urdu) =>
-    urdu ? 'عمل مکمل نہیں ہو سکا۔ معلومات دیکھ کر دوبارہ کوشش کریں۔' : '$error';
+String _operationFailure(Object error, bool urdu) => urdu
+    ? 'عمل مکمل نہیں ہو سکا۔ معلومات دیکھ کر دوبارہ کوشش کریں۔'
+    : 'The action could not be completed. Check the information and try again.';
 void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 String _moneyLabel(int paisa, bool urdu, {bool loading = false}) =>

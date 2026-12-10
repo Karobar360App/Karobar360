@@ -40,6 +40,8 @@ class SalesLineDraft {
     required this.quantityMicros,
     this.ratePaisa,
     this.discountPaisa = 0,
+    this.customTag,
+    this.customFields = const {},
   });
   final String productId;
   final String unitName;
@@ -47,6 +49,8 @@ class SalesLineDraft {
   final int quantityMicros;
   final int? ratePaisa;
   final int discountPaisa;
+  final String? customTag;
+  final Map<String, String> customFields;
 }
 
 class SalesOrderDraft {
@@ -232,6 +236,11 @@ class SalesRepository {
               row.line.quantityMicros,
               row.rate,
               row.line.discountPaisa,
+              row.line.customTag,
+              Map.fromEntries(
+                row.line.customFields.entries.toList()
+                  ..sort((a, b) => a.key.compareTo(b.key)),
+              ),
             ],
           )
           .toList(),
@@ -318,6 +327,18 @@ class SalesRepository {
                 ratePaisa: row.rate,
                 discountPaisa: Value(line.discountPaisa + discounts[i]),
                 minimumPricePaisa: Value(row.minimum),
+                customTag: Value(
+                  line.customTag == null
+                      ? product.customTag
+                      : _clean(line.customTag),
+                ),
+                customFieldsJson: Value(
+                  jsonEncode(
+                    line.customFields.isEmpty
+                        ? _customFields(product.customFieldsJson)
+                        : line.customFields,
+                  ),
+                ),
               ),
             );
       }
@@ -516,6 +537,7 @@ class SalesRepository {
               int cost,
               int stockQty,
               int stockValue,
+              bool isService,
             })
           >[];
       for (final row in selected) {
@@ -547,23 +569,30 @@ class SalesRepository {
             'Order discount exceeds delivered value.',
           );
         }
-        final stock =
-            simulatedStock[item.productId] ?? await _stock(item.productId);
-        if (stock.qty < baseQty) {
+        final product = await _product(item.productId);
+        final isService = product.isService;
+        final stock = isService
+            ? (qty: 0, value: 0, wac: 0)
+            : simulatedStock[item.productId] ?? await _stock(item.productId);
+        if (!isService && stock.qty < baseQty) {
           throw const SalesValidationException(
             'Insufficient stock for this delivery.',
           );
         }
-        final cost = baseQty == stock.qty
+        final cost = isService
+            ? 0
+            : baseQty == stock.qty
             ? stock.value
             : _moneyFromWac(baseQty, stock.wac);
         final nextQty = stock.qty - baseQty;
         final nextValue = stock.value - cost;
-        simulatedStock[item.productId] = (
-          qty: nextQty,
-          value: nextValue,
-          wac: nextQty == 0 ? 0 : _averageFrom(nextValue, nextQty),
-        );
+        if (!isService) {
+          simulatedStock[item.productId] = (
+            qty: nextQty,
+            value: nextValue,
+            wac: nextQty == 0 ? 0 : _averageFrom(nextValue, nextQty),
+          );
+        }
         subtotal += gross;
         totalDiscount += discount;
         totalCost += cost;
@@ -576,6 +605,7 @@ class SalesRepository {
           cost: cost,
           stockQty: stock.qty,
           stockValue: stock.value,
+          isService: isService,
         ));
       }
       final total = subtotal - totalDiscount;
@@ -641,6 +671,8 @@ class SalesRepository {
                 ratePaisa: row.item.ratePaisa,
                 discountPaisa: row.discount,
                 costSnapshotPaisa: row.cost,
+                customTag: Value(row.item.customTag),
+                customFieldsJson: Value(row.item.customFieldsJson),
               ),
             );
         final remainingQty =
@@ -656,27 +688,29 @@ class SalesRepository {
             ),
           ),
         );
-        await db
-            .into(db.stockMovements)
-            .insert(
-              StockMovementsCompanion.insert(
-                id: _id('sm'),
-                productId: row.item.productId,
-                sourceType: 'sales_delivery',
-                sourceId: deliveryId,
-                sourceLineId: Value(invoiceItemId),
-                quantityDeltaMicros: -row.baseQty,
-                valueDeltaPaisa: -row.cost,
-                averageCostPaisaPerUnitMicros: row.baseQty == row.stockQty
-                    ? 0
-                    : _averageFrom(
-                        row.stockValue - row.cost,
-                        row.stockQty - row.baseQty,
-                      ),
-                reason: const Value('Posted sales delivery'),
-                occurredAt: deliveryAt,
-              ),
-            );
+        if (!row.isService) {
+          await db
+              .into(db.stockMovements)
+              .insert(
+                StockMovementsCompanion.insert(
+                  id: _id('sm'),
+                  productId: row.item.productId,
+                  sourceType: 'sales_delivery',
+                  sourceId: deliveryId,
+                  sourceLineId: Value(invoiceItemId),
+                  quantityDeltaMicros: -row.baseQty,
+                  valueDeltaPaisa: -row.cost,
+                  averageCostPaisaPerUnitMicros: row.baseQty == row.stockQty
+                      ? 0
+                      : _averageFrom(
+                          row.stockValue - row.cost,
+                          row.stockQty - row.baseQty,
+                        ),
+                  reason: const Value('Posted sales delivery'),
+                  occurredAt: deliveryAt,
+                ),
+              );
+        }
         if (remainingQty < 0) {
           throw const SalesValidationException('Invalid delivered quantity.');
         }
@@ -922,7 +956,18 @@ class SalesRepository {
                     row.sourceId.equals(invoice.deliveryId),
               ))
               .get();
-      if (originalMovements.isEmpty) {
+      final invoiceItems = await (db.select(
+        db.salesInvoiceItems,
+      )..where((row) => row.invoiceId.equals(invoiceId))).get();
+      var hasInventoryItems = false;
+      for (final item in invoiceItems) {
+        if (!(await _product(item.productId)).isService) {
+          hasInventoryItems = true;
+          break;
+        }
+      }
+      if (invoiceItems.isEmpty ||
+          hasInventoryItems && originalMovements.isEmpty) {
         throw const SalesValidationException(
           'Invoice stock movements were not found.',
         );
@@ -1013,9 +1058,6 @@ class SalesRepository {
             );
       }
 
-      final invoiceItems = await (db.select(
-        db.salesInvoiceItems,
-      )..where((row) => row.invoiceId.equals(invoiceId))).get();
       for (final item in invoiceItems) {
         final orderItem = await (db.select(
           db.salesOrderItems,
@@ -1188,11 +1230,13 @@ class SalesRepository {
           BigInt.from(line.quantityMicros) * BigInt.from(item.unitFactorMicros),
           BigInt.from(quantityScale),
         );
-        final cogs = _round(
-          BigInt.from(item.costSnapshotPaisa) *
-              BigInt.from(line.quantityMicros),
-          BigInt.from(item.quantityMicros),
-        );
+        final cogs = (await _product(item.productId)).isService
+            ? 0
+            : _round(
+                BigInt.from(item.costSnapshotPaisa) *
+                    BigInt.from(line.quantityMicros),
+                BigInt.from(item.quantityMicros),
+              );
         credit += value;
         cost += cogs;
         accepted.add((
@@ -1254,7 +1298,7 @@ class SalesRepository {
                 costSnapshotPaisa: row.cogs,
               ),
             );
-        if (goodsAccepted) {
+        if (goodsAccepted && !(await _product(row.item.productId)).isService) {
           final stock = await _stock(row.item.productId);
           await db
               .into(db.stockMovements)
@@ -1399,6 +1443,22 @@ class SalesRepository {
         db.products,
       )..where((p) => p.id.equals(id))).getSingleOrNull() ??
       (throw const SalesValidationException('Choose an existing product.'));
+
+  Map<String, String> _customFields(String json) {
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is Map<String, dynamic>) {
+        return {
+          for (final entry in decoded.entries)
+            if (entry.value is String) entry.key: entry.value as String,
+        };
+      }
+    } on FormatException {
+      return const {};
+    }
+    return const {};
+  }
+
   Future<int> _customerReceivable(String id) async =>
       (await (db.select(
         db.customerLedgerEntries,
@@ -1563,9 +1623,17 @@ class SalesRepository {
           l.unitFactorMicros <= 0 ||
           l.quantityMicros <= 0 ||
           (l.ratePaisa != null && l.ratePaisa! < 0) ||
-          l.discountPaisa < 0) {
+          l.discountPaisa < 0 ||
+          (l.customTag?.trim().length ?? 0) > 100 ||
+          l.customFields.length > 2 ||
+          l.customFields.entries.any(
+            (entry) =>
+                entry.key.trim().isEmpty ||
+                entry.key.trim().length > 80 ||
+                entry.value.length > 500,
+          )) {
         throw const SalesValidationException(
-          'Check product, unit, quantity, rate and discount.',
+          'Check product, unit, quantity, rate, discount and custom item details.',
         );
       }
       if (!keys.add('${l.productId}:${l.unitName.toLowerCase()}')) {

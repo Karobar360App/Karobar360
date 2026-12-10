@@ -157,6 +157,7 @@ class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
   int _selectedIndex = 0;
   bool _locked = false;
+  bool _startQuickSale = false;
 
   bool get _isUrdu => widget.locale.languageCode == 'ur';
 
@@ -164,10 +165,22 @@ class _AppShellState extends ConsumerState<AppShell>
     setState(() => _selectedIndex = index);
   }
 
+  void _launchQuickSale() {
+    setState(() {
+      _selectedIndex = AppDestination.sales.index;
+      _startQuickSale = true;
+    });
+  }
+
+  void _quickSaleLaunchHandled() {
+    if (_startQuickSale) setState(() => _startQuickSale = false);
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _locked = AppLockService.isEnabled(widget.businessProfile);
   }
 
   @override
@@ -194,6 +207,7 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget build(BuildContext context) {
     final strings = AppStrings(widget.locale);
     final destinations = AppDestination.all;
+    final primaryDestinations = AppDestination.primary;
     final businessProfile =
         ref.watch(activeBusinessProfileProvider).value ??
         widget.businessProfile;
@@ -220,6 +234,10 @@ class _AppShellState extends ConsumerState<AppShell>
       builder: (context, constraints) {
         final useRail = constraints.maxWidth >= 760;
         final extendRail = constraints.maxWidth >= 1120;
+        final primarySelectionIndex = _primarySelectionIndex(
+          primaryDestinations,
+          _selectedIndex,
+        );
 
         return Scaffold(
           appBar: AppBar(
@@ -229,7 +247,12 @@ class _AppShellState extends ConsumerState<AppShell>
                     isUrdu: _isUrdu,
                     compact: true,
                   )
-                : Text(strings.destinationTitle(destinations[_selectedIndex])),
+                : Text(
+                    strings.destinationTitle(destinations[_selectedIndex]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            titleSpacing: 16,
             actions: [
               if (AppLockService.isEnabled(businessProfile))
                 IconButton(
@@ -237,6 +260,23 @@ class _AppShellState extends ConsumerState<AppShell>
                   onPressed: () => setState(() => _locked = true),
                   icon: const Icon(Icons.lock_outline),
                 ),
+              PopupMenuButton<AppDestination>(
+                tooltip: _isUrdu ? 'مزید' : 'More',
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (destination) =>
+                    _selectDestination(destination.index),
+                itemBuilder: (context) => [
+                  PopupMenuItem<AppDestination>(
+                    enabled: false,
+                    child: Text(_isUrdu ? 'مزید صفحات' : 'More pages'),
+                  ),
+                  for (final destination in AppDestination.secondary)
+                    PopupMenuItem(
+                      value: destination,
+                      child: Text(strings.destinationTitle(destination)),
+                    ),
+                ],
+              ),
               TextButton(
                 onPressed: widget.onToggleLanguage,
                 child: Text(_isUrdu ? 'انگریزی' : 'اردو'),
@@ -256,13 +296,14 @@ class _AppShellState extends ConsumerState<AppShell>
               if (useRail) ...[
                 NavigationRail(
                   extended: extendRail,
-                  selectedIndex: _selectedIndex,
-                  onDestinationSelected: _selectDestination,
+                  selectedIndex: primarySelectionIndex,
+                  onDestinationSelected: (index) =>
+                      _selectDestination(primaryDestinations[index].index),
                   labelType: extendRail
                       ? NavigationRailLabelType.none
                       : NavigationRailLabelType.selected,
                   destinations: [
-                    for (final destination in destinations)
+                    for (final destination in primaryDestinations)
                       NavigationRailDestination(
                         icon: Icon(destination.icon),
                         selectedIcon: Icon(destination.selectedIcon),
@@ -294,6 +335,7 @@ class _AppShellState extends ConsumerState<AppShell>
                             isUrdu: _isUrdu,
                             profile: businessProfile,
                             onSelectDestination: _selectDestination,
+                            onQuickSale: _launchQuickSale,
                           )
                         : switch (destinations[_selectedIndex]) {
                             AppDestination.stock => StockAndProductsPage(
@@ -302,7 +344,11 @@ class _AppShellState extends ConsumerState<AppShell>
                             AppDestination.purchases => PurchasesPage(
                               isUrdu: _isUrdu,
                             ),
-                            AppDestination.sales => SalesPage(isUrdu: _isUrdu),
+                            AppDestination.sales => SalesPage(
+                              isUrdu: _isUrdu,
+                              startQuickSale: _startQuickSale,
+                              onQuickSaleLaunchHandled: _quickSaleLaunchHandled,
+                            ),
                             AppDestination.customers => CustomersPage(
                               isUrdu: _isUrdu,
                             ),
@@ -330,10 +376,35 @@ class _AppShellState extends ConsumerState<AppShell>
               ),
             ],
           ),
+          bottomNavigationBar: useRail
+              ? null
+              : NavigationBar(
+                  selectedIndex: primarySelectionIndex,
+                  onDestinationSelected: (index) =>
+                      _selectDestination(primaryDestinations[index].index),
+                  destinations: [
+                    for (final destination in primaryDestinations)
+                      NavigationDestination(
+                        icon: Icon(destination.icon),
+                        selectedIcon: Icon(destination.selectedIcon),
+                        label: _primaryNavigationLabel(destination, _isUrdu),
+                      ),
+                  ],
+                ),
         );
       },
     );
   }
+}
+
+int _primarySelectionIndex(
+  List<AppDestination> destinations,
+  int selectedIndex,
+) {
+  final index = destinations.indexWhere(
+    (destination) => destination.index == selectedIndex,
+  );
+  return index < 0 ? 0 : index;
 }
 
 class _LockedWorkspace extends ConsumerStatefulWidget {
@@ -443,40 +514,89 @@ class _MobileDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final destinations = AppDestination.all;
-
-    return NavigationDrawer(
-      selectedIndex: selectedIndex,
-      onDestinationSelected: (index) {
-        onSelect(index);
-        Navigator.of(context).pop();
-      },
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 24, 20, 16),
-          child: VipBusinessHeader(profile: profile, compact: true),
+    return Drawer(
+      child: SafeArea(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+              child: VipBusinessHeader(profile: profile, compact: true),
+            ),
+            for (final destination in AppDestination.primary)
+              _drawerDestination(
+                context,
+                destination,
+                selectedIndex,
+                onSelect,
+                strings,
+              ),
+            const Divider(height: 24),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Text(
+                strings.isUrdu ? 'مزید صفحات' : 'More pages',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            for (final destination in AppDestination.secondary)
+              _drawerDestination(
+                context,
+                destination,
+                selectedIndex,
+                onSelect,
+                strings,
+              ),
+          ],
         ),
-        for (final destination in destinations)
-          NavigationDrawerDestination(
-            icon: Icon(destination.icon),
-            selectedIcon: Icon(destination.selectedIcon),
-            label: Text(strings.destinationTitle(destination)),
-          ),
-      ],
+      ),
     );
   }
+
+  Widget _drawerDestination(
+    BuildContext context,
+    AppDestination destination,
+    int selectedIndex,
+    ValueChanged<int> onSelect,
+    AppStrings strings,
+  ) => ListTile(
+    minTileHeight: 48,
+    selected: destination.index == selectedIndex,
+    leading: Icon(
+      destination.index == selectedIndex
+          ? destination.selectedIcon
+          : destination.icon,
+    ),
+    title: Text(strings.destinationTitle(destination)),
+    onTap: () {
+      onSelect(destination.index);
+      Navigator.of(context).pop();
+    },
+  );
 }
+
+String _primaryNavigationLabel(AppDestination destination, bool isUrdu) =>
+    switch (destination) {
+      AppDestination.dashboard => isUrdu ? 'ہوم' : 'Home',
+      AppDestination.sales => isUrdu ? 'فروخت' : 'Sales',
+      AppDestination.customers => isUrdu ? 'گاہک' : 'Customers',
+      AppDestination.stock => isUrdu ? 'سامان' : 'Stock',
+      AppDestination.settings => isUrdu ? 'ترتیبات' : 'Settings',
+      _ => '',
+    };
 
 class _DashboardPage extends ConsumerStatefulWidget {
   const _DashboardPage({
     required this.isUrdu,
     required this.profile,
     required this.onSelectDestination,
+    required this.onQuickSale,
   });
 
   final bool isUrdu;
   final LocalBusinessProfileData profile;
   final ValueChanged<int> onSelectDestination;
+  final VoidCallback onQuickSale;
 
   @override
   ConsumerState<_DashboardPage> createState() => _DashboardPageState();
@@ -602,7 +722,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                             errorDetails: invoices.hasError
                                 ? isUrdu
                                       ? 'فروخت کی رقم لوڈ نہیں ہو سکی۔'
-                                      : invoices.error.toString()
+                                      : "Could not load today's sales total."
                                 : null,
                           ),
                         ),
@@ -614,7 +734,10 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                           _KpiCard(
                             icon: Icons.account_balance_wallet_outlined,
                             color: const Color(0xffd18a1c),
-                            label: t('Total receivables', 'باقی ادھار'),
+                            label: t(
+                              'Credit & Dues Overview',
+                              'ادھار اور واجبات کا خلاصہ',
+                            ),
                             value: receivables.when(
                               data: (amount) => _moneyWithCurrency(
                                 amount,
@@ -627,7 +750,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                             errorDetails: receivables.hasError
                                 ? isUrdu
                                       ? 'بقایا رقم لوڈ نہیں ہو سکی۔'
-                                      : receivables.error.toString()
+                                      : 'Could not load credit and dues.'
                                 : null,
                           ),
                         ),
@@ -645,6 +768,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                                   .where(
                                     (row) =>
                                         row.product.isActive &&
+                                        !row.product.isService &&
                                         row.quantityMicros <=
                                             row.product.minimumStockMicros,
                                   )
@@ -656,7 +780,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                             errorDetails: inventory.hasError
                                 ? isUrdu
                                       ? 'ذخیرے کی تفصیل لوڈ نہیں ہو سکی۔'
-                                      : inventory.error.toString()
+                                      : 'Could not load stock details.'
                                 : null,
                           ),
                         ),
@@ -699,6 +823,11 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                     label: t('New sale', 'نئی فروخت'),
                     onTap: () =>
                         widget.onSelectDestination(AppDestination.sales.index),
+                  ),
+                  _QuickAction(
+                    icon: Icons.point_of_sale,
+                    label: t('Quick Cash Sale', 'نقد کاؤنٹر بل'),
+                    onTap: widget.onQuickSale,
                   ),
                   _QuickAction(
                     icon: Icons.payments_outlined,
@@ -1347,7 +1476,7 @@ class _CashBankKpi extends StatelessWidget {
               : '…',
           errorDetails: isUrdu
               ? 'رقم لوڈ نہیں ہو سکی۔'
-              : snapshot.error?.toString(),
+              : 'Could not load the account balance.',
         ),
       );
     },
@@ -1357,12 +1486,14 @@ class _CashBankKpi extends StatelessWidget {
       label: label,
       value: '…',
     ),
-    error: (error, _) => _KpiCard(
+    error: (_, _) => _KpiCard(
       icon: Icons.account_balance_outlined,
       color: const Color(0xff3976ba),
       label: label,
       value: '!',
-      errorDetails: isUrdu ? 'اکاؤنٹ لوڈ نہیں ہو سکا۔' : error.toString(),
+      errorDetails: isUrdu
+          ? 'اکاؤنٹ لوڈ نہیں ہو سکا۔'
+          : 'Could not load the account balance.',
     ),
   );
 }
@@ -1436,7 +1567,9 @@ class _StockProductTileState extends State<_StockProductTile> {
   @override
   Widget build(BuildContext context) {
     final product = widget.row.product;
-    final lowStock = widget.row.quantityMicros <= product.minimumStockMicros;
+    final lowStock =
+        !product.isService &&
+        widget.row.quantityMicros <= product.minimumStockMicros;
     final color = lowStock ? const Color(0xffb54745) : const Color(0xff27815f);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
@@ -1497,7 +1630,9 @@ class _StockProductTileState extends State<_StockProductTile> {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '${formatScaled(widget.row.quantityMicros, scaleDigits: 6)} ${product.baseUnit}',
+                      product.isService
+                          ? (widget.isUrdu ? 'سروس' : 'Service')
+                          : '${formatScaled(widget.row.quantityMicros, scaleDigits: 6)} ${product.baseUnit}',
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: color,
                         fontWeight: FontWeight.w700,

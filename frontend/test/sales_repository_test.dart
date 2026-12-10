@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -99,6 +100,135 @@ void main() {
     unitName: unit,
     unitFactorMicros: factor,
     quantityMicros: qty,
+  );
+
+  test(
+    'service sales post without stock and preserve custom line details through reversal',
+    () async {
+      await db
+          .into(db.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'repair-session',
+              name: 'Repair service',
+              sku: 'SVC-REPAIR',
+              purchasePricePaisa: 0,
+              sellingPricePaisa: 25000,
+              baseUnit: 'Session',
+              isService: const Value(true),
+              customTag: const Value('Service'),
+              customFieldsJson: const Value('{"IMEI / Serial":"SN-12345"}'),
+              createdAt: DateTime.utc(2026),
+              updatedAt: DateTime.utc(2026),
+            ),
+          );
+      final supplierId = (await db.select(db.suppliers).getSingle()).id;
+      await expectLater(
+        PurchaseRepository(db).adjustStock(
+          productId: 'repair-session',
+          quantityDeltaMicros: quantityScale,
+          reason: 'Unexpected stock',
+          idempotencyKey: 'service-stock-adjustment',
+          unitCostPaisa: 0,
+        ),
+        throwsA(isA<PurchaseValidationException>()),
+      );
+      await expectLater(
+        PurchaseRepository(db).postReceipt(
+          PurchaseReceiptDraft(
+            supplierId: supplierId,
+            invoiceNumber: 'SERVICE-RECEIPT',
+            freightPaisa: 0,
+            cashPaidPaisa: 0,
+            lines: const [
+              PurchaseLineDraft(
+                productId: 'repair-session',
+                unitName: 'Session',
+                unitFactorMicros: quantityScale,
+                quantityMicros: quantityScale,
+                ratePaisa: 25000,
+              ),
+            ],
+          ),
+          idempotencyKey: 'service-purchase-receipt',
+        ),
+        throwsA(isA<PurchaseValidationException>()),
+      );
+      final order = await sales.createOrder(
+        SalesOrderDraft(
+          customerId: customerId,
+          lines: const [
+            SalesLineDraft(
+              productId: 'repair-session',
+              unitName: 'Session',
+              unitFactorMicros: quantityScale,
+              quantityMicros: quantityScale,
+              ratePaisa: 25000,
+              customTag: 'Warranty',
+              customFields: {'IMEI / Serial': 'SN-12345'},
+            ),
+          ],
+        ),
+        idempotencyKey: 'service-order',
+      );
+      final item = (await sales.orderItems(order)).single;
+      final delivery = await sales.postDelivery(
+        DeliveryDraft(
+          orderId: order,
+          quantitiesByOrderItem: {item.id: quantityScale},
+          cashReceivedPaisa: 25000,
+        ),
+        idempotencyKey: 'service-delivery',
+      );
+      final invoice = (await db.select(db.salesInvoices).getSingle());
+      final invoiceItem = (await sales.invoiceItems(invoice.id)).single;
+
+      expect(delivery, isNotEmpty);
+      expect(invoice.totalPaisa, 25000);
+      expect(invoice.cashReceivedPaisa, 25000);
+      expect(invoiceItem.customTag, 'Warranty');
+      expect(jsonDecode(invoiceItem.customFieldsJson), {
+        'IMEI / Serial': 'SN-12345',
+      });
+      expect(
+        (await db.select(db.stockMovements).get()).where(
+          (movement) => movement.productId == 'repair-session',
+        ),
+        isEmpty,
+      );
+      final invoiceJournal = (await db.select(db.journalEntries).get())
+          .singleWhere((entry) => entry.sourceType == 'sales_invoice');
+      final invoiceAccounts =
+          (await (db.select(
+                db.journalLines,
+              )..where((row) => row.journalId.equals(invoiceJournal.id))).get())
+              .map((row) => row.accountCode)
+              .toSet();
+      expect(
+        invoiceAccounts,
+        containsAll({'accounts_receivable', 'sales_revenue'}),
+      );
+      expect(
+        invoiceAccounts,
+        isNot(contains(anyOf('inventory', 'cost_of_goods_sold'))),
+      );
+      expect(await sales.verifyReconciliation(), isTrue);
+
+      await sales.reverseInvoice(
+        invoice.id,
+        reason: 'Undo service invoice',
+        idempotencyKey: 'service-invoice-reversal',
+      );
+
+      expect(
+        (await db.select(db.stockMovements).get()).where(
+          (movement) => movement.productId == 'repair-session',
+        ),
+        isEmpty,
+      );
+      expect(await sales.outstandingFor(customerId), 0);
+      expect(await sales.verifyReconciliation(), isTrue);
+    },
   );
 
   test(

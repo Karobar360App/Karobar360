@@ -13,6 +13,8 @@ class InvoicePdfLine {
     required this.unitName,
     required this.ratePaisa,
     this.discountPaisa = 0,
+    this.customTag,
+    this.customFields = const {},
   });
 
   final String productName;
@@ -20,8 +22,16 @@ class InvoicePdfLine {
   final String unitName;
   final int ratePaisa;
   final int discountPaisa;
+  final String? customTag;
+  final Map<String, String> customFields;
 
   int get totalPaisa => _roundMoney(quantityMicros, ratePaisa) - discountPaisa;
+  String get description => [
+    productName,
+    if (customTag != null && customTag!.trim().isNotEmpty) customTag!.trim(),
+    for (final entry in customFields.entries)
+      if (entry.value.trim().isNotEmpty) '${entry.key}: ${entry.value.trim()}',
+  ].join('\n');
 }
 
 class InvoicePdfDocument {
@@ -124,6 +134,7 @@ class InvoicePdfService {
             child: _stamp(
               profile: profile,
               stampImage: stampImage,
+              invoice: invoice,
               city: city is String ? city : null,
               phone: phone is String ? phone : null,
               status:
@@ -434,7 +445,7 @@ class InvoicePdfService {
             ),
           ),
           children: [
-            _cell(line.productName, fontSize, thermal),
+            _cell(line.description, fontSize, thermal),
             _cell(_quantity(line.quantityMicros), fontSize, thermal),
             _cell(line.unitName, fontSize, thermal),
             _cell(
@@ -637,6 +648,7 @@ class InvoicePdfService {
   pw.Widget _stamp({
     required LocalBusinessProfileData profile,
     required pw.MemoryImage? stampImage,
+    required InvoicePdfDocument invoice,
     required String? city,
     required String? phone,
     required String status,
@@ -678,6 +690,11 @@ class InvoicePdfService {
                 fontSize: thermal ? 7 : 9,
                 fontWeight: pw.FontWeight.bold,
               ),
+            ),
+            pw.Text(
+              '${invoice.customerAccountCode} · ${_dateTime(invoice.issuedAt)}',
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(color: color, fontSize: thermal ? 5 : 7),
             ),
             if (location.isNotEmpty)
               pw.Text(

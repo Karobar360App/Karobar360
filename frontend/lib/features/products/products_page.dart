@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/business/custom_business_config.dart';
+import '../../core/localization/app_strings.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/smart_product_icon.dart';
+import '../settings/business_profile_repository.dart';
 import 'product_repository.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
@@ -43,10 +48,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
           child: EmptyState(
             icon: Icons.storage_outlined,
             title: t('Products could not be loaded', 'سامان لوڈ نہیں ہو سکا'),
-            message: t(
-              'Error details: $error',
-              'سامان لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
-            ),
+            message: AppStrings.of(context).errorMessage(error),
           ),
         ),
         data: (allProducts) {
@@ -185,7 +187,9 @@ class _ProductCard extends StatelessWidget {
     final priceWarning =
         product.minimumSellingPricePaisa != null &&
         product.sellingPricePaisa < product.minimumSellingPricePaisa!;
-    final lowStock = product.openingStockMicros <= product.minimumStockMicros;
+    final lowStock =
+        !product.isService &&
+        product.openingStockMicros <= product.minimumStockMicros;
 
     return Card(
       child: ListTile(
@@ -211,9 +215,16 @@ class _ProductCard extends StatelessWidget {
               Text(
                 '${t('Purchase', 'خرید')}: ${_money(product.purchasePricePaisa)}  ·  ${t('Sale', 'فروخت')}: ${_money(product.sellingPricePaisa)}',
               ),
-              Text(
-                '${t('Opening stock', 'ابتدائی اسٹاک')}: ${formatScaled(product.openingStockMicros, scaleDigits: 6)} ${product.baseUnit}',
-              ),
+              if (product.isService)
+                Text(
+                  t('Service / no stock required', 'سروس / اسٹاک درکار نہیں'),
+                )
+              else
+                Text(
+                  '${t('Opening stock', 'ابتدائی اسٹاک')}: ${formatScaled(product.openingStockMicros, scaleDigits: 6)} ${product.baseUnit}',
+                ),
+              if (product.customTag != null)
+                Text('${t('Tag', 'ٹیگ')}: ${product.customTag}'),
               if (record.units.isNotEmpty)
                 Text(
                   '${t('Also sold by', 'مزید پیمائش')}: ${record.units.map((unit) => '${unit.name} = ${formatScaled(unit.baseUnitsMicros, scaleDigits: 6)} ${product.baseUnit}').join(', ')}',
@@ -297,6 +308,9 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
   late final Map<String, TextEditingController> _fields;
   late final List<_UnitEntry> _units;
   late bool _isActive;
+  late bool _isService;
+  late String? _customTag;
+  late Map<String, String> _customFieldValues;
   String? _iconName;
   bool _saving = false;
 
@@ -351,6 +365,24 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
             .toList() ??
         [];
     _isActive = p?.isActive ?? true;
+    _isService =
+        p?.isService ??
+        CustomBusinessConfig.fromPreferences(
+          ref.read(activeBusinessProfileProvider).value?.preferencesJson ??
+              '{}',
+        ).serviceNoStock;
+    _customTag = p?.customTag;
+    try {
+      final values = jsonDecode(p?.customFieldsJson ?? '{}');
+      _customFieldValues = values is Map<String, dynamic>
+          ? {
+              for (final entry in values.entries)
+                if (entry.value is String) entry.key: entry.value as String,
+            }
+          : <String, String>{};
+    } on FormatException {
+      _customFieldValues = {};
+    }
     _iconName = p?.iconName;
   }
 
@@ -367,6 +399,10 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final profile = ref.watch(activeBusinessProfileProvider).value;
+    final businessConfig = CustomBusinessConfig.fromPreferences(
+      profile?.preferencesJson ?? '{}',
+    );
     return AlertDialog(
       title: Text(
         widget.record == null
@@ -423,7 +459,67 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                 _field('barcode', t('Barcode (optional)', 'بارکوڈ (اختیاری)')),
                 _field('category', t('Category *', 'قسم')),
                 _field('brand', t('Brand (optional)', 'برانڈ (اختیاری)')),
+                if (businessConfig.brands.isNotEmpty)
+                  _configSuggestions(
+                    businessConfig.brands,
+                    'brand',
+                    t('Your brands', 'آپ کے برانڈز'),
+                  ),
+                if (businessConfig.tags.isNotEmpty)
+                  DropdownButtonFormField<String?>(
+                    key: ValueKey('product-tag-${widget.record?.product.id}'),
+                    initialValue: _customTag,
+                    decoration: InputDecoration(
+                      labelText: t('Item tag / mode', 'آئٹم ٹیگ / موڈ'),
+                    ),
+                    items: [
+                      DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text(t('No tag', 'کوئی ٹیگ نہیں')),
+                      ),
+                      for (final tag in businessConfig.tags)
+                        DropdownMenuItem(value: tag, child: Text(tag)),
+                      if (_customTag != null &&
+                          !businessConfig.tags.contains(_customTag))
+                        DropdownMenuItem(
+                          value: _customTag,
+                          child: Text(_customTag!),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _customTag = value),
+                  ),
+                for (final label in businessConfig.extraFieldLabels)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextFormField(
+                      key: ValueKey('product-extra-$label'),
+                      initialValue: _customFieldValues[label] ?? '',
+                      maxLength: 500,
+                      decoration: InputDecoration(labelText: label),
+                      onChanged: (value) => _customFieldValues[label] = value,
+                    ),
+                  ),
                 _field('description', t('Description', 'تفصیل'), maxLines: 2),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    t('Service / no stock required', 'سروس / اسٹاک درکار نہیں'),
+                  ),
+                  subtitle: Text(
+                    t(
+                      'Service sales do not reduce inventory.',
+                      'سروس کی فروخت سے اسٹاک کم نہیں ہوگا۔',
+                    ),
+                  ),
+                  value: _isService,
+                  onChanged: (value) => setState(() {
+                    _isService = value;
+                    if (value && widget.record == null) {
+                      _fields['openingStock']!.text = '0';
+                      _fields['minimumStock']!.text = '0';
+                    }
+                  }),
+                ),
                 Row(
                   children: [
                     Expanded(
@@ -458,29 +554,35 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                     'بنیادی پیمائش * (مثلاً عدد، کلو، بوری)',
                   ),
                 ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _field(
-                        'openingStock',
-                        t(
-                          'Opening stock (fixed after creation)',
-                          'ابتدائی اسٹاک',
-                        ),
-                        number: true,
-                        readOnly: widget.record != null,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _field(
-                        'minimumStock',
-                        t('Minimum stock level', 'کم از کم اسٹاک'),
-                        number: true,
-                      ),
-                    ),
-                  ],
+                _configSuggestions(
+                  businessConfig.units,
+                  'baseUnit',
+                  t('Suggested units', 'تجویز کردہ پیمائش'),
                 ),
+                if (!_isService)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _field(
+                          'openingStock',
+                          t(
+                            'Opening stock (fixed after creation)',
+                            'ابتدائی اسٹاک',
+                          ),
+                          number: true,
+                          readOnly: widget.record != null,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _field(
+                          'minimumStock',
+                          t('Minimum stock level', 'کم از کم اسٹاک'),
+                          number: true,
+                        ),
+                      ),
+                    ],
+                  ),
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -629,6 +731,31 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
     );
   }
 
+  Widget _configSuggestions(List<String> options, String field, String label) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.labelMedium),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final option in options)
+                  ActionChip(
+                    label: Text(option),
+                    onPressed: () {
+                      _fields[field]!.text = option;
+                      setState(() {});
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -661,6 +788,9 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
               ),
             )
             .toList(),
+        isService: _isService,
+        customTag: _customTag,
+        customFields: _customFieldValues,
       );
       await ref
           .read(productRepositoryProvider)

@@ -900,6 +900,7 @@ class PurchaseRepository {
         }
         return;
       }
+      await _requireProduct(productId);
       final balance = await _balance(productId);
       if (damaged && quantityDeltaMicros > 0) {
         throw const PurchaseValidationException(
@@ -1205,11 +1206,21 @@ class PurchaseRepository {
     }
   }
 
-  Future<Product> _requireProduct(String id) async =>
-      await (db.select(
-        db.products,
-      )..where((p) => p.id.equals(id))).getSingleOrNull() ??
-      (throw const PurchaseValidationException('Select an existing product.'));
+  Future<Product> _requireProduct(String id) async {
+    final product = await (db.select(
+      db.products,
+    )..where((row) => row.id.equals(id))).getSingleOrNull();
+    if (product == null) {
+      throw const PurchaseValidationException('Select an existing product.');
+    }
+    if (product.isService) {
+      throw const PurchaseValidationException(
+        'Service items do not use stock. Select a stocked product instead.',
+      );
+    }
+    return product;
+  }
+
   Future<(int, int, int)> _balance(String productId) async {
     final rows = await (db.select(
       db.stockMovements,

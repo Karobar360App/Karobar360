@@ -40,6 +40,8 @@ void main() {
           quantityMicros: 2000000,
           unitName: 'Bag',
           ratePaisa: 12000,
+          customTag: 'Warranty',
+          customFields: {'IMEI / Serial': 'SN-12345'},
         ),
       ],
       subtotalPaisa: 24000,
@@ -57,6 +59,10 @@ void main() {
       thermal: true,
     );
 
+    expect(
+      invoice.lines.single.description,
+      'Rice\nWarranty\nIMEI / Serial: SN-12345',
+    );
     expect(utf8.decode(bytes.take(5).toList()), '%PDF-');
     expect(bytes.length, greaterThan(1000));
     expect(utf8.decode(thermalBytes.take(5).toList()), '%PDF-');

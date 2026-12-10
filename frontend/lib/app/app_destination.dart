@@ -18,4 +18,6 @@ enum AppDestination {
   final IconData selectedIcon;
 
   static List<AppDestination> get all => values;
+  static const primary = [dashboard, sales, customers, stock, settings];
+  static const secondary = [suppliers, purchases, khata, payments, reports];
 }

@@ -22,15 +22,15 @@ class BusinessStartupGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(dailySafetyBackupProvider, (previous, next) {
       next.whenOrNull(
-        error: (error, _) {
+        error: (_, _) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!context.mounted) return;
             ScaffoldMessenger.maybeOf(context)?.showSnackBar(
               SnackBar(
                 content: Text(
                   isUrdu
-                      ? 'روزانہ بیک اپ نہیں بن سکا: $error'
-                      : 'Could not create daily safety backup: $error',
+                      ? 'روزانہ بیک اپ نہیں بن سکا۔'
+                      : 'Could not create the daily backup. Try again later.',
                 ),
               ),
             );
@@ -53,14 +53,14 @@ class BusinessStartupGate extends ConsumerWidget {
         .when(
           loading: () =>
               const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (error, _) => Scaffold(
+          error: (_, _) => Scaffold(
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   isUrdu
                       ? 'کاروبار کی تفصیل لوڈ نہیں ہو سکی۔ دوبارہ کوشش کریں۔'
-                      : 'Could not load local business profiles: $error',
+                      : 'Could not load business details. Restart the app and try again.',
                 ),
               ),
             ),

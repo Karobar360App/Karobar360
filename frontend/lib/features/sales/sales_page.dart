@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
@@ -5,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/business/custom_business_config.dart';
 import '../../core/security/app_lock_service.dart';
 import '../account_codes.dart';
 import '../customers/customer_repository.dart';
@@ -17,8 +20,15 @@ import 'invoice_pdf_service.dart';
 import 'sales_repository.dart';
 
 class SalesPage extends ConsumerStatefulWidget {
-  const SalesPage({required this.isUrdu, super.key});
+  const SalesPage({
+    required this.isUrdu,
+    this.startQuickSale = false,
+    this.onQuickSaleLaunchHandled,
+    super.key,
+  });
   final bool isUrdu;
+  final bool startQuickSale;
+  final VoidCallback? onQuickSaleLaunchHandled;
 
   @override
   ConsumerState<SalesPage> createState() => _SalesPageState();
@@ -31,6 +41,18 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   String t(String en, String ur) => isUrdu ? ur : en;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.startQuickSale) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        widget.onQuickSaleLaunchHandled?.call();
+        _quickCashSale(context, ref);
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
@@ -40,10 +62,24 @@ class _SalesPageState extends ConsumerState<SalesPage> {
   Widget build(BuildContext context) => DefaultTabController(
     length: 2,
     child: Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _newOrder(context, ref),
-        icon: const Icon(Icons.add_shopping_cart),
-        label: Text(t('New order', 'نیا آرڈر')),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: 'quick-cash-sale',
+            onPressed: () => _quickCashSale(context, ref),
+            icon: const Icon(Icons.point_of_sale),
+            label: Text(t('Quick Cash Sale / نقد کاؤنٹر بل', 'نقد کاؤنٹر بل')),
+          ),
+          const SizedBox(height: 10),
+          FloatingActionButton.extended(
+            heroTag: 'new-sales-order',
+            onPressed: () => _newOrder(context, ref),
+            icon: const Icon(Icons.add_shopping_cart),
+            label: Text(t('New order', 'نیا آرڈر')),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -103,6 +139,194 @@ class _SalesPageState extends ConsumerState<SalesPage> {
             idempotencyKey:
                 'sales-order-${DateTime.now().microsecondsSinceEpoch}',
           );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
+      }
+    }
+  }
+
+  Future<void> _quickCashSale(BuildContext context, WidgetRef ref) async {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    ({String name, String phone})? details;
+    try {
+      details = await showDialog<({String name, String phone})>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(t('Walk-in cash customer', 'نقد گاہک')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: InputDecoration(
+                  labelText: t(
+                    'Customer name · optional',
+                    'گاہک کا نام · اختیاری',
+                  ),
+                ),
+              ),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: t('Phone · optional', 'فون · اختیاری'),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(t('Cancel', 'منسوخ')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, (
+                name: name.text.trim(),
+                phone: phone.text.trim(),
+              )),
+              child: Text(t('Continue', 'جاری رکھیں')),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      name.dispose();
+      phone.dispose();
+    }
+    if (details == null || !context.mounted) return;
+
+    try {
+      final db = ref.read(localDatabaseProvider);
+      final customerName = details.name.isEmpty
+          ? 'Walk-in Cash Customer / نقد گاہک'
+          : details.name;
+      final phoneValue = details.phone.isEmpty ? null : details.phone;
+      final candidates = await (db.select(
+        db.customers,
+      )..where((row) => row.isActive.equals(true))).get();
+      var customer = candidates
+          .where(
+            (row) => row.shopName == customerName && row.phone == phoneValue,
+          )
+          .firstOrNull;
+      if (customer == null) {
+        await CustomerRepository(db).save(
+          CustomerDraft(
+            shopName: customerName,
+            contactName: null,
+            phone: phoneValue,
+            address: null,
+            market: null,
+            creditLimitPaisa: null,
+            notes: 'Walk-in cash sale',
+            isActive: true,
+          ),
+        );
+        final updated = await (db.select(
+          db.customers,
+        )..where((row) => row.isActive.equals(true))).get();
+        customer = updated
+            .where(
+              (row) => row.shopName == customerName && row.phone == phoneValue,
+            )
+            .firstOrNull;
+      }
+      if (customer == null) {
+        throw StateError('Walk-in customer could not be saved.');
+      }
+
+      final products = await ref.read(productsProvider.future);
+      if (!context.mounted) return;
+      final draft = await showDialog<SalesOrderDraft>(
+        context: context,
+        builder: (_) => _OrderForm(
+          isUrdu: isUrdu,
+          customers: [customer!],
+          products: products.where((p) => p.product.isActive).toList(),
+          repository: ref.read(salesRepositoryProvider),
+          initialCustomerId: customer.id,
+          quickCash: true,
+        ),
+      );
+      if (draft == null || !context.mounted) return;
+
+      final repository = ref.read(salesRepositoryProvider);
+      final orderId = await repository.createOrder(
+        draft,
+        idempotencyKey:
+            'walk-in-order-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      final orderItems = await repository.orderItems(orderId);
+      final order = await (db.select(
+        db.salesOrders,
+      )..where((row) => row.id.equals(orderId))).getSingle();
+      final totalPaisa =
+          orderItems.fold<int>(
+            0,
+            (sum, item) =>
+                sum +
+                ((item.quantityMicros * item.ratePaisa + quantityScale ~/ 2) ~/
+                    quantityScale) -
+                item.discountPaisa,
+          ) -
+          order.discountPaisa;
+      final deliveryId = await repository.postDelivery(
+        DeliveryDraft(
+          orderId: orderId,
+          quantitiesByOrderItem: {
+            for (final item in orderItems) item.id: item.quantityMicros,
+          },
+          cashReceivedPaisa: totalPaisa,
+          notes: 'Walk-in cash sale',
+        ),
+        idempotencyKey:
+            'walk-in-delivery-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      final invoice = await (db.select(
+        db.salesInvoices,
+      )..where((row) => row.deliveryId.equals(deliveryId))).getSingleOrNull();
+      if (invoice == null) {
+        throw StateError('The walk-in cash receipt could not be found.');
+      }
+      if (!context.mounted) return;
+      final output = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(t('Cash sale posted', 'نقد فروخت محفوظ ہو گئی')),
+          content: Text(
+            t(
+              'The cash receipt is ready. Print/share it now, or undo this sale.',
+              'رسید تیار ہے۔ ابھی پرنٹ/شیئر کریں یا فروخت واپس کریں۔',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(t('Close', 'بند کریں')),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'undo'),
+              icon: const Icon(Icons.undo),
+              label: Text(t('Undo', 'واپس کریں')),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'print'),
+              icon: const Icon(Icons.print_outlined),
+              label: Text(t('Print / Share', 'پرنٹ / شیئر')),
+            ),
+          ],
+        ),
+      );
+      if (!context.mounted) return;
+      if (output == 'undo') {
+        await _undoPostedInvoice(context, ref, invoice.id, isUrdu);
+      } else if (output == 'print') {
+        await _printInvoice(context, ref, invoice);
+      }
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1019,25 +1243,32 @@ Future<void> _undoPostedInvoice(
   }
 }
 
-class _OrderForm extends StatefulWidget {
+class _OrderForm extends ConsumerStatefulWidget {
   const _OrderForm({
     required this.isUrdu,
     required this.customers,
     required this.products,
     required this.repository,
+    this.initialCustomerId,
+    this.quickCash = false,
   });
   final bool isUrdu;
   final List<Customer> customers;
   final List<ProductRecord> products;
   final SalesRepository repository;
+  final String? initialCustomerId;
+  final bool quickCash;
   @override
-  State<_OrderForm> createState() => _OrderFormState();
+  ConsumerState<_OrderForm> createState() => _OrderFormState();
 }
 
-class _OrderFormState extends State<_OrderForm> {
+class _OrderFormState extends ConsumerState<_OrderForm> {
   String? customerId;
   String? productId;
   String? unitName;
+  String? customTag;
+  Map<String, String> customFieldValues = {};
+  final Map<String, TextEditingController> _customFieldControllers = {};
   final quantity = TextEditingController();
   final discount = TextEditingController(text: '0');
   final advance = TextEditingController(text: '0');
@@ -1045,6 +1276,13 @@ class _OrderFormState extends State<_OrderForm> {
   String t(String en, String ur) => widget.isUrdu ? ur : en;
   ProductRecord? get product =>
       widget.products.where((p) => p.product.id == productId).firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    customerId = widget.initialCustomerId;
+  }
+
   List<({String name, int factor})> get units => product == null
       ? []
       : [
@@ -1057,37 +1295,55 @@ class _OrderFormState extends State<_OrderForm> {
     quantity.dispose();
     discount.dispose();
     advance.dispose();
+    for (final controller in _customFieldControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final profile = ref.watch(activeBusinessProfileProvider).value;
+    final businessConfig = CustomBusinessConfig.fromPreferences(
+      profile?.preferencesJson ?? '{}',
+    );
+    for (final label in businessConfig.extraFieldLabels) {
+      _customFieldControllers.putIfAbsent(
+        label,
+        () => TextEditingController(text: customFieldValues[label] ?? ''),
+      );
+    }
     final customerCodes = accountCodesById(
       widget.customers.map((customer) => customer.id),
       prefix: 'C',
     );
     return AlertDialog(
-      title: Text(t('Create sales order', 'سیلز آرڈر بنائیں')),
+      title: Text(
+        widget.quickCash
+            ? t('Quick cash sale', 'فوری نقد فروخت')
+            : t('Create sales order', 'سیلز آرڈر بنائیں'),
+      ),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              DropdownButtonFormField<String>(
-                initialValue: customerId,
-                decoration: InputDecoration(
-                  labelText: t('Customer / shop', 'کسٹمر / دکان'),
+              if (!widget.quickCash)
+                DropdownButtonFormField<String>(
+                  initialValue: customerId,
+                  decoration: InputDecoration(
+                    labelText: t('Customer / shop', 'کسٹمر / دکان'),
+                  ),
+                  items: [
+                    for (final c in widget.customers)
+                      DropdownMenuItem(
+                        value: c.id,
+                        child: Text('${customerCodes[c.id]} · ${c.shopName}'),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => customerId = v),
                 ),
-                items: [
-                  for (final c in widget.customers)
-                    DropdownMenuItem(
-                      value: c.id,
-                      child: Text('${customerCodes[c.id]} · ${c.shopName}'),
-                    ),
-                ],
-                onChanged: (v) => setState(() => customerId = v),
-              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: productId,
@@ -1113,13 +1369,62 @@ class _OrderFormState extends State<_OrderForm> {
                 ],
                 onChanged: (v) => setState(() {
                   productId = v;
-                  unitName = widget.products
+                  final selected = widget.products
                       .where((p) => p.product.id == v)
-                      .firstOrNull
-                      ?.product
-                      .baseUnit;
+                      .firstOrNull;
+                  unitName = selected?.product.baseUnit;
+                  customTag = selected?.product.customTag;
+                  customFieldValues = _decodeCustomFields(
+                    selected?.product.customFieldsJson ?? '{}',
+                  );
+                  for (final controller in _customFieldControllers.values) {
+                    controller.dispose();
+                  }
+                  _customFieldControllers
+                    ..clear()
+                    ..addEntries(
+                      businessConfig.extraFieldLabels.map(
+                        (label) => MapEntry(
+                          label,
+                          TextEditingController(
+                            text: customFieldValues[label] ?? '',
+                          ),
+                        ),
+                      ),
+                    );
                 }),
               ),
+              if (businessConfig.tags.isNotEmpty)
+                DropdownButtonFormField<String?>(
+                  key: ValueKey('sale-tag-$productId'),
+                  initialValue: customTag ?? '',
+                  decoration: InputDecoration(
+                    labelText: t('Item tag / mode', 'آئٹم ٹیگ / موڈ'),
+                  ),
+                  items: [
+                    DropdownMenuItem<String?>(
+                      value: '',
+                      child: Text(t('No tag', 'کوئی ٹیگ نہیں')),
+                    ),
+                    for (final tag in businessConfig.tags)
+                      DropdownMenuItem(value: tag, child: Text(tag)),
+                    if (customTag != null &&
+                        !businessConfig.tags.contains(customTag))
+                      DropdownMenuItem(
+                        value: customTag,
+                        child: Text(customTag!),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => customTag = value ?? ''),
+                ),
+              for (final label in businessConfig.extraFieldLabels)
+                TextField(
+                  key: ValueKey('sale-extra-$productId-$label'),
+                  controller: _customFieldControllers[label],
+                  maxLength: 500,
+                  decoration: InputDecoration(labelText: label),
+                  onChanged: (value) => customFieldValues[label] = value,
+                ),
               if (units.isNotEmpty)
                 DropdownButtonFormField<String>(
                   initialValue: units.any((u) => u.name == unitName)
@@ -1179,7 +1484,20 @@ class _OrderFormState extends State<_OrderForm> {
                     '${line.unitName} · ${_qty(line.quantityMicros)}',
                   ),
                   subtitle: Text(
-                    '${widget.products.where((p) => p.product.id == line.productId).firstOrNull?.product.name ?? line.productId} · ${t('rate', 'ریٹ')} ${_money(line.ratePaisa ?? 0, widget.isUrdu)}',
+                    [
+                      widget.products
+                              .where((p) => p.product.id == line.productId)
+                              .firstOrNull
+                              ?.product
+                              .name ??
+                          line.productId,
+                      if (line.customTag != null && line.customTag!.isNotEmpty)
+                        line.customTag!,
+                      for (final entry in line.customFields.entries)
+                        if (entry.value.isNotEmpty)
+                          '${entry.key}: ${entry.value}',
+                      '${t('rate', 'ریٹ')} ${_money(line.ratePaisa ?? 0, widget.isUrdu)}',
+                    ].join(' · '),
                   ),
                 ),
               TextField(
@@ -1218,22 +1536,23 @@ class _OrderFormState extends State<_OrderForm> {
           onPressed: () => Navigator.pop(context),
           child: Text(t('Cancel', 'منسوخ')),
         ),
-        OutlinedButton(
-          onPressed: () {
-            if (customerId == null || lines.isEmpty) return;
-            Navigator.pop(
-              context,
-              SalesOrderDraft(
-                customerId: customerId!,
-                lines: lines,
-                discountPaisa: _scaled(discount.text, 2) ?? 0,
-                advancePaisa: _scaled(advance.text, 2) ?? 0,
-                isDraft: true,
-              ),
-            );
-          },
-          child: Text(t('Save draft', 'مسودہ محفوظ کریں')),
-        ),
+        if (!widget.quickCash)
+          OutlinedButton(
+            onPressed: () {
+              if (customerId == null || lines.isEmpty) return;
+              Navigator.pop(
+                context,
+                SalesOrderDraft(
+                  customerId: customerId!,
+                  lines: lines,
+                  discountPaisa: _scaled(discount.text, 2) ?? 0,
+                  advancePaisa: _scaled(advance.text, 2) ?? 0,
+                  isDraft: true,
+                ),
+              );
+            },
+            child: Text(t('Save draft', 'مسودہ محفوظ کریں')),
+          ),
         FilledButton(
           onPressed: () {
             if (customerId == null || lines.isEmpty) return;
@@ -1247,7 +1566,11 @@ class _OrderFormState extends State<_OrderForm> {
               ),
             );
           },
-          child: Text(t('Save order', 'آرڈر محفوظ کریں')),
+          child: Text(
+            widget.quickCash
+                ? t('Post cash sale', 'نقد فروخت محفوظ کریں')
+                : t('Save order', 'آرڈر محفوظ کریں'),
+          ),
         ),
       ],
     );
@@ -1271,6 +1594,8 @@ class _OrderFormState extends State<_OrderForm> {
           unitFactorMicros: units.firstWhere((u) => u.name == unitName).factor,
           quantityMicros: qty,
           ratePaisa: quote.pricePaisa,
+          customTag: customTag ?? '',
+          customFields: Map<String, String>.from(customFieldValues),
         ),
       );
       quantity.clear();
@@ -1288,6 +1613,21 @@ class _OrderFormState extends State<_OrderForm> {
       );
     }
   }
+}
+
+Map<String, String> _decodeCustomFields(String json) {
+  try {
+    final decoded = jsonDecode(json);
+    if (decoded is Map<String, dynamic>) {
+      return {
+        for (final entry in decoded.entries)
+          if (entry.value is String) entry.key: entry.value as String,
+      };
+    }
+  } on FormatException {
+    return const {};
+  }
+  return const {};
 }
 
 int? _scaled(String value, int digits) {
@@ -1372,6 +1712,8 @@ Future<void> _printInvoice(
           unitName: item.unitName,
           ratePaisa: item.ratePaisa,
           discountPaisa: item.discountPaisa,
+          customTag: item.customTag,
+          customFields: _decodeCustomFields(item.customFieldsJson),
         ),
     ];
     await _chooseInvoiceOutput(
@@ -1440,6 +1782,8 @@ Future<void> _printOrder(
           unitName: item.unitName,
           ratePaisa: item.ratePaisa,
           discountPaisa: item.discountPaisa,
+          customTag: item.customTag,
+          customFields: _decodeCustomFields(item.customFieldsJson),
         ),
     ];
     final subtotal = lines.fold<int>(

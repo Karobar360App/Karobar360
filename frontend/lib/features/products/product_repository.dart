@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart';
 
@@ -43,6 +45,9 @@ class ProductDraft {
     required this.minimumStockMicros,
     required this.isActive,
     required this.units,
+    this.isService = false,
+    this.customTag,
+    this.customFields = const {},
   });
 
   final String name;
@@ -60,6 +65,9 @@ class ProductDraft {
   final int minimumStockMicros;
   final bool isActive;
   final List<ProductUnitValue> units;
+  final bool isService;
+  final String? customTag;
+  final Map<String, String> customFields;
 }
 
 class ProductRepository {
@@ -115,6 +123,25 @@ class ProductRepository {
           'Opening stock cannot be changed after creation. Record a stock adjustment instead.',
         );
       }
+      if (draft.isService) {
+        if (existing == null && draft.openingStockMicros != 0) {
+          throw const ProductValidationException(
+            'Service items cannot have opening stock.',
+          );
+        }
+        final movements = await (_database.select(
+          _database.stockMovements,
+        )..where((movement) => movement.productId.equals(productId))).get();
+        final currentStock = movements.fold<int>(
+          0,
+          (quantity, movement) => quantity + movement.quantityDeltaMicros,
+        );
+        if (currentStock != 0) {
+          throw const ProductValidationException(
+            'A product with on-hand stock cannot be changed to a service item.',
+          );
+        }
+      }
       final productsWithSku =
           await (_database.select(_database.products)..where(
                 (product) =>
@@ -148,6 +175,9 @@ class ProductRepository {
               brand: Value(_optional(draft.brand)),
               description: Value(_optional(draft.description)),
               iconName: Value(_optional(draft.iconName)),
+              isService: Value(draft.isService),
+              customTag: Value(_optional(draft.customTag)),
+              customFieldsJson: Value(jsonEncode(draft.customFields)),
               purchasePricePaisa: draft.purchasePricePaisa,
               sellingPricePaisa: draft.sellingPricePaisa,
               minimumSellingPricePaisa: Value(draft.minimumSellingPricePaisa),
@@ -277,6 +307,18 @@ class ProductRepository {
         draft.minimumStockMicros < 0) {
       throw const ProductValidationException(
         'Prices and stock quantities cannot be negative.',
+      );
+    }
+    if ((draft.customTag?.trim().length ?? 0) > 100 ||
+        draft.customFields.length > 2 ||
+        draft.customFields.entries.any(
+          (entry) =>
+              entry.key.trim().isEmpty ||
+              entry.key.trim().length > 80 ||
+              entry.value.length > 500,
+        )) {
+      throw const ProductValidationException(
+        'Use at most two custom fields with labels up to 80 and values up to 500 characters.',
       );
     }
     final names = <String>{draft.baseUnit.trim().toLowerCase()};

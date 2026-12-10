@@ -62,14 +62,13 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-              ),
+              Text(title, style: Theme.of(context).textTheme.headlineSmall),
               FilledButton.icon(
                 onPressed: () => _newOrder(
                   context,
@@ -79,7 +78,6 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                 icon: const Icon(Icons.playlist_add),
                 label: Text(ur ? 'آرڈر بنائیں' : 'New order'),
               ),
-              const SizedBox(width: 8),
               FilledButton.icon(
                 onPressed: () => _newReceipt(
                   context,
@@ -1135,7 +1133,7 @@ class StockAndProductsPage extends StatelessWidget {
   final bool isUrdu;
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 2,
+    length: 3,
     initialIndex: 1,
     child: Column(
       children: [
@@ -1143,6 +1141,7 @@ class StockAndProductsPage extends StatelessWidget {
           tabs: [
             Tab(text: isUrdu ? 'اسٹاک' : 'Stock'),
             Tab(text: isUrdu ? 'مصنوعات' : 'Products'),
+            Tab(text: isUrdu ? 'خریداری' : 'Purchases'),
           ],
         ),
         Expanded(
@@ -1150,6 +1149,7 @@ class StockAndProductsPage extends StatelessWidget {
             children: [
               InventoryPage(isUrdu: isUrdu),
               ProductsPage(isUrdu: isUrdu),
+              PurchasesPage(isUrdu: isUrdu),
             ],
           ),
         ),

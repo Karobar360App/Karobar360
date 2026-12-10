@@ -39,6 +39,9 @@ class Products extends Table {
   TextColumn get brand => text().nullable()();
   TextColumn get description => text().nullable()();
   TextColumn get iconName => text().nullable()();
+  BoolColumn get isService => boolean().withDefault(const Constant(false))();
+  TextColumn get customTag => text().nullable()();
+  TextColumn get customFieldsJson => text().withDefault(const Constant('{}'))();
   IntColumn get purchasePricePaisa => integer()();
   IntColumn get sellingPricePaisa => integer()();
   IntColumn get minimumSellingPricePaisa => integer().nullable()();
@@ -372,6 +375,8 @@ class SalesOrderItems extends Table {
   IntColumn get ratePaisa => integer()();
   IntColumn get discountPaisa => integer().withDefault(const Constant(0))();
   IntColumn get minimumPricePaisa => integer().nullable()();
+  TextColumn get customTag => text().nullable()();
+  TextColumn get customFieldsJson => text().withDefault(const Constant('{}'))();
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -432,6 +437,8 @@ class SalesInvoiceItems extends Table {
   IntColumn get ratePaisa => integer()();
   IntColumn get discountPaisa => integer()();
   IntColumn get costSnapshotPaisa => integer()();
+  TextColumn get customTag => text().nullable()();
+  TextColumn get customFieldsJson => text().withDefault(const Constant('{}'))();
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -601,7 +608,7 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -778,6 +785,18 @@ class LocalDatabase extends _$LocalDatabase {
       if (from < 10) {
         await m.addColumn(salesInvoices, salesInvoices.dueDate);
         await m.addColumn(purchaseReceipts, purchaseReceipts.dueDate);
+      }
+      if (from < 11) {
+        await m.addColumn(products, products.isService);
+        await m.addColumn(products, products.customTag);
+        await m.addColumn(products, products.customFieldsJson);
+        await m.addColumn(salesOrderItems, salesOrderItems.customTag);
+        await m.addColumn(salesOrderItems, salesOrderItems.customFieldsJson);
+        await m.addColumn(salesInvoiceItems, salesInvoiceItems.customTag);
+        await m.addColumn(
+          salesInvoiceItems,
+          salesInvoiceItems.customFieldsJson,
+        );
       }
     },
     beforeOpen: (details) async {

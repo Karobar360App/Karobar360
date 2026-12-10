@@ -53,7 +53,161 @@ class _VersionNineDatabase extends LocalDatabase {
   int get schemaVersion => 9;
 }
 
+class _VersionTenDatabase extends LocalDatabase {
+  _VersionTenDatabase(super.executor);
+  @override
+  int get schemaVersion => 10;
+}
+
 void main() {
+  test(
+    'v10 custom item migration preserves products and posted invoice lines',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'saeed-v11-migration-',
+      );
+      final file = File('${directory.path}${Platform.pathSeparator}v10.sqlite');
+      final timestamp = DateTime.utc(2026, 12, 1);
+      final legacy = _VersionTenDatabase(NativeDatabase(file));
+      await CustomerRepository(legacy).save(
+        const CustomerDraft(
+          shopName: 'Saved customer',
+          contactName: null,
+          phone: null,
+          address: null,
+          market: null,
+          creditLimitPaisa: null,
+          notes: null,
+          isActive: true,
+        ),
+      );
+      final customer = await legacy.select(legacy.customers).getSingle();
+      await legacy
+          .into(legacy.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'legacy-product',
+              name: 'Saved product',
+              sku: 'LEGACY-1',
+              purchasePricePaisa: 2500,
+              sellingPricePaisa: 5000,
+              baseUnit: 'Piece',
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.salesOrders)
+          .insert(
+            SalesOrdersCompanion.insert(
+              id: 'legacy-order',
+              number: 'SO-LEGACY',
+              customerId: customer.id,
+              orderedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.salesOrderItems)
+          .insert(
+            SalesOrderItemsCompanion.insert(
+              id: 'legacy-order-item',
+              orderId: 'legacy-order',
+              productId: 'legacy-product',
+              unitName: 'Piece',
+              unitFactorMicros: quantityScale,
+              quantityMicros: quantityScale,
+              ratePaisa: 5000,
+            ),
+          );
+      await legacy
+          .into(legacy.salesDeliveries)
+          .insert(
+            SalesDeliveriesCompanion.insert(
+              id: 'legacy-delivery',
+              number: 'DC-LEGACY',
+              orderId: 'legacy-order',
+              customerId: customer.id,
+              deliveredAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.salesInvoices)
+          .insert(
+            SalesInvoicesCompanion.insert(
+              id: 'legacy-invoice',
+              number: 'SI-LEGACY',
+              deliveryId: 'legacy-delivery',
+              orderId: 'legacy-order',
+              customerId: customer.id,
+              subtotalPaisa: 5000,
+              discountPaisa: 0,
+              totalPaisa: 5000,
+              cashReceivedPaisa: 5000,
+              advanceAppliedPaisa: 0,
+              invoicedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.salesInvoiceItems)
+          .insert(
+            SalesInvoiceItemsCompanion.insert(
+              id: 'legacy-invoice-item',
+              invoiceId: 'legacy-invoice',
+              orderItemId: 'legacy-order-item',
+              productId: 'legacy-product',
+              unitName: 'Piece',
+              unitFactorMicros: quantityScale,
+              quantityMicros: quantityScale,
+              baseQuantityMicros: quantityScale,
+              ratePaisa: 5000,
+              discountPaisa: 0,
+              costSnapshotPaisa: 2500,
+            ),
+          );
+
+      for (final column in [
+        'products.is_service',
+        'products.custom_tag',
+        'products.custom_fields_json',
+        'sales_order_items.custom_tag',
+        'sales_order_items.custom_fields_json',
+        'sales_invoice_items.custom_tag',
+        'sales_invoice_items.custom_fields_json',
+      ]) {
+        final parts = column.split('.');
+        await legacy.customStatement(
+          'ALTER TABLE ${parts[0]} DROP COLUMN ${parts[1]}',
+        );
+      }
+      await legacy.close();
+
+      final upgraded = LocalDatabase(NativeDatabase(file));
+      try {
+        final product = await upgraded.select(upgraded.products).getSingle();
+        final orderItem = await upgraded
+            .select(upgraded.salesOrderItems)
+            .getSingle();
+        final invoiceItem = await upgraded
+            .select(upgraded.salesInvoiceItems)
+            .getSingle();
+
+        expect(product.name, 'Saved product');
+        expect(product.isService, isFalse);
+        expect(product.customTag, null);
+        expect(product.customFieldsJson, '{}');
+        expect(orderItem.ratePaisa, 5000);
+        expect(orderItem.customTag, null);
+        expect(orderItem.customFieldsJson, '{}');
+        expect(invoiceItem.costSnapshotPaisa, 2500);
+        expect(invoiceItem.customTag, null);
+        expect(invoiceItem.customFieldsJson, '{}');
+      } finally {
+        await upgraded.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+
   test(
     'v9 due-date migration preserves existing invoice and receipt balances',
     () async {
@@ -171,6 +325,20 @@ void main() {
       await legacy.customStatement(
         'ALTER TABLE purchase_receipts DROP COLUMN due_date',
       );
+      for (final column in [
+        'products.is_service',
+        'products.custom_tag',
+        'products.custom_fields_json',
+        'sales_order_items.custom_tag',
+        'sales_order_items.custom_fields_json',
+        'sales_invoice_items.custom_tag',
+        'sales_invoice_items.custom_fields_json',
+      ]) {
+        final parts = column.split('.');
+        await legacy.customStatement(
+          'ALTER TABLE ${parts[0]} DROP COLUMN ${parts[1]}',
+        );
+      }
       await legacy.close();
 
       final upgraded = LocalDatabase(NativeDatabase(file));

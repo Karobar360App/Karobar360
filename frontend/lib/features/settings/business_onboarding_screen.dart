@@ -1,9 +1,11 @@
 import 'package:file_selector/file_selector.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_providers.dart';
+import '../../core/business/custom_business_config.dart';
 import '../../shared/widgets/business_identity_widgets.dart';
 import 'business_profile_repository.dart';
 
@@ -37,6 +39,7 @@ class _BusinessOnboardingScreenState
   Uint8List? _logo;
   String _theme = 'emerald';
   bool _saving = false;
+  CustomBusinessConfig _businessConfig = const CustomBusinessConfig();
 
   bool get _ur => widget.isUrdu;
 
@@ -80,12 +83,12 @@ class _BusinessOnboardingScreenState
         return;
       }
       setState(() => _logo = bytes);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         _message(
           _ur
               ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔'
-              : 'Could not open image: $error',
+              : 'Could not open the image. Choose a PNG or JPEG and try again.',
         );
       }
     }
@@ -109,7 +112,11 @@ class _BusinessOnboardingScreenState
               currencyCode: _currency.text,
               timezone: 'Asia/Karachi',
               language: _ur ? 'ur' : 'en',
-              preferencesJson: '{}',
+              preferencesJson: jsonEncode({
+                'customBusinessConfig': _businessConfig.toJson(
+                  businessTitle: _name.text,
+                ),
+              }),
               logoData: _logo,
               stampData: null,
               brandColorArgb: _themes[_theme]!.$2,
@@ -188,6 +195,12 @@ class _BusinessOnboardingScreenState
                     required: true,
                     maxLength: 160,
                     onChanged: (_) => setState(() {}),
+                  ),
+                  CustomBusinessConfigEditor(
+                    key: const Key('custom-business-config'),
+                    initialValue: _businessConfig,
+                    isUrdu: _ur,
+                    onChanged: (value) => _businessConfig = value,
                   ),
                   const SizedBox(height: 16),
                   _field(

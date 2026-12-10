@@ -1,4 +1,5 @@
 import 'package:file_selector/file_selector.dart';
+import 'dart:convert';
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,8 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart'
     show SharePlus, ShareParams, ShareResultStatus;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/backup/local_backup_service.dart';
+import '../../core/business/custom_business_config.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
@@ -102,6 +105,8 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   Uint8List? _stamp;
   bool _saving = false;
   bool _removePin = false;
+  late CustomBusinessConfig _businessConfig =
+      CustomBusinessConfig.fromPreferences(widget.profile.preferencesJson);
 
   bool get _ur => widget.isUrdu;
 
@@ -147,12 +152,45 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
         return;
       }
       setState(() => logo ? _logo = bytes : _stamp = bytes);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         _message(
           _ur
               ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔'
-              : 'Could not open image: $error',
+              : 'Could not open the image. Choose a PNG or JPEG and try again.',
+        );
+      }
+    }
+  }
+
+  Future<void> _openFeedback() async {
+    final uri = Uri.https('wa.me', '/923188686688');
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        _message(
+          _ur
+              ? 'واٹس ایپ نہیں کھل سکا۔ دوبارہ کوشش کریں۔'
+              : 'WhatsApp could not be opened. Please try again.',
+        );
+      }
+    } on PlatformException {
+      if (mounted) {
+        _message(
+          _ur
+              ? 'واٹس ایپ نہیں کھل سکا۔ دوبارہ کوشش کریں۔'
+              : 'WhatsApp could not be opened. Please try again.',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        _message(
+          _ur
+              ? 'واٹس ایپ نہیں کھل سکا۔ دوبارہ کوشش کریں۔'
+              : 'WhatsApp could not be opened. Please try again.',
         );
       }
     }
@@ -177,7 +215,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               currencyCode: _currency.text,
               timezone: _timezone.text,
               language: _language,
-              preferencesJson: widget.profile.preferencesJson,
+              preferencesJson: _preferencesWithBusinessConfig(),
               pin: _pin.text.isEmpty ? null : _pin.text,
               clearPin: _removePin,
               logoData: _logo,
@@ -216,6 +254,17 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   void _message(String value) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(value)));
+
+  String _preferencesWithBusinessConfig() {
+    final decoded = jsonDecode(widget.profile.preferencesJson);
+    final preferences = decoded is Map<String, dynamic>
+        ? Map<String, dynamic>.from(decoded)
+        : <String, dynamic>{};
+    preferences['customBusinessConfig'] = _businessConfig.toJson(
+      businessTitle: _name.text,
+    );
+    return jsonEncode(preferences);
+  }
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -294,6 +343,13 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                 decoration: InputDecoration(
                   labelText: _ur ? 'کاروبار کا تعارف' : 'Tagline',
                 ),
+              ),
+              const SizedBox(height: 16),
+              CustomBusinessConfigEditor(
+                key: const Key('custom-business-config'),
+                initialValue: _businessConfig,
+                isUrdu: _ur,
+                onChanged: (value) => _businessConfig = value,
               ),
               const SizedBox(height: 16),
               Wrap(
@@ -504,6 +560,43 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               _RecentActivitySection(isUrdu: _ur),
               const SizedBox(height: 24),
               _BackupDataSafetySection(isUrdu: _ur),
+              const SizedBox(height: 20),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Karobar360 v1.0',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            _ur
+                                ? 'اپنی رائے دیں'
+                                : 'Send Feedback / Share a review',
+                          ),
+                        ],
+                      ),
+                      FilledButton.icon(
+                        onPressed: _openFeedback,
+                        icon: const Icon(Icons.chat_outlined),
+                        label: Text(
+                          _ur
+                              ? 'واٹس ایپ پر رائے دیں'
+                              : 'WhatsApp Developer Feedback',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -524,7 +617,7 @@ class _RecentActivitySection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          isUrdu ? 'تبدیلیوں کا ریکارڈ' : 'Recent Activity & Audit Log',
+          isUrdu ? 'تبدیلیوں کا ریکارڈ' : 'Recent Activity',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
@@ -575,7 +668,23 @@ class _RecentActivitySection extends ConsumerWidget {
 
 String _activityLabel(AuditEvent event, bool isUrdu) {
   if (!isUrdu) {
-    return '${event.entityType.replaceAll('_', ' ')} · ${event.action.replaceAll('_', ' ')}';
+    final entity = switch (event.entityType) {
+      'sales_invoice' => 'Sale',
+      'purchase_receipt' => 'Purchase',
+      'customer_payment' => 'Customer payment',
+      'supplier_payment' => 'Supplier payment',
+      'financial_entry' => 'Cashbook entry',
+      'backup' => 'Backup',
+      _ => 'Record',
+    };
+    final action = switch (event.action) {
+      'posted' => 'saved',
+      'reversed' => 'undone',
+      'created' => 'created',
+      'restored' => 'restored',
+      _ => 'updated',
+    };
+    return '$entity · $action';
   }
   final action = switch (event.action) {
     'posted' => 'درج کیا گیا',
@@ -642,12 +751,12 @@ class _BackupDataSafetySectionState
           _lastBackupError = null;
         });
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(
           () => _lastBackupError = _ur
               ? 'آخری بیک اپ کی معلومات نہیں مل سکیں۔'
-              : '$error',
+              : 'The last backup time is unavailable.',
         );
       }
     }
@@ -684,10 +793,12 @@ class _BackupDataSafetySectionState
         await service.disposeExportBackup(backupPath);
       }
       await _refreshLastBackup();
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         _message(
-          _ur ? 'بیک اپ نہیں بن سکا۔' : 'Could not export backup: $error',
+          _ur
+              ? 'بیک اپ نہیں بن سکا۔'
+              : 'Could not create or share the backup. Check available storage and try again.',
         );
       }
     } finally {
@@ -758,7 +869,9 @@ class _BackupDataSafetySectionState
       ref.invalidate(localDatabaseProvider);
       if (mounted) {
         _message(
-          _ur ? 'بیک اپ بحال نہیں ہو سکا۔' : 'Could not restore backup: $error',
+          _ur
+              ? 'بیک اپ بحال نہیں ہو سکا۔'
+              : 'Could not restore the backup. Check that the selected file is valid.',
         );
       }
     } finally {
@@ -905,10 +1018,10 @@ class _LocalBusinessAccounts extends ConsumerWidget {
         .watch(businessProfilesProvider)
         .when(
           loading: () => const LinearProgressIndicator(),
-          error: (error, _) => Text(
+          error: (_, _) => Text(
             isUrdu
                 ? 'کاروباری کھاتے لوڈ نہیں ہو سکے۔'
-                : 'Could not load local accounts: $error',
+                : 'Could not load business accounts. Please try again.',
           ),
           data: (profiles) {
             final activeId = ref.watch(activeBusinessIdProvider) ?? 'current';
@@ -918,84 +1031,92 @@ class _LocalBusinessAccounts extends ConsumerWidget {
                 ? null
                 : profiles.first.id;
 
-            return Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: selectedId,
-                    decoration: InputDecoration(
-                      labelText: isUrdu
-                          ? 'مقامی کاروباری کھاتہ'
-                          : 'Local business account',
-                    ),
-                    items: [
-                      for (final profile in profiles)
-                        DropdownMenuItem(
-                          value: profile.id,
-                          child: Text(
-                            profile.name,
-                            overflow: TextOverflow.ellipsis,
+            return LayoutBuilder(
+              builder: (context, constraints) => Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: constraints.maxWidth < 480
+                        ? constraints.maxWidth
+                        : 340,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedId,
+                      decoration: InputDecoration(
+                        labelText: isUrdu
+                            ? 'مقامی کاروباری کھاتہ'
+                            : 'Local business account',
+                      ),
+                      items: [
+                        for (final profile in profiles)
+                          DropdownMenuItem(
+                            value: profile.id,
+                            child: Text(
+                              profile.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                    ],
-                    onChanged: (id) async {
-                      if (id == null || id == selectedId) return;
-                      final profile = profiles.firstWhere(
-                        (item) => item.id == id,
-                      );
-                      final repository = ref.read(
-                        businessProfileRepositoryProvider,
-                      );
-                      if (BusinessProfileRepository.hasLocalPin(profile)) {
-                        final pin = await _requestPin(context, isUrdu);
-                        if (pin == null || !context.mounted) return;
-                        if (!await repository.verifyPin(profile, pin)) {
+                      ],
+                      onChanged: (id) async {
+                        if (id == null || id == selectedId) return;
+                        final profile = profiles.firstWhere(
+                          (item) => item.id == id,
+                        );
+                        final repository = ref.read(
+                          businessProfileRepositoryProvider,
+                        );
+                        if (BusinessProfileRepository.hasLocalPin(profile)) {
+                          final pin = await _requestPin(context, isUrdu);
+                          if (pin == null || !context.mounted) return;
+                          if (!await repository.verifyPin(profile, pin)) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isUrdu
+                                        ? 'پن یا پاس ورڈ درست نہیں۔ کھاتہ تبدیل نہیں ہوا۔'
+                                        : 'Incorrect PIN/password. Account was not switched.',
+                                  ),
+                                ),
+                              );
+                            }
+                            return;
+                          }
+                        }
+                        try {
+                          await repository.activate(profile.id);
+                          ref
+                              .read(activeBusinessIdProvider.notifier)
+                              .select(profile.id);
+                        } catch (_) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
                                   isUrdu
-                                      ? 'پن یا پاس ورڈ درست نہیں۔ کھاتہ تبدیل نہیں ہوا۔'
-                                      : 'Incorrect PIN/password. Account was not switched.',
+                                      ? 'کھاتہ تبدیل نہیں ہو سکا۔'
+                                      : 'Could not switch business account. Please try again.',
                                 ),
                               ),
                             );
                           }
-                          return;
                         }
-                      }
-                      try {
-                        await repository.activate(profile.id);
-                        ref
-                            .read(activeBusinessIdProvider.notifier)
-                            .select(profile.id);
-                      } catch (error) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                isUrdu
-                                    ? 'کھاتہ تبدیل نہیں ہو سکا۔'
-                                    : 'Could not switch account: $error',
-                              ),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => BusinessOnboardingScreen(isUrdu: isUrdu),
+                      },
                     ),
                   ),
-                  icon: const Icon(Icons.add_business_outlined),
-                  label: Text(isUrdu ? 'کاروبار شامل کریں' : 'Add business'),
-                ),
-              ],
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            BusinessOnboardingScreen(isUrdu: isUrdu),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_business_outlined),
+                    label: Text(isUrdu ? 'کاروبار شامل کریں' : 'Add business'),
+                  ),
+                ],
+              ),
             );
           },
         ),

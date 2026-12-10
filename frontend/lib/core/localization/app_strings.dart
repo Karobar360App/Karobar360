@@ -13,9 +13,9 @@ class AppStrings {
 
   String get languageNames => isUrdu ? 'اردو · انگریزی' : 'Urdu · English';
 
-  String errorMessage(Object error) => isUrdu
+  String errorMessage(Object _) => isUrdu
       ? 'عمل مکمل نہیں ہو سکا۔ معلومات دیکھ کر دوبارہ کوشش کریں۔'
-      : '$error';
+      : 'Something went wrong. Please check the information and try again.';
 
   static AppStrings of(BuildContext context) =>
       AppStrings(Localizations.localeOf(context));
@@ -24,13 +24,13 @@ class AppStrings {
     if (!isUrdu) {
       return switch (destination) {
         AppDestination.dashboard => 'Dashboard',
-        AppDestination.customers => 'Customers',
+        AppDestination.customers => 'Customers & Udhaar',
         AppDestination.suppliers => 'Suppliers',
-        AppDestination.sales => 'Sales',
+        AppDestination.sales => 'Sales & Cash Counter',
         AppDestination.purchases => 'Purchases',
-        AppDestination.khata => 'Ledger',
-        AppDestination.stock => 'Products / Stock',
-        AppDestination.payments => 'Payments',
+        AppDestination.khata => 'Cashbook & Ledger',
+        AppDestination.stock => 'Stock & Purchases',
+        AppDestination.payments => 'Cashbook & Payments',
         AppDestination.reports => 'Reports',
         AppDestination.settings => 'Settings',
       };
@@ -38,13 +38,13 @@ class AppStrings {
 
     return switch (destination) {
       AppDestination.suppliers => 'سپلائر',
-      AppDestination.dashboard => 'کاروباری خلاصہ',
-      AppDestination.customers => 'گاہک',
-      AppDestination.sales => 'فروخت',
+      AppDestination.dashboard => 'ہوم',
+      AppDestination.customers => 'گاہک و کھاتہ',
+      AppDestination.sales => 'فروخت و نقد کاؤنٹر',
       AppDestination.purchases => 'خریداری',
       AppDestination.khata => 'کھاتہ',
-      AppDestination.stock => 'سامان / ذخیرہ',
-      AppDestination.payments => 'ادائیگیاں',
+      AppDestination.stock => 'سامان و خریداری',
+      AppDestination.payments => 'نقد کتاب و ادائیگیاں',
       AppDestination.reports => 'رپورٹیں',
       AppDestination.settings => 'ترتیبات',
     };
