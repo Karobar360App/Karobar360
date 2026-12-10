@@ -1,16 +1,41 @@
-# Karobar360 Flutter client
+# Karobar360 Flutter app
 
-## Run
+This directory contains the Flutter application. See the [root README](../README.md) for product features, architecture, screenshots, platform build instructions, and beta feedback links.
 
-Run the client from this directory; no server or network connection is required:
+## Requirements
+
+- Flutter SDK with Dart matching the package constraint `^3.9.2`
+- Android SDK for Android builds
+- Visual Studio with the **Desktop development with C++** workload for Windows desktop builds
+- macOS and Xcode for iOS builds
+
+## Install and run
+
+Run these commands from `frontend/`:
 
 ```powershell
 flutter pub get
-flutter run -d chrome
+flutter run -d windows
 ```
 
-Business, inventory and financial data are stored locally in Drift/SQLite. The app has no online login, email-verification, backend, or synchronization requirement. No local records are uploaded. Preserve existing database files and use documented, verified export/backup procedures when they are implemented.
+For web, use `flutter run -d chrome`. For Android, connect a device or launch an emulator, then run `flutter devices` and `flutter run -d <device-id>`.
 
-## Local reminders and daily ayah
+## Build
 
-Unpaid sales invoices and purchase receipts can store an optional due date. The additive Drift migration leaves existing balances and records intact. Dashboard reminders use the local ledger and saved contact details; calling or opening a pre-filled WhatsApp reminder is an explicit action and hands off to the device's external app. The daily Quranic ayah collection is built into the app and changes by local calendar day without requiring a network connection.
+```powershell
+flutter build apk --release
+flutter build windows --release
+flutter build web --release
+```
+
+Build artifacts are written beneath `build/`; do not commit generated output.
+
+## Local data and tests
+
+Business profiles and operational data use Drift/SQLite on the device. Core workflows do not require a network connection. The web target uses the bundled `web/sqlite3.wasm` and `web/drift_worker.js`; local backup and restore are supported on native platforms, not in the web app.
+
+Run the Flutter tests from this directory with:
+
+```powershell
+flutter test
+```
