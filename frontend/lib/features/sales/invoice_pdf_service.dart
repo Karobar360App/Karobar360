@@ -30,6 +30,7 @@ class InvoicePdfDocument {
     required this.number,
     required this.issuedAt,
     required this.customerName,
+    this.customerAccountCode = '',
     required this.customerPhone,
     required this.lines,
     required this.subtotalPaisa,
@@ -47,6 +48,7 @@ class InvoicePdfDocument {
   final String number;
   final DateTime issuedAt;
   final String customerName;
+  final String customerAccountCode;
   final String? customerPhone;
   final List<InvoicePdfLine> lines;
   final int subtotalPaisa;
@@ -81,6 +83,9 @@ class InvoicePdfService {
     final logo = profile.logoData == null
         ? null
         : pw.MemoryImage(profile.logoData!);
+    final stampImage = profile.stampData == null
+        ? null
+        : pw.MemoryImage(profile.stampData!);
     final format = thermal
         ? PdfPageFormat(
             80 * PdfPageFormat.mm,
@@ -118,6 +123,7 @@ class InvoicePdfService {
           child: pw.Center(
             child: _stamp(
               profile: profile,
+              stampImage: stampImage,
               city: city is String ? city : null,
               phone: phone is String ? phone : null,
               status:
@@ -355,7 +361,9 @@ class InvoicePdfService {
           ),
         ),
         pw.Text(
-          invoice.customerName,
+          invoice.customerAccountCode.isEmpty
+              ? invoice.customerName
+              : '${invoice.customerAccountCode} · ${invoice.customerName}',
           style: pw.TextStyle(
             fontSize: thermal ? 8 : 11,
             fontWeight: pw.FontWeight.bold,
@@ -628,6 +636,7 @@ class InvoicePdfService {
 
   pw.Widget _stamp({
     required LocalBusinessProfileData profile,
+    required pw.MemoryImage? stampImage,
     required String? city,
     required String? phone,
     required String status,
@@ -654,6 +663,13 @@ class InvoicePdfService {
         child: pw.Column(
           mainAxisSize: pw.MainAxisSize.min,
           children: [
+            if (stampImage != null)
+              pw.Image(
+                stampImage,
+                width: thermal ? 32 : 48,
+                height: thermal ? 32 : 48,
+                fit: pw.BoxFit.contain,
+              ),
             pw.Text(
               profile.name.toUpperCase(),
               textAlign: pw.TextAlign.center,

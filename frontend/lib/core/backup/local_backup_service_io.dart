@@ -19,7 +19,9 @@ class LocalBackupImplementation {
 
   Future<DateTime?> getLastBackupTime() async {
     final directory = await _backupDirectory();
-    final marker = File('${directory.path}${Platform.pathSeparator}last-backup');
+    final marker = File(
+      '${directory.path}${Platform.pathSeparator}last-backup',
+    );
     if (!await marker.exists()) return null;
     final value = DateTime.tryParse(await marker.readAsString());
     if (value == null) {
@@ -28,7 +30,7 @@ class LocalBackupImplementation {
     return value;
   }
 
-  Future<void> createDailySafetyBackup() async {
+  Future<bool> createDailySafetyBackup() async {
     _ensureNativePlatform();
     final directory = await _backupDirectory();
     await directory.create(recursive: true);
@@ -38,15 +40,19 @@ class LocalBackupImplementation {
       '${directory.path}${Platform.pathSeparator}$_dailyPrefix$date$_backupExtension',
     );
     if (await dailyFile.exists()) {
-      final marker = File('${directory.path}${Platform.pathSeparator}last-backup');
+      final marker = File(
+        '${directory.path}${Platform.pathSeparator}last-backup',
+      );
       if (!await marker.exists()) {
         await _writeLastBackupTime(directory, await dailyFile.lastModified());
       }
       await _pruneDailyBackups(directory);
-      return;
+      return false;
     }
 
-    final pending = File('${dailyFile.path}.pending-${DateTime.now().microsecondsSinceEpoch}');
+    final pending = File(
+      '${dailyFile.path}.pending-${DateTime.now().microsecondsSinceEpoch}',
+    );
     try {
       await _writeBackup(pending);
       await pending.rename(dailyFile.path);
@@ -55,15 +61,21 @@ class LocalBackupImplementation {
     }
     await _writeLastBackupTime(directory, today);
     await _pruneDailyBackups(directory);
+    return true;
   }
 
   Future<String> createExportBackup() async {
     _ensureNativePlatform();
     final directory = await Directory.systemTemp.createTemp('k360-backup-');
-    final file = File('${directory.path}${Platform.pathSeparator}karobar360$_backupExtension');
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}karobar360$_backupExtension',
+    );
     try {
       await _writeBackup(file);
-      await _writeLastBackupTime(await _backupDirectory(), DateTime.now().toUtc());
+      await _writeLastBackupTime(
+        await _backupDirectory(),
+        DateTime.now().toUtc(),
+      );
       return file.path;
     } catch (_) {
       await directory.delete(recursive: true);
@@ -87,9 +99,13 @@ class LocalBackupImplementation {
     final databasePath = await _databasePath();
     final directory = File(databasePath).parent;
     final stamp = DateTime.now().microsecondsSinceEpoch;
-    final staged = File('${directory.path}${Platform.pathSeparator}restore-$stamp.sqlite');
+    final staged = File(
+      '${directory.path}${Platform.pathSeparator}restore-$stamp.sqlite',
+    );
     final live = File(databasePath);
-    final rollback = File('${directory.path}${Platform.pathSeparator}restore-$stamp.rollback');
+    final rollback = File(
+      '${directory.path}${Platform.pathSeparator}restore-$stamp.rollback',
+    );
     var databaseClosed = false;
     var liveMoved = false;
 
@@ -144,7 +160,9 @@ class LocalBackupImplementation {
   }
 
   Future<void> _extractAndVerify(File backup, File staged) async {
-    final headerLength = utf8.encode('$_headerPrefix${List.filled(64, '0').join()}\n').length;
+    final headerLength = utf8
+        .encode('$_headerPrefix${List.filled(64, '0').join()}\n')
+        .length;
     final handle = await backup.open();
     late final String checksum;
     try {
@@ -161,7 +179,9 @@ class LocalBackupImplementation {
       await handle.close();
     }
 
-    final actualChecksum = await sha256.bind(backup.openRead(headerLength)).first;
+    final actualChecksum = await sha256
+        .bind(backup.openRead(headerLength))
+        .first;
     if (actualChecksum.toString() != checksum) {
       throw const FormatException('The backup checksum does not match.');
     }
@@ -174,15 +194,24 @@ class LocalBackupImplementation {
   }
 
   Future<void> _validateDatabase(File staged) async {
-    final validationDatabase = sqlite3.open(staged.path, mode: OpenMode.readOnly);
+    final validationDatabase = sqlite3.open(
+      staged.path,
+      mode: OpenMode.readOnly,
+    );
     try {
       final integrity = validationDatabase.select('PRAGMA integrity_check');
       if (integrity.length != 1 || integrity.single.values.first != 'ok') {
-        throw const FormatException('The backup database failed integrity check.');
+        throw const FormatException(
+          'The backup database failed integrity check.',
+        );
       }
-      final version = validationDatabase.select('PRAGMA user_version').single.values.first as int;
+      final version =
+          validationDatabase.select('PRAGMA user_version').single.values.first
+              as int;
       if (version > database.schemaVersion) {
-        throw const FormatException('The backup was created by a newer app version.');
+        throw const FormatException(
+          'The backup was created by a newer app version.',
+        );
       }
       final profileTable = validationDatabase.select(
         "SELECT name FROM sqlite_master "
@@ -207,16 +236,23 @@ class LocalBackupImplementation {
     final rows = await database.customSelect('PRAGMA database_list').get();
     final main = rows.firstWhere(
       (row) => row.data['name'] == 'main',
-      orElse: () => throw UnsupportedError('The active database file path is unavailable.'),
+      orElse: () => throw UnsupportedError(
+        'The active database file path is unavailable.',
+      ),
     );
     final path = main.data['file'] as String?;
     if (path == null || path.isEmpty) {
-      throw UnsupportedError('Local file backups are not supported on this platform.');
+      throw UnsupportedError(
+        'Local file backups are not supported on this platform.',
+      );
     }
     return path;
   }
 
-  Future<void> _writeLastBackupTime(Directory directory, DateTime timestamp) async {
+  Future<void> _writeLastBackupTime(
+    Directory directory,
+    DateTime timestamp,
+  ) async {
     await directory.create(recursive: true);
     await File(
       '${directory.path}${Platform.pathSeparator}last-backup',
@@ -224,7 +260,11 @@ class LocalBackupImplementation {
   }
 
   Future<void> _pruneDailyBackups(Directory directory) async {
-    final files = await directory.list().where((entity) => entity is File).cast<File>().toList();
+    final files = await directory
+        .list()
+        .where((entity) => entity is File)
+        .cast<File>()
+        .toList();
     final pending = files.where(
       (file) =>
           file.uri.pathSegments.last.startsWith(_dailyPrefix) &&
@@ -260,7 +300,9 @@ class LocalBackupImplementation {
 
   void _ensureNativePlatform() {
     if (kIsWeb) {
-      throw UnsupportedError('Local SQLite backup and restore are not available in the web app.');
+      throw UnsupportedError(
+        'Local SQLite backup and restore are not available in the web app.',
+      );
     }
   }
 }

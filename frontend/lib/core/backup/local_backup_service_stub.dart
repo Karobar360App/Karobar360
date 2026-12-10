@@ -3,11 +3,9 @@ import '../database/local_database.dart';
 class LocalBackupImplementation {
   LocalBackupImplementation(LocalDatabase database);
 
-  Future<DateTime?> getLastBackupTime() =>
-      Future.error(_unsupportedOperation);
+  Future<DateTime?> getLastBackupTime() => Future.error(_unsupportedOperation);
 
-  Future<void> createDailySafetyBackup() =>
-      Future.error(_unsupportedOperation);
+  Future<bool> createDailySafetyBackup() => Future.error(_unsupportedOperation);
 
   Future<String> createExportBackup() => Future.error(_unsupportedOperation);
 

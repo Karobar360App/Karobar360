@@ -6,6 +6,7 @@ import '../../core/database/local_database.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../products/product_repository.dart';
 import '../sales/sales_page.dart';
+import '../account_codes.dart';
 import 'customer_repository.dart';
 
 class CustomersPage extends ConsumerStatefulWidget {
@@ -42,14 +43,20 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
             Center(child: Text(AppStrings.of(context).errorMessage(error))),
         data: (all) {
           final query = _search.text.trim().toLowerCase();
+          final accountCodes = accountCodesById(
+            all.map((row) => row.id),
+            prefix: 'C',
+          );
           final visible = all.where((customer) {
             if (customer.isActive == _inactive) return false;
             return query.isEmpty ||
                 customer.shopName.toLowerCase().contains(query) ||
+                accountCodes[customer.id]!.toLowerCase().contains(query) ||
                 (customer.contactName?.toLowerCase().contains(query) ??
                     false) ||
                 (customer.phone?.toLowerCase().contains(query) ?? false) ||
-                (customer.market?.toLowerCase().contains(query) ?? false);
+                (customer.market?.toLowerCase().contains(query) ?? false) ||
+                (customer.address?.toLowerCase().contains(query) ?? false);
           }).toList();
           return Center(
             child: ConstrainedBox(
@@ -70,8 +77,8 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
                         hintText: t(
-                          'Search shop, contact, phone or market',
-                          'دکان، رابطہ، فون یا مارکیٹ تلاش کریں',
+                          'Search account ID, name, phone or city',
+                          'اکاؤنٹ کوڈ، نام، فون یا شہر تلاش کریں',
                         ),
                       ),
                     ),
@@ -113,7 +120,9 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                                     leading: const CircleAvatar(
                                       child: Icon(Icons.storefront_outlined),
                                     ),
-                                    title: Text(customer.shopName),
+                                    title: Text(
+                                      '${accountCodes[customer.id]} · ${customer.shopName}',
+                                    ),
                                     subtitle: Text(
                                       [
                                         if ((customer.contactName ?? '')
@@ -132,6 +141,8 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                                       MaterialPageRoute<void>(
                                         builder: (_) => CustomerProfilePage(
                                           customer: customer,
+                                          accountCode:
+                                              accountCodes[customer.id]!,
                                           isUrdu: widget.isUrdu,
                                           onEdit: () async {
                                             if (await _edit(
@@ -178,11 +189,13 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
 class CustomerProfilePage extends StatelessWidget {
   const CustomerProfilePage({
     required this.customer,
+    required this.accountCode,
     required this.isUrdu,
     required this.onEdit,
     super.key,
   });
   final Customer customer;
+  final String accountCode;
   final bool isUrdu;
   final Future<void> Function() onEdit;
 
@@ -204,7 +217,7 @@ class CustomerProfilePage extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         Text(
-          customer.shopName,
+          '$accountCode · ${customer.shopName}',
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 12),

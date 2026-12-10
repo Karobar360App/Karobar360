@@ -399,6 +399,43 @@ void main() {
   );
 
   test(
+    'supplier payment undo reverses its journal and ledger entries',
+    () async {
+      final supplierId = await supplier();
+      await purchases.postReceipt(
+        PurchaseReceiptDraft(
+          supplierId: supplierId,
+          invoiceNumber: 'UNDO-PAYMENT-RECEIPT',
+          lines: [line()],
+          freightPaisa: 0,
+          cashPaidPaisa: 0,
+        ),
+        idempotencyKey: 'undo-payment-receipt',
+      );
+      final paymentId = await purchases.recordSupplierPayment(
+        supplierId,
+        10000,
+        idempotencyKey: 'undo-payment',
+      );
+
+      await purchases.reverseSupplierPayment(
+        paymentId,
+        reason: 'Immediate undo',
+        idempotencyKey: 'undo-payment-reversal',
+      );
+
+      final ledger = await (db.select(
+        db.supplierLedgerEntries,
+      )..where((entry) => entry.supplierId.equals(supplierId))).get();
+      expect(
+        ledger.fold<int>(0, (sum, entry) => sum + entry.payableDeltaPaisa),
+        50000,
+      );
+      expect(await purchases.verifyReconciliation(), isTrue);
+    },
+  );
+
+  test(
     'purchase returns, damaged stock and physical count keep journals reconciled',
     () async {
       final id = await supplier();

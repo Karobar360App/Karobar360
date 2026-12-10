@@ -436,7 +436,7 @@ class PurchaseRepository {
     return record.resultId;
   }
 
-  Future<void> recordSupplierAdvance(
+  Future<String> recordSupplierAdvance(
     String supplierId,
     int amountPaisa, {
     required String idempotencyKey,
@@ -490,9 +490,13 @@ class PurchaseRepository {
           );
       await _audit('supplier', supplierId, 'advance_recorded', note);
     });
+    final record = await (db.select(
+      db.idempotencyRecords,
+    )..where((row) => row.key.equals(idempotencyKey))).getSingle();
+    return record.resultId;
   }
 
-  Future<void> recordSupplierPayment(
+  Future<String> recordSupplierPayment(
     String supplierId,
     int amountPaisa, {
     required String idempotencyKey,
@@ -558,6 +562,117 @@ class PurchaseRepository {
             ),
           );
       await _audit('supplier', supplierId, 'payment_recorded', note);
+    });
+    final record = await (db.select(
+      db.idempotencyRecords,
+    )..where((row) => row.key.equals(idempotencyKey))).getSingle();
+    return record.resultId;
+  }
+
+  Future<void> reverseSupplierPayment(
+    String entryId, {
+    required String reason,
+    required String idempotencyKey,
+  }) async {
+    if (reason.trim().isEmpty) {
+      throw const PurchaseValidationException('A reversal reason is required.');
+    }
+    final fingerprint = '$entryId:${reason.trim()}';
+    await db.transaction(() async {
+      final previous = await (db.select(
+        db.idempotencyRecords,
+      )..where((row) => row.key.equals(idempotencyKey))).getSingleOrNull();
+      if (previous != null) {
+        if (previous.operation != 'supplier_payment_reversal' ||
+            previous.fingerprint != fingerprint) {
+          throw const PurchaseValidationException('Idempotency key conflict.');
+        }
+        return;
+      }
+      final journal =
+          await (db.select(db.journalEntries)..where(
+                (row) =>
+                    (row.sourceType.equals('supplier_payment') |
+                        row.sourceType.equals('supplier_advance')) &
+                    row.sourceId.equals(entryId),
+              ))
+              .getSingleOrNull();
+      if (journal == null) {
+        throw const PurchaseValidationException('Supplier payment not found.');
+      }
+      final reversalSource = journal.sourceType == 'supplier_advance'
+          ? 'supplier_advance_reversal'
+          : 'supplier_payment_reversal';
+      final existingReversal =
+          await (db.select(db.journalEntries)..where(
+                (row) =>
+                    row.sourceType.equals(reversalSource) &
+                    row.sourceId.equals(entryId),
+              ))
+              .getSingleOrNull();
+      if (existingReversal != null) {
+        throw const PurchaseValidationException(
+          'This payment was already reversed.',
+        );
+      }
+      final ledger =
+          await (db.select(db.supplierLedgerEntries)..where(
+                (row) =>
+                    row.sourceType.equals(journal.sourceType) &
+                    row.sourceId.equals(entryId),
+              ))
+              .getSingleOrNull();
+      if (ledger == null) {
+        throw const PurchaseValidationException(
+          'Supplier payment ledger entry not found.',
+        );
+      }
+      final originalLines = await (db.select(
+        db.journalLines,
+      )..where((row) => row.journalId.equals(journal.id))).get();
+      final reversalId = _id('supplier-reversal');
+      await _journal(
+        _id('journal'),
+        reversalSource,
+        entryId,
+        originalLines
+            .map(
+              (line) => _entry(
+                line.accountCode,
+                debit: line.creditPaisa,
+                credit: line.debitPaisa,
+              ),
+            )
+            .toList(),
+        reversalOf: journal.id,
+        reason: reason.trim(),
+      );
+      await db
+          .into(db.supplierLedgerEntries)
+          .insert(
+            SupplierLedgerEntriesCompanion.insert(
+              id: _id('sl-reversal'),
+              supplierId: ledger.supplierId,
+              sourceType: reversalSource,
+              sourceId: entryId,
+              payableDeltaPaisa: Value(-ledger.payableDeltaPaisa),
+              advanceDeltaPaisa: Value(-ledger.advanceDeltaPaisa),
+              occurredAt: DateTime.now().toUtc(),
+            ),
+          );
+      await _clearDueDatesIfSettled(ledger.supplierId);
+      await db
+          .into(db.idempotencyRecords)
+          .insert(
+            IdempotencyRecordsCompanion.insert(
+              key: idempotencyKey,
+              operation: 'supplier_payment_reversal',
+              fingerprint: fingerprint,
+              resultId: reversalId,
+              occurredAt: DateTime.now().toUtc(),
+            ),
+          );
+      await _audit('supplier_payment', entryId, 'reversed', reason.trim());
     });
   }
 

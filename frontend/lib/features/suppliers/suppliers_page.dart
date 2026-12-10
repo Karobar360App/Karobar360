@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/security/app_lock_service.dart';
 import '../purchases/purchase_repository.dart';
+import '../settings/business_profile_repository.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/udhaar_contact_actions.dart';
+import '../account_codes.dart';
 import 'supplier_repository.dart';
 
 class SuppliersPage extends ConsumerStatefulWidget {
@@ -43,14 +46,20 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
             Center(child: Text(AppStrings.of(context).errorMessage(error))),
         data: (all) {
           final query = _search.text.trim().toLowerCase();
+          final accountCodes = accountCodesById(
+            all.map((row) => row.id),
+            prefix: 'S',
+          );
           final visible = all.where((supplier) {
             if (supplier.isActive == _inactive) return false;
             return query.isEmpty ||
                 supplier.name.toLowerCase().contains(query) ||
+                accountCodes[supplier.id]!.toLowerCase().contains(query) ||
                 (supplier.contactName?.toLowerCase().contains(query) ??
                     false) ||
                 (supplier.phone?.toLowerCase().contains(query) ?? false) ||
-                (supplier.market?.toLowerCase().contains(query) ?? false);
+                (supplier.market?.toLowerCase().contains(query) ?? false) ||
+                (supplier.address?.toLowerCase().contains(query) ?? false);
           }).toList();
           return Center(
             child: ConstrainedBox(
@@ -71,8 +80,8 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
                         hintText: t(
-                          'Search name, contact, phone or market',
-                          'نام، رابطہ، فون یا مارکیٹ تلاش کریں',
+                          'Search account ID, name, phone or city',
+                          'اکاؤنٹ کوڈ، نام، فون یا شہر تلاش کریں',
                         ),
                       ),
                     ),
@@ -119,7 +128,9 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                                         Icons.local_shipping_outlined,
                                       ),
                                     ),
-                                    title: Text(supplier.name),
+                                    title: Text(
+                                      '${accountCodes[supplier.id]} · ${supplier.name}',
+                                    ),
                                     subtitle: Text(
                                       [
                                         if ((supplier.contactName ?? '')
@@ -136,6 +147,8 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                                       MaterialPageRoute<void>(
                                         builder: (_) => SupplierProfilePage(
                                           supplier: supplier,
+                                          accountCode:
+                                              accountCodes[supplier.id]!,
                                           isUrdu: widget.isUrdu,
                                           onEdit: () async {
                                             if (await _edit(
@@ -182,11 +195,13 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 class SupplierProfilePage extends ConsumerWidget {
   const SupplierProfilePage({
     required this.supplier,
+    required this.accountCode,
     required this.isUrdu,
     required this.onEdit,
     super.key,
   });
   final Supplier supplier;
+  final String accountCode;
   final bool isUrdu;
   final Future<void> Function() onEdit;
 
@@ -224,7 +239,7 @@ class SupplierProfilePage extends ConsumerWidget {
             padding: const EdgeInsets.all(20),
             children: [
               Text(
-                supplier.name,
+                '$accountCode · ${supplier.name}',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 12),
@@ -428,17 +443,78 @@ class SupplierProfilePage extends ConsumerWidget {
     final key =
         'supplier-${advance ? 'advance' : 'payment'}-${DateTime.now().microsecondsSinceEpoch}';
     try {
-      if (advance) {
-        await repo.recordSupplierAdvance(
-          supplier.id,
-          value,
-          idempotencyKey: key,
+      final entryId = advance
+          ? await repo.recordSupplierAdvance(
+              supplier.id,
+              value,
+              idempotencyKey: key,
+            )
+          : await repo.recordSupplierPayment(
+              supplier.id,
+              value,
+              idempotencyKey: key,
+            );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              t(
+                advance
+                    ? 'Supplier advance posted.'
+                    : 'Supplier payment posted.',
+                advance
+                    ? 'سپلائر کی پیشگی درج ہو گئی۔'
+                    : 'سپلائر کی ادائیگی درج ہو گئی۔',
+              ),
+            ),
+            action: SnackBarAction(
+              label: t('Undo', 'واپس کریں'),
+              onPressed: () => _undoSupplierPayment(context, ref, entryId),
+            ),
+          ),
         );
-      } else {
-        await repo.recordSupplierPayment(
-          supplier.id,
-          value,
-          idempotencyKey: key,
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
+      }
+    }
+  }
+
+  Future<void> _undoSupplierPayment(
+    BuildContext context,
+    WidgetRef ref,
+    String entryId,
+  ) async {
+    try {
+      final profile = await ref.read(activeBusinessProfileProvider.future);
+      if (!context.mounted) return;
+      if (profile == null) {
+        throw StateError('No active business profile found.');
+      }
+      final authorized = await AppLockService.authorize(
+        context,
+        repository: ref.read(businessProfileRepositoryProvider),
+        profile: profile,
+        isUrdu: isUrdu,
+      );
+      if (!authorized || !context.mounted) return;
+      await ref
+          .read(purchaseRepositoryProvider)
+          .reverseSupplierPayment(
+            entryId,
+            reason: 'Immediate undo',
+            idempotencyKey: 'supplier-payment-undo-$entryId',
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              t('Supplier payment reversed.', 'سپلائر کی ادائیگی واپس ہو گئی۔'),
+            ),
+          ),
         );
       }
     } catch (error) {

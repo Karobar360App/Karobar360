@@ -4,6 +4,8 @@ import 'package:drift/drift.dart' show OrderingTerm;
 
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
+import '../../core/security/app_lock_service.dart';
+import '../settings/business_profile_repository.dart';
 import 'financial_repository.dart';
 
 class FinancialPage extends ConsumerWidget {
@@ -691,8 +693,9 @@ Future<void> _paymentDialog(
   if (ok != true) return;
   try {
     final paisa = _parseMoney(amount.text)!;
+    late final String entryId;
     if (type == 'customer') {
-      await repo.recordCustomerPayment(
+      entryId = await repo.recordCustomerPayment(
         customerId: party!,
         accountId: account,
         method: method,
@@ -701,7 +704,7 @@ Future<void> _paymentDialog(
         notes: note.text,
       );
     } else {
-      await repo.recordSupplierPayment(
+      entryId = await repo.recordSupplierPayment(
         supplierId: party!,
         accountId: account,
         method: method,
@@ -711,9 +714,14 @@ Future<void> _paymentDialog(
       );
     }
     if (context.mounted) {
-      _message(
-        context,
-        isUrdu ? 'اس آلے میں محفوظ ہو گیا' : 'Saved on this device',
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isUrdu ? 'ادائیگی محفوظ ہو گئی۔' : 'Payment posted.'),
+          action: SnackBarAction(
+            label: isUrdu ? 'واپس کریں' : 'Undo',
+            onPressed: () => _undoPayment(context, ref, entryId, isUrdu),
+          ),
+        ),
       );
     }
   } catch (e) {
@@ -1121,6 +1129,45 @@ Future<void> _expenseDialog(
       ),
     ),
   );
+}
+
+Future<void> _undoPayment(
+  BuildContext context,
+  WidgetRef ref,
+  String entryId,
+  bool isUrdu,
+) async {
+  try {
+    final profile = await ref.read(activeBusinessProfileProvider.future);
+    if (!context.mounted) return;
+    if (profile == null) {
+      throw StateError('No active business profile found.');
+    }
+    final authorized = await AppLockService.authorize(
+      context,
+      repository: ref.read(businessProfileRepositoryProvider),
+      profile: profile,
+      isUrdu: isUrdu,
+    );
+    if (!authorized || !context.mounted) return;
+    await ref
+        .read(financialRepositoryProvider)
+        .reverse(
+          entryId,
+          reason: 'Immediate undo',
+          idempotencyKey: 'financial-undo-$entryId',
+        );
+    if (context.mounted) {
+      _message(
+        context,
+        isUrdu ? 'ادائیگی واپس کر دی گئی۔' : 'Payment reversed.',
+      );
+    }
+  } catch (error) {
+    if (context.mounted) {
+      _message(context, _operationFailure(error, isUrdu));
+    }
+  }
 }
 
 Widget _entryTile(FinancialEntry row, bool urdu) {

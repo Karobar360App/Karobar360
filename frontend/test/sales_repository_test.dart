@@ -496,6 +496,140 @@ void main() {
   );
 
   test(
+    'immediate invoice reversal restores stock and balances journals',
+    () async {
+      final order = await sales.createOrder(
+        SalesOrderDraft(
+          customerId: customerId,
+          lines: [line(qty: quantityScale)],
+        ),
+        idempotencyKey: 'undo-sale-order',
+      );
+      final item = (await sales.orderItems(order)).single;
+      await sales.postDelivery(
+        DeliveryDraft(
+          orderId: order,
+          quantitiesByOrderItem: {item.id: quantityScale},
+          cashReceivedPaisa: 12000,
+        ),
+        idempotencyKey: 'undo-sale-delivery',
+      );
+      final invoice = (await db.select(db.salesInvoices).getSingle());
+
+      await sales.reverseInvoice(
+        invoice.id,
+        reason: 'Immediate undo',
+        idempotencyKey: 'undo-sale-invoice',
+      );
+
+      final stock = (await db.select(db.stockMovements).get())
+          .where((movement) => movement.productId == 'rice')
+          .fold<int>(0, (sum, movement) => sum + movement.quantityDeltaMicros);
+      expect(stock, 10 * quantityScale);
+      expect(
+        (await db.select(db.auditEvents).get()).any(
+          (event) =>
+              event.entityType == 'sales_invoice' &&
+              event.entityId == invoice.id &&
+              event.action == 'reversed',
+        ),
+        isTrue,
+      );
+      expect(await sales.outstandingFor(customerId), 0);
+      expect(await sales.verifyReconciliation(), isTrue);
+    },
+  );
+
+  test('invoice reversal is rejected after later stock activity', () async {
+    final order = await sales.createOrder(
+      SalesOrderDraft(
+        customerId: customerId,
+        lines: [line(qty: quantityScale)],
+      ),
+      idempotencyKey: 'unsafe-undo-order',
+    );
+    final item = (await sales.orderItems(order)).single;
+    await sales.postDelivery(
+      DeliveryDraft(
+        orderId: order,
+        quantitiesByOrderItem: {item.id: quantityScale},
+      ),
+      idempotencyKey: 'unsafe-undo-delivery',
+    );
+    final invoice = (await db.select(db.salesInvoices).getSingle());
+    final supplierId = (await db.select(db.suppliers).getSingle()).id;
+    await PurchaseRepository(db).postReceipt(
+      PurchaseReceiptDraft(
+        supplierId: supplierId,
+        invoiceNumber: 'LATER-STOCK',
+        freightPaisa: 0,
+        cashPaidPaisa: 0,
+        lines: [
+          PurchaseLineDraft(
+            productId: 'rice',
+            unitName: 'Bag',
+            unitFactorMicros: quantityScale,
+            quantityMicros: quantityScale,
+            ratePaisa: 9000,
+          ),
+        ],
+      ),
+      idempotencyKey: 'later-stock',
+    );
+
+    await expectLater(
+      sales.reverseInvoice(
+        invoice.id,
+        reason: 'Immediate undo',
+        idempotencyKey: 'unsafe-undo-invoice',
+      ),
+      throwsA(isA<SalesValidationException>()),
+    );
+    expect(
+      (await db.select(db.auditEvents).get()).any(
+        (event) =>
+            event.entityType == 'sales_invoice' &&
+            event.entityId == invoice.id &&
+            event.action == 'reversed',
+      ),
+      isFalse,
+    );
+    expect(await sales.verifyReconciliation(), isTrue);
+  });
+
+  test('customer payment reversal restores the receivable balance', () async {
+    final order = await sales.createOrder(
+      SalesOrderDraft(
+        customerId: customerId,
+        lines: [line(qty: quantityScale)],
+      ),
+      idempotencyKey: 'payment-undo-order',
+    );
+    final item = (await sales.orderItems(order)).single;
+    await sales.postDelivery(
+      DeliveryDraft(
+        orderId: order,
+        quantitiesByOrderItem: {item.id: quantityScale},
+      ),
+      idempotencyKey: 'payment-undo-delivery',
+    );
+    final paymentId = await sales.recordPayment(
+      customerId: customerId,
+      amountPaisa: 3000,
+      idempotencyKey: 'payment-undo-post',
+    );
+
+    await sales.reversePayment(
+      paymentId,
+      reason: 'Immediate undo',
+      idempotencyKey: 'payment-undo-reversal',
+    );
+
+    expect(await sales.outstandingFor(customerId), 12000);
+    expect(await sales.verifyReconciliation(), isTrue);
+  });
+
+  test(
     'credit limit rejects credit delivery atomically and permits full cash sale',
     () async {
       await CustomerRepository(db).save(

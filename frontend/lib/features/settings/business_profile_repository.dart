@@ -41,6 +41,7 @@ class BusinessProfileDraft {
     this.tagline,
     this.brandTheme = 'emerald',
     this.pin,
+    this.clearPin = false,
   });
 
   final String name;
@@ -59,6 +60,7 @@ class BusinessProfileDraft {
   final int? brandColorArgb;
   final String brandTheme;
   final String? pin;
+  final bool clearPin;
 }
 
 class BusinessProfileRepository {
@@ -118,9 +120,9 @@ class BusinessProfileRepository {
     }
     if (draft.pin != null &&
         draft.pin!.isNotEmpty &&
-        (draft.pin!.length < 4 || draft.pin!.length > 128)) {
+        !RegExp(r'^\d{4}$').hasMatch(draft.pin!)) {
       throw const BusinessProfileValidationException(
-        'PIN/password must be between 4 and 128 characters.',
+        'Security PIN must contain exactly four digits.',
       );
     }
     Map<String, dynamic> preferences;
@@ -170,6 +172,9 @@ class BusinessProfileRepository {
       final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
       preferences['pinSalt'] = base64Encode(salt);
       preferences['pinHash'] = base64Encode(await _derivePin(draft.pin!, salt));
+    } else if (draft.clearPin) {
+      preferences.remove('pinSalt');
+      preferences.remove('pinHash');
     } else if (existing != null) {
       final oldPreferences = _preferences(existing);
       if (oldPreferences['pinSalt'] != null) {

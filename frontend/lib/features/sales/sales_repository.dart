@@ -21,6 +21,17 @@ final customerSalesLedgerProvider =
       (ref, id) => ref.watch(salesRepositoryProvider).watchCustomerLedger(id),
     );
 
+final reversedSalesInvoiceIdsProvider = StreamProvider<Set<String>>((ref) {
+  final database = ref.watch(localDatabaseProvider);
+  return (database.select(database.auditEvents)..where(
+        (event) =>
+            event.entityType.equals('sales_invoice') &
+            event.action.equals('reversed'),
+      ))
+      .watch()
+      .map((events) => events.map((event) => event.entityId).toSet());
+});
+
 class SalesLineDraft {
   const SalesLineDraft({
     required this.productId,
@@ -726,7 +737,7 @@ class SalesRepository {
     return await _resultIdempotency(idempotencyKey, deliveryId);
   }
 
-  Future<void> recordPayment({
+  Future<String> recordPayment({
     required String customerId,
     required int amountPaisa,
     required String idempotencyKey,
@@ -767,6 +778,328 @@ class SalesRepository {
         'customer_payment',
         fingerprint,
         id,
+      );
+    });
+    return _resultIdempotency(idempotencyKey, '');
+  }
+
+  Future<String> reversePayment(
+    String paymentId, {
+    required String reason,
+    required String idempotencyKey,
+  }) async {
+    if (reason.trim().isEmpty) {
+      throw const SalesValidationException('A reversal reason is required.');
+    }
+    final fingerprint = '$paymentId:${reason.trim()}';
+    await db.transaction(() async {
+      if (await _idempotent(
+            idempotencyKey,
+            'sales_payment_reversal',
+            fingerprint,
+          ) !=
+          null) {
+        return;
+      }
+      final original =
+          await (db.select(db.journalEntries)..where(
+                (row) =>
+                    row.sourceType.equals('customer_payment') &
+                    row.sourceId.equals(paymentId),
+              ))
+              .getSingleOrNull();
+      if (original == null) {
+        throw const SalesValidationException('Customer payment not found.');
+      }
+      final existingReversal =
+          await (db.select(db.journalEntries)..where(
+                (row) =>
+                    row.sourceType.equals('sales_payment_reversal') &
+                    row.sourceId.equals(paymentId),
+              ))
+              .getSingleOrNull();
+      if (existingReversal != null) {
+        throw const SalesValidationException(
+          'This payment was already reversed.',
+        );
+      }
+      final ledger =
+          await (db.select(db.customerLedgerEntries)..where(
+                (row) =>
+                    row.sourceType.equals('customer_payment') &
+                    row.sourceId.equals(paymentId),
+              ))
+              .getSingleOrNull();
+      if (ledger == null) {
+        throw const SalesValidationException('Payment ledger entry not found.');
+      }
+      final lines = await (db.select(
+        db.journalLines,
+      )..where((line) => line.journalId.equals(original.id))).get();
+      final reversalId = _id('payment-reversal');
+      await _journal(
+        _id('j'),
+        'sales_payment_reversal',
+        paymentId,
+        [
+          for (final line in lines)
+            _entry(
+              line.accountCode,
+              debit: line.creditPaisa,
+              credit: line.debitPaisa,
+            ),
+        ],
+        reversalOf: original.id,
+        reason: reason.trim(),
+      );
+      await _customerLedger(
+        ledger.customerId,
+        'sales_payment_reversal',
+        paymentId,
+        receivable: -ledger.receivableDeltaPaisa,
+        advance: -ledger.advanceDeltaPaisa,
+      );
+      await _audit('customer_payment', paymentId, 'reversed', reason.trim());
+      await _saveIdempotency(
+        idempotencyKey,
+        'sales_payment_reversal',
+        fingerprint,
+        reversalId,
+      );
+    });
+    return _resultIdempotency(idempotencyKey, paymentId);
+  }
+
+  Future<void> reverseInvoice(
+    String invoiceId, {
+    required String reason,
+    required String idempotencyKey,
+  }) async {
+    if (reason.trim().isEmpty) {
+      throw const SalesValidationException('A reversal reason is required.');
+    }
+    final fingerprint = '$invoiceId:${reason.trim()}';
+    await db.transaction(() async {
+      if (await _idempotent(
+            idempotencyKey,
+            'sales_invoice_reversal',
+            fingerprint,
+          ) !=
+          null) {
+        return;
+      }
+      final invoice = await (db.select(
+        db.salesInvoices,
+      )..where((row) => row.id.equals(invoiceId))).getSingleOrNull();
+      if (invoice == null) {
+        throw const SalesValidationException('Invoice not found.');
+      }
+      final priorReversal =
+          await (db.select(db.journalEntries)..where(
+                (row) =>
+                    row.sourceType.equals('sales_invoice_reversal') &
+                    row.sourceId.equals(invoiceId),
+              ))
+              .getSingleOrNull();
+      if (priorReversal != null) {
+        throw const SalesValidationException(
+          'This invoice was already reversed.',
+        );
+      }
+      final returns = await (db.select(
+        db.salesReturns,
+      )..where((row) => row.invoiceId.equals(invoiceId))).get();
+      if (returns.isNotEmpty) {
+        throw const SalesValidationException(
+          'An invoice with posted returns cannot be fully reversed.',
+        );
+      }
+
+      final originalMovements =
+          await (db.select(db.stockMovements)..where(
+                (row) =>
+                    row.sourceType.equals('sales_delivery') &
+                    row.sourceId.equals(invoice.deliveryId),
+              ))
+              .get();
+      if (originalMovements.isEmpty) {
+        throw const SalesValidationException(
+          'Invoice stock movements were not found.',
+        );
+      }
+      for (final movement in originalMovements) {
+        final later =
+            await (db.select(db.stockMovements)..where(
+                  (row) =>
+                      row.productId.equals(movement.productId) &
+                      row.sequence.isBiggerThanValue(movement.sequence),
+                ))
+                .get();
+        if (later.any(
+          (row) =>
+              row.sourceType != 'sales_delivery' ||
+              row.sourceId != invoice.deliveryId,
+        )) {
+          throw const SalesValidationException(
+            'Cannot undo: later stock activity exists for an item in this invoice.',
+          );
+        }
+      }
+
+      final customerEntries = await (db.select(
+        db.customerLedgerEntries,
+      )..where((row) => row.customerId.equals(invoice.customerId))).get();
+      final originalLedgerSequences = customerEntries
+          .where(
+            (row) =>
+                (row.sourceType == 'sales_invoice' ||
+                    row.sourceType == 'sales_settlement') &&
+                row.sourceId == invoiceId,
+          )
+          .map((row) => row.sequence)
+          .toSet();
+      if (originalLedgerSequences.isEmpty) {
+        throw const SalesValidationException(
+          'Invoice ledger entries were not found.',
+        );
+      }
+      final latestOriginalSequence = originalLedgerSequences.reduce(
+        (a, b) => a > b ? a : b,
+      );
+      if (customerEntries.any(
+        (row) =>
+            row.sequence > latestOriginalSequence &&
+            row.sourceType != 'sales_invoice_reversal',
+      )) {
+        throw const SalesValidationException(
+          'Cannot undo: later customer account activity exists.',
+        );
+      }
+
+      final originalJournals =
+          await (db.select(db.journalEntries)..where(
+                (row) =>
+                    (row.sourceType.equals('sales_invoice') |
+                        row.sourceType.equals('sales_settlement')) &
+                    row.sourceId.equals(invoiceId),
+              ))
+              .get();
+      if (!originalJournals.any((row) => row.sourceType == 'sales_invoice')) {
+        throw const SalesValidationException('Invoice journal was not found.');
+      }
+      final now = DateTime.now().toUtc();
+      for (final movement in originalMovements) {
+        final stock = await _stock(movement.productId);
+        final quantityDelta = -movement.quantityDeltaMicros;
+        final valueDelta = -movement.valueDeltaPaisa;
+        await db
+            .into(db.stockMovements)
+            .insert(
+              StockMovementsCompanion.insert(
+                id: _id('sm-reversal'),
+                productId: movement.productId,
+                sourceType: 'sales_invoice_reversal',
+                sourceId: invoiceId,
+                sourceLineId: Value(movement.sourceLineId),
+                quantityDeltaMicros: quantityDelta,
+                valueDeltaPaisa: valueDelta,
+                averageCostPaisaPerUnitMicros: _averageFrom(
+                  stock.value + valueDelta,
+                  stock.qty + quantityDelta,
+                ),
+                reason: Value(reason.trim()),
+                occurredAt: now,
+              ),
+            );
+      }
+
+      final invoiceItems = await (db.select(
+        db.salesInvoiceItems,
+      )..where((row) => row.invoiceId.equals(invoiceId))).get();
+      for (final item in invoiceItems) {
+        final orderItem = await (db.select(
+          db.salesOrderItems,
+        )..where((row) => row.id.equals(item.orderItemId))).getSingle();
+        final quantity =
+            orderItem.deliveredQuantityMicros - item.quantityMicros;
+        if (quantity < 0) {
+          throw const SalesValidationException(
+            'Cannot reverse: delivered quantity no longer matches this invoice.',
+          );
+        }
+        await (db.update(
+          db.salesOrderItems,
+        )..where((row) => row.id.equals(orderItem.id))).write(
+          SalesOrderItemsCompanion(deliveredQuantityMicros: Value(quantity)),
+        );
+      }
+
+      for (final journal in originalJournals) {
+        final lines = await (db.select(
+          db.journalLines,
+        )..where((row) => row.journalId.equals(journal.id))).get();
+        await _journal(
+          _id('j-reversal'),
+          journal.sourceType == 'sales_invoice'
+              ? 'sales_invoice_reversal'
+              : 'sales_settlement_reversal',
+          invoiceId,
+          [
+            for (final line in lines)
+              _entry(
+                line.accountCode,
+                debit: line.creditPaisa,
+                credit: line.debitPaisa,
+              ),
+          ],
+          reversalOf: journal.id,
+          reason: reason.trim(),
+        );
+      }
+
+      final invoiceLedger = customerEntries.firstWhere(
+        (row) => row.sourceType == 'sales_invoice' && row.sourceId == invoiceId,
+      );
+      final settlementLedger = customerEntries
+          .where(
+            (row) =>
+                row.sourceType == 'sales_settlement' &&
+                row.sourceId == invoiceId,
+          )
+          .firstOrNull;
+      await _customerLedger(
+        invoice.customerId,
+        'sales_invoice_reversal',
+        invoiceId,
+        receivable:
+            -invoiceLedger.receivableDeltaPaisa -
+            (settlementLedger?.receivableDeltaPaisa ?? 0),
+        advance: -(settlementLedger?.advanceDeltaPaisa ?? 0),
+      );
+      await (db.update(db.salesInvoices)
+            ..where((row) => row.id.equals(invoiceId)))
+          .write(const SalesInvoicesCompanion(dueDate: Value(null)));
+
+      final remainingOrderItems = await (db.select(
+        db.salesOrderItems,
+      )..where((row) => row.orderId.equals(invoice.orderId))).get();
+      final anyDelivered = remainingOrderItems.any(
+        (row) => row.deliveredQuantityMicros > 0,
+      );
+      await (db.update(
+        db.salesOrders,
+      )..where((row) => row.id.equals(invoice.orderId))).write(
+        SalesOrdersCompanion(
+          status: Value(anyDelivered ? 'partially_delivered' : 'confirmed'),
+        ),
+      );
+      await _clearDueDatesIfSettled(invoice.customerId);
+      await _audit('sales_invoice', invoiceId, 'reversed', reason.trim());
+      await _saveIdempotency(
+        idempotencyKey,
+        'sales_invoice_reversal',
+        fingerprint,
+        invoiceId,
       );
     });
   }
@@ -1166,8 +1499,10 @@ class SalesRepository {
     String id,
     String source,
     String sourceId,
-    List<_Line> lines,
-  ) async {
+    List<_Line> lines, {
+    String? reversalOf,
+    String? reason,
+  }) async {
     final debit = lines.fold<int>(0, (s, l) => s + l.debit);
     final credit = lines.fold<int>(0, (s, l) => s + l.credit);
     if (lines.length < 2 ||
@@ -1184,6 +1519,8 @@ class SalesRepository {
             id: id,
             sourceType: source,
             sourceId: sourceId,
+            reversalOfId: Value(reversalOf),
+            reason: Value(_clean(reason)),
             occurredAt: DateTime.now().toUtc(),
           ),
         );

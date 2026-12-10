@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/app_config.dart';
 import '../core/database/database_providers.dart';
 import '../core/database/local_database.dart';
 import '../core/localization/app_strings.dart';
+import '../core/security/app_lock_service.dart';
 import '../features/customers/customers_page.dart';
 import '../features/payments/financial_repository.dart';
 import '../features/suppliers/suppliers_page.dart';
@@ -15,6 +17,7 @@ import '../features/sales/sales_page.dart';
 import '../features/sales/sales_repository.dart';
 import '../features/payments/financial_page.dart';
 import '../features/settings/business_profile_page.dart';
+import '../features/settings/business_profile_repository.dart';
 import '../shared/widgets/empty_state.dart';
 import '../shared/widgets/business_identity_widgets.dart';
 import '../shared/widgets/daily_barkat_ayah_card.dart';
@@ -150,8 +153,10 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  bool _locked = false;
 
   bool get _isUrdu => widget.locale.languageCode == 'ur';
 
@@ -160,9 +165,56 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      final profile =
+          ref.read(activeBusinessProfileProvider).value ??
+          widget.businessProfile;
+      if (AppLockService.isEnabled(profile) && mounted) {
+        setState(() => _locked = true);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final strings = AppStrings(widget.locale);
     final destinations = AppDestination.all;
+    final businessProfile =
+        ref.watch(activeBusinessProfileProvider).value ??
+        widget.businessProfile;
+
+    if (_locked && AppLockService.isEnabled(businessProfile)) {
+      return Scaffold(
+        appBar: AppBar(
+          actions: [
+            TextButton(
+              onPressed: widget.onToggleLanguage,
+              child: Text(_isUrdu ? 'انگریزی' : 'اردو'),
+            ),
+          ],
+        ),
+        body: _LockedWorkspace(
+          profile: businessProfile,
+          isUrdu: _isUrdu,
+          onUnlocked: () => setState(() => _locked = false),
+        ),
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -173,12 +225,18 @@ class _AppShellState extends ConsumerState<AppShell> {
           appBar: AppBar(
             title: _selectedIndex == 0
                 ? VipBusinessHeader(
-                    profile: widget.businessProfile,
+                    profile: businessProfile,
                     isUrdu: _isUrdu,
                     compact: true,
                   )
                 : Text(strings.destinationTitle(destinations[_selectedIndex])),
             actions: [
+              if (AppLockService.isEnabled(businessProfile))
+                IconButton(
+                  tooltip: _isUrdu ? 'لاک کریں' : 'Lock now',
+                  onPressed: () => setState(() => _locked = true),
+                  icon: const Icon(Icons.lock_outline),
+                ),
               TextButton(
                 onPressed: widget.onToggleLanguage,
                 child: Text(_isUrdu ? 'انگریزی' : 'اردو'),
@@ -191,7 +249,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               : _MobileDrawer(
                   selectedIndex: _selectedIndex,
                   onSelect: _selectDestination,
-                  profile: widget.businessProfile,
+                  profile: businessProfile,
                 ),
           body: Row(
             children: [
@@ -234,7 +292,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     child: _selectedIndex == 0
                         ? _DashboardPage(
                             isUrdu: _isUrdu,
-                            profile: widget.businessProfile,
+                            profile: businessProfile,
                             onSelectDestination: _selectDestination,
                           )
                         : switch (destinations[_selectedIndex]) {
@@ -276,6 +334,99 @@ class _AppShellState extends ConsumerState<AppShell> {
       },
     );
   }
+}
+
+class _LockedWorkspace extends ConsumerStatefulWidget {
+  const _LockedWorkspace({
+    required this.profile,
+    required this.isUrdu,
+    required this.onUnlocked,
+  });
+
+  final LocalBusinessProfileData profile;
+  final bool isUrdu;
+  final VoidCallback onUnlocked;
+
+  @override
+  ConsumerState<_LockedWorkspace> createState() => _LockedWorkspaceState();
+}
+
+class _LockedWorkspaceState extends ConsumerState<_LockedWorkspace> {
+  final _pin = TextEditingController();
+  String? _error;
+  bool _checking = false;
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _unlock() async {
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    try {
+      final valid = await AppLockService.verify(
+        ref.read(businessProfileRepositoryProvider),
+        widget.profile,
+        _pin.text,
+      );
+      if (!mounted) return;
+      if (valid) {
+        widget.onUnlocked();
+      } else {
+        setState(
+          () => _error = widget.isUrdu
+              ? 'حفاظتی پن درست نہیں۔'
+              : 'Incorrect security PIN.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline, size: 48),
+            const SizedBox(height: 12),
+            Text(
+              widget.isUrdu ? 'حفاظتی پن' : 'Security PIN',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            TextField(
+              controller: _pin,
+              autofocus: true,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              maxLength: 4,
+              onSubmitted: (_) => _unlock(),
+              decoration: InputDecoration(
+                errorText: _error,
+                labelText: widget.isUrdu
+                    ? 'چار ہندسے درج کریں'
+                    : 'Enter 4 digits',
+              ),
+            ),
+            FilledButton(
+              onPressed: _checking ? null : _unlock,
+              child: Text(widget.isUrdu ? 'کھولیں' : 'Unlock'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _MobileDrawer extends StatelessWidget {
@@ -697,7 +848,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          t('Udhaar overview', 'ادھار کی تفصیل'),
+          t('Credit & Dues Overview', 'ادھار اور واجبات کا خلاصہ'),
           style: Theme.of(
             context,
           ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),

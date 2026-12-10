@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/security/app_lock_service.dart';
+import '../../features/account_codes.dart';
 import '../../features/products/product_repository.dart';
 import '../../features/products/products_page.dart';
 import '../../features/suppliers/supplier_repository.dart';
@@ -9,6 +11,7 @@ import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
 import '../../shared/widgets/smart_product_icon.dart';
 import '../../shared/widgets/payment_due_date_picker.dart';
+import '../settings/business_profile_repository.dart';
 import 'purchase_repository.dart';
 
 class PurchasesPage extends ConsumerStatefulWidget {
@@ -19,11 +22,28 @@ class PurchasesPage extends ConsumerStatefulWidget {
 }
 
 class _PurchasesPageState extends ConsumerState<PurchasesPage> {
+  final _search = TextEditingController();
+  String _query = '';
   bool get ur => widget.isUrdu;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final suppliers = ref.watch(suppliersProvider);
     final products = ref.watch(productsProvider);
+    final supplierRows = suppliers.value ?? const <Supplier>[];
+    final suppliersById = {
+      for (final supplier in supplierRows) supplier.id: supplier,
+    };
+    final accountCodes = accountCodesById(
+      supplierRows.map((supplier) => supplier.id),
+      prefix: 'S',
+    );
     final title = ur ? 'خریداری' : 'Purchases';
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -72,6 +92,18 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
             ],
           ),
           const SizedBox(height: 10),
+          TextField(
+            controller: _search,
+            onChanged: (value) =>
+                setState(() => _query = value.trim().toLowerCase()),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: ur
+                  ? 'اکاؤنٹ کوڈ، نام، فون یا شہر تلاش کریں'
+                  : 'Search account code, name, phone or city',
+            ),
+          ),
+          const SizedBox(height: 10),
           SizedBox(
             height: 104,
             child: StreamBuilder<List<PurchaseOrder>>(
@@ -82,6 +114,21 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
               builder: (context, snapshot) {
                 final orders = (snapshot.data ?? const <PurchaseOrder>[])
                     .where((order) => order.status != 'received')
+                    .where((order) {
+                      if (_query.isEmpty) return true;
+                      final supplier = suppliersById[order.supplierId];
+                      return supplier != null &&
+                          [
+                            accountCodes[supplier.id] ?? '',
+                            supplier.name,
+                            supplier.contactName ?? '',
+                            supplier.phone ?? '',
+                            supplier.market ?? '',
+                            supplier.address ?? '',
+                          ].any(
+                            (value) => value.toLowerCase().contains(_query),
+                          );
+                    })
                     .toList();
                 if (orders.isEmpty) {
                   return Align(
@@ -122,7 +169,21 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                   .select(ref.watch(localDatabaseProvider).purchaseReceipts)
                   .watch(),
               builder: (context, snapshot) {
-                final receipts = snapshot.data ?? const <PurchaseReceipt>[];
+                final receipts = (snapshot.data ?? const <PurchaseReceipt>[])
+                    .where((receipt) {
+                      if (_query.isEmpty) return true;
+                      final supplier = suppliersById[receipt.supplierId];
+                      if (supplier == null) return false;
+                      return [
+                        accountCodes[supplier.id] ?? '',
+                        supplier.name,
+                        supplier.contactName ?? '',
+                        supplier.phone ?? '',
+                        supplier.market ?? '',
+                        supplier.address ?? '',
+                      ].any((value) => value.toLowerCase().contains(_query));
+                    })
+                    .toList();
                 if (receipts.isEmpty) {
                   return Center(
                     child: Text(
@@ -139,7 +200,9 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                     return Card(
                       child: ListTile(
                         leading: const Icon(Icons.receipt_long),
-                        title: Text(receipt.invoiceNumber),
+                        title: Text(
+                          '${receipt.invoiceNumber} · ${accountCodes[receipt.supplierId] ?? ''} ${suppliersById[receipt.supplierId]?.name ?? ''}',
+                        ),
                         subtitle: Text(
                           [
                             '${ur ? 'کل' : 'Total'}: ${_money(receipt.totalPaisa, ur)}',
@@ -152,6 +215,11 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(_date(receipt.receivedAt)),
+                            IconButton(
+                              tooltip: ur ? 'واپس کریں' : 'Undo receipt',
+                              icon: const Icon(Icons.undo),
+                              onPressed: () => _undoReceipt(context, receipt),
+                            ),
                             IconButton(
                               tooltip: ur
                                   ? 'واپسی درج کریں'
@@ -179,6 +247,48 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
     );
   }
 
+  Future<void> _undoReceipt(
+    BuildContext context,
+    PurchaseReceipt receipt,
+  ) async {
+    try {
+      final profile = await ref.read(activeBusinessProfileProvider.future);
+      if (!context.mounted) return;
+      if (profile == null) {
+        throw StateError('No active business profile found.');
+      }
+      final authorized = await AppLockService.authorize(
+        context,
+        repository: ref.read(businessProfileRepositoryProvider),
+        profile: profile,
+        isUrdu: ur,
+      );
+      if (!authorized || !context.mounted) return;
+      await ref
+          .read(purchaseRepositoryProvider)
+          .reverseReceipt(
+            receipt.id,
+            reason: 'Immediate undo',
+            idempotencyKey: 'receipt-undo-${receipt.id}',
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ur ? 'خریداری واپس کر دی گئی۔' : 'Purchase receipt reversed.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
+      }
+    }
+  }
+
   Future<void> _newOrder(
     BuildContext context,
     List<Supplier> suppliers,
@@ -196,6 +306,10 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
       );
       return;
     }
+    final supplierCodes = accountCodesById(
+      suppliers.map((supplier) => supplier.id),
+      prefix: 'S',
+    );
     final quantity = TextEditingController(text: '1');
     final rate = TextEditingController(
       text: _rupees(products.first.product.purchasePricePaisa),
@@ -221,7 +335,10 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                   ),
                   items: suppliers
                       .map(
-                        (s) => DropdownMenuItem(value: s, child: Text(s.name)),
+                        (s) => DropdownMenuItem(
+                          value: s,
+                          child: Text('${supplierCodes[s.id]} · ${s.name}'),
+                        ),
                       )
                       .toList(),
                   onChanged: (v) => setDialogState(() => supplier = v),
@@ -402,6 +519,10 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
       }
       return;
     }
+    final supplierCodes = accountCodesById(
+      suppliers.map((supplier) => supplier.id),
+      prefix: 'S',
+    );
     final candidateProducts = order == null
         ? products
         : products
@@ -461,8 +582,10 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                     ),
                     items: suppliers
                         .map(
-                          (s) =>
-                              DropdownMenuItem(value: s, child: Text(s.name)),
+                          (s) => DropdownMenuItem(
+                            value: s,
+                            child: Text('${supplierCodes[s.id]} · ${s.name}'),
+                          ),
                         )
                         .toList(),
                     onChanged: order == null
@@ -667,7 +790,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
           'Enter a valid quantity and rate.',
         );
       }
-      await ref
+      final receiptId = await ref
           .read(purchaseRepositoryProvider)
           .postReceipt(
             PurchaseReceiptDraft(
@@ -693,8 +816,22 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              ur ? 'اس آلے میں محفوظ ہوگیا' : 'Saved on this device',
+            content: Text(ur ? 'خریداری محفوظ ہو گئی۔' : 'Purchase posted.'),
+            action: SnackBarAction(
+              label: ur ? 'واپس کریں' : 'Undo',
+              onPressed: () async {
+                final receipt =
+                    await (ref
+                            .read(localDatabaseProvider)
+                            .select(
+                              ref.read(localDatabaseProvider).purchaseReceipts,
+                            )
+                          ..where((row) => row.id.equals(receiptId)))
+                        .getSingleOrNull();
+                if (receipt != null && context.mounted) {
+                  await _undoReceipt(context, receipt);
+                }
+              },
             ),
           ),
         );
@@ -802,6 +939,18 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
     final quantityMicros = parseScaled(quantity.text, scaleDigits: 6);
     if (quantityMicros == null || quantityMicros <= 0) return;
     try {
+      final profile = await ref.read(activeBusinessProfileProvider.future);
+      if (!context.mounted) return;
+      if (profile == null) {
+        throw StateError('No active business profile found.');
+      }
+      final authorized = await AppLockService.authorize(
+        context,
+        repository: ref.read(businessProfileRepositoryProvider),
+        profile: profile,
+        isUrdu: ur,
+      );
+      if (!authorized || !context.mounted) return;
       await ref
           .read(purchaseRepositoryProvider)
           .postPurchaseReturn(

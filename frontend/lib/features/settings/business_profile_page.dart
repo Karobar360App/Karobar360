@@ -1,10 +1,11 @@
-import 'dart:convert';
-
 import 'package:file_selector/file_selector.dart';
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams, ShareResultStatus;
+import 'package:share_plus/share_plus.dart'
+    show SharePlus, ShareParams, ShareResultStatus;
 
 import '../../core/backup/local_backup_service.dart';
 import '../../core/database/database_providers.dart';
@@ -23,11 +24,14 @@ class BusinessProfilePage extends ConsumerWidget {
       .watch(businessProfileProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text(AppStrings.of(context).errorMessage(error))),
+        error: (error, _) =>
+            Center(child: Text(AppStrings.of(context).errorMessage(error))),
         data: (profile) => profile == null
             ? Center(
                 child: Text(
-                  isUrdu ? 'کاروباری معلومات دستیاب نہیں۔' : 'Business profile is unavailable.',
+                  isUrdu
+                      ? 'کاروباری معلومات دستیاب نہیں۔'
+                      : 'Business profile is unavailable.',
                 ),
               )
             : Column(
@@ -46,12 +50,17 @@ class BusinessProfilePage extends ConsumerWidget {
 }
 
 class _BusinessProfileForm extends ConsumerStatefulWidget {
-  const _BusinessProfileForm({required this.profile, required this.isUrdu, super.key});
+  const _BusinessProfileForm({
+    required this.profile,
+    required this.isUrdu,
+    super.key,
+  });
   final LocalBusinessProfileData profile;
   final bool isUrdu;
 
   @override
-  ConsumerState<_BusinessProfileForm> createState() => _BusinessProfileFormState();
+  ConsumerState<_BusinessProfileForm> createState() =>
+      _BusinessProfileFormState();
 }
 
 class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
@@ -72,10 +81,14 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   late final _tagline = TextEditingController(
     text: businessProfileDetails(widget.profile)['tagline'] as String? ?? '',
   );
-  late final _address = TextEditingController(text: widget.profile.address ?? '');
-  late final _currency = TextEditingController(text: widget.profile.currencyCode);
+  late final _address = TextEditingController(
+    text: widget.profile.address ?? '',
+  );
+  late final _currency = TextEditingController(
+    text: widget.profile.currencyCode,
+  );
   late final _timezone = TextEditingController(text: widget.profile.timezone);
-  late final _preferences = TextEditingController(text: widget.profile.preferencesJson);
+  final _pin = TextEditingController();
   late final _brandColor = TextEditingController(
     text: widget.profile.brandColorArgb == null
         ? ''
@@ -83,10 +96,12 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   );
   late String _language = widget.profile.language == 'ur' ? 'ur' : 'en';
   late String _brandTheme =
-      businessProfileDetails(widget.profile)['brandTheme'] as String? ?? 'emerald';
+      businessProfileDetails(widget.profile)['brandTheme'] as String? ??
+      'emerald';
   Uint8List? _logo;
   Uint8List? _stamp;
   bool _saving = false;
+  bool _removePin = false;
 
   bool get _ur => widget.isUrdu;
 
@@ -108,7 +123,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
     _address.dispose();
     _currency.dispose();
     _timezone.dispose();
-    _preferences.dispose();
+    _pin.dispose();
     _brandColor.dispose();
     super.dispose();
   }
@@ -125,14 +140,20 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
       if (!mounted) return;
       if (bytes.length > 1000000) {
         _message(
-          _ur ? 'زیادہ سے زیادہ ۱ ایم بی کی تصویر منتخب کریں۔' : 'Choose an image up to 1 MB.',
+          _ur
+              ? 'زیادہ سے زیادہ ۱ ایم بی کی تصویر منتخب کریں۔'
+              : 'Choose an image up to 1 MB.',
         );
         return;
       }
       setState(() => logo ? _logo = bytes : _stamp = bytes);
     } catch (error) {
       if (mounted) {
-        _message(_ur ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔' : 'Could not open image: $error');
+        _message(
+          _ur
+              ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔'
+              : 'Could not open image: $error',
+        );
       }
     }
   }
@@ -156,7 +177,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               currencyCode: _currency.text,
               timezone: _timezone.text,
               language: _language,
-              preferencesJson: _preferences.text,
+              preferencesJson: widget.profile.preferencesJson,
+              pin: _pin.text.isEmpty ? null : _pin.text,
+              clearPin: _removePin,
               logoData: _logo,
               stampData: _stamp,
               brandColorArgb: colorText.isEmpty
@@ -168,7 +191,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
           );
       if (mounted) {
         _message(
-          _ur ? 'کاروبار کی معلومات محفوظ ہو گئی ہیں۔' : 'Business profile saved on this device.',
+          _ur
+              ? 'کاروبار کی معلومات محفوظ ہو گئی ہیں۔'
+              : 'Business profile saved on this device.',
         );
       }
     } on BusinessProfileValidationException catch (error) {
@@ -177,7 +202,11 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
       }
     } on FormatException {
       if (mounted) {
-        _message(_ur ? 'رنگ #RRGGBB کی صورت میں لکھیں۔' : 'Enter the color as #RRGGBB.');
+        _message(
+          _ur
+              ? 'رنگ #RRGGBB کی صورت میں لکھیں۔'
+              : 'Enter the color as #RRGGBB.',
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -214,28 +243,38 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                 key: const Key('business-name'),
                 controller: _name,
                 maxLength: 160,
-                decoration: InputDecoration(labelText: _ur ? 'کاروبار کا نام' : 'Business name'),
+                decoration: InputDecoration(
+                  labelText: _ur ? 'کاروبار کا نام' : 'Business name',
+                ),
                 validator: (v) => v == null || v.trim().isEmpty
-                    ? (_ur ? 'کاروبار کا نام درج کریں۔' : 'Enter a business name.')
+                    ? (_ur
+                          ? 'کاروبار کا نام درج کریں۔'
+                          : 'Enter a business name.')
                     : null,
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _nameUrdu,
                 decoration: InputDecoration(
-                  labelText: _ur ? 'کاروبار کا اردو نام' : 'Business name (Urdu)',
+                  labelText: _ur
+                      ? 'کاروبار کا اردو نام'
+                      : 'Business name (Urdu)',
                 ),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _owner,
-                decoration: InputDecoration(labelText: _ur ? 'مالک کا نام' : 'Owner name'),
+                decoration: InputDecoration(
+                  labelText: _ur ? 'مالک کا نام' : 'Owner name',
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
-                decoration: InputDecoration(labelText: _ur ? 'فون نمبر' : 'Phone number'),
+                decoration: InputDecoration(
+                  labelText: _ur ? 'فون نمبر' : 'Phone number',
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -252,7 +291,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _tagline,
-                decoration: InputDecoration(labelText: _ur ? 'کاروبار کا تعارف' : 'Tagline'),
+                decoration: InputDecoration(
+                  labelText: _ur ? 'کاروبار کا تعارف' : 'Tagline',
+                ),
               ),
               const SizedBox(height: 16),
               Wrap(
@@ -265,8 +306,12 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                       key: const Key('business-currency'),
                       controller: _currency,
                       maxLength: 3,
-                      decoration: InputDecoration(labelText: _ur ? 'کرنسی' : 'Currency code'),
-                      validator: (v) => v != null && RegExp(r'^[A-Za-z]{3}$').hasMatch(v.trim())
+                      decoration: InputDecoration(
+                        labelText: _ur ? 'کرنسی' : 'Currency code',
+                      ),
+                      validator: (v) =>
+                          v != null &&
+                              RegExp(r'^[A-Za-z]{3}$').hasMatch(v.trim())
                           ? null
                           : _ur
                           ? 'تین حرفی کرنسی کوڈ درج کریں۔'
@@ -279,7 +324,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                       key: const Key('business-timezone'),
                       controller: _timezone,
                       maxLength: 80,
-                      decoration: InputDecoration(labelText: _ur ? 'وقت کا خطہ' : 'Time zone'),
+                      decoration: InputDecoration(
+                        labelText: _ur ? 'وقت کا خطہ' : 'Time zone',
+                      ),
                       validator: (v) => v == null || v.trim().isEmpty
                           ? _ur
                                 ? 'وقت کا خطہ درج کریں۔'
@@ -293,10 +340,18 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               DropdownButtonFormField<String>(
                 key: const Key('business-language'),
                 initialValue: _language,
-                decoration: InputDecoration(labelText: _ur ? 'کاروباری زبان' : 'Business language'),
+                decoration: InputDecoration(
+                  labelText: _ur ? 'کاروباری زبان' : 'Business language',
+                ),
                 items: [
-                  DropdownMenuItem(value: 'en', child: Text(_ur ? 'انگریزی' : 'English')),
-                  DropdownMenuItem(value: 'ur', child: Text(_ur ? 'اردو' : 'Urdu')),
+                  DropdownMenuItem(
+                    value: 'en',
+                    child: Text(_ur ? 'انگریزی' : 'English'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'ur',
+                    child: Text(_ur ? 'اردو' : 'Urdu'),
+                  ),
                 ],
                 onChanged: (v) {
                   if (v != null) setState(() => _language = v);
@@ -310,7 +365,10 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                 decoration: InputDecoration(
                   labelText: _ur ? 'برانڈ کا رنگ' : 'Brand color (#RRGGBB)',
                 ),
-                validator: (v) => v == null || v.isEmpty || RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)
+                validator: (v) =>
+                    v == null ||
+                        v.isEmpty ||
+                        RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)
                     ? null
                     : _ur
                     ? 'درست رنگ کا کوڈ درج کریں۔'
@@ -319,12 +377,26 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: _brandTheme,
-                decoration: InputDecoration(labelText: _ur ? 'برانڈ کا رنگ' : 'Brand accent'),
+                decoration: InputDecoration(
+                  labelText: _ur ? 'برانڈ کا رنگ' : 'Brand accent',
+                ),
                 items: [
-                  DropdownMenuItem(value: 'emerald', child: Text(_ur ? 'زمردی' : 'Royal Emerald')),
-                  DropdownMenuItem(value: 'navy', child: Text(_ur ? 'گہرا نیلا' : 'Classic Navy')),
-                  DropdownMenuItem(value: 'gold', child: Text(_ur ? 'سنہری' : 'Imperial Gold')),
-                  DropdownMenuItem(value: 'crimson', child: Text(_ur ? 'عنابی' : 'Crimson')),
+                  DropdownMenuItem(
+                    value: 'emerald',
+                    child: Text(_ur ? 'زمردی' : 'Royal Emerald'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'navy',
+                    child: Text(_ur ? 'گہرا نیلا' : 'Classic Navy'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'gold',
+                    child: Text(_ur ? 'سنہری' : 'Imperial Gold'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'crimson',
+                    child: Text(_ur ? 'عنابی' : 'Crimson'),
+                  ),
                 ],
                 onChanged: (value) {
                   if (value != null) {
@@ -336,34 +408,63 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                         'crimson' => 0xff9f1239,
                         _ => 0xff047857,
                       };
-                      _brandColor.text = '#${color.toRadixString(16).substring(2)}';
+                      _brandColor.text =
+                          '#${color.toRadixString(16).substring(2)}';
                     });
                   }
                 },
               ),
               const SizedBox(height: 16),
               TextFormField(
-                key: const Key('business-preferences'),
-                controller: _preferences,
-                minLines: 2,
-                maxLines: 4,
+                key: const Key('business-security-pin'),
+                controller: _pin,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                obscureText: true,
+                maxLength: 4,
                 decoration: InputDecoration(
-                  labelText: _ur ? 'کاروباری ترتیب' : 'Workspace preferences (JSON object)',
-                  helperText: _ur ? 'انوائس اور طباعت کی ترتیب۔' : 'Invoice and print preferences.',
+                  labelText: _ur ? 'حفاظتی پن' : 'Security PIN',
+                  helperText:
+                      BusinessProfileRepository.hasLocalPin(widget.profile)
+                      ? (_ur
+                            ? 'پن فعال ہے۔ نیا پن درج کر کے تبدیل کریں۔'
+                            : 'PIN is enabled. Enter a new PIN to change it.')
+                      : (_ur
+                            ? 'لاک کے لیے چار ہندسے درج کریں۔'
+                            : 'Enter four digits to enable app lock.'),
                 ),
-                validator: (v) {
-                  try {
-                    final value = jsonDecode(v ?? '{}');
-                    return value is Map<String, dynamic> && utf8.encode(v ?? '{}').length <= 8192
-                        ? null
-                        : _ur
-                        ? 'درست کاروباری ترتیب درج کریں۔'
-                        : 'Enter a JSON object up to 8 KB.';
-                  } on FormatException {
-                    return _ur ? 'درست کاروباری ترتیب درج کریں۔' : 'Enter valid JSON.';
-                  }
+                validator: (value) =>
+                    value == null ||
+                        value.isEmpty ||
+                        RegExp(r'^\d{4}$').hasMatch(value)
+                    ? null
+                    : (_ur
+                          ? 'چار ہندسوں کا پن درج کریں۔'
+                          : 'Enter exactly four digits.'),
+                onChanged: (_) {
+                  if (_removePin) setState(() => _removePin = false);
                 },
               ),
+              if (BusinessProfileRepository.hasLocalPin(widget.profile))
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() {
+                      _removePin = !_removePin;
+                      _pin.clear();
+                    }),
+                    icon: Icon(
+                      _removePin
+                          ? Icons.lock_outline
+                          : Icons.lock_open_outlined,
+                    ),
+                    label: Text(
+                      _removePin
+                          ? (_ur ? 'پن برقرار رکھیں' : 'Keep PIN enabled')
+                          : (_ur ? 'پن غیر فعال کریں' : 'Disable PIN'),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 16),
               Wrap(
                 spacing: 16,
@@ -395,8 +496,12 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.save_outlined),
-                label: Text(_ur ? 'کاروباری پروفائل محفوظ کریں' : 'Save business profile'),
+                label: Text(
+                  _ur ? 'کاروباری پروفائل محفوظ کریں' : 'Save business profile',
+                ),
               ),
+              const SizedBox(height: 24),
+              _RecentActivitySection(isUrdu: _ur),
               const SizedBox(height: 24),
               _BackupDataSafetySection(isUrdu: _ur),
             ],
@@ -407,16 +512,107 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   );
 }
 
+class _RecentActivitySection extends ConsumerWidget {
+  const _RecentActivitySection({required this.isUrdu});
+
+  final bool isUrdu;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final database = ref.watch(localDatabaseProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          isUrdu ? 'تبدیلیوں کا ریکارڈ' : 'Recent Activity & Audit Log',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        StreamBuilder<List<AuditEvent>>(
+          stream:
+              (database.select(database.auditEvents)
+                    ..orderBy([(event) => OrderingTerm.desc(event.occurredAt)])
+                    ..limit(50))
+                  .watch(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text(AppStrings.of(context).errorMessage(snapshot.error!));
+            }
+            if (!snapshot.hasData) {
+              return const LinearProgressIndicator();
+            }
+            final events = snapshot.data!;
+            if (events.isEmpty) {
+              return Text(
+                isUrdu ? 'ابھی کوئی سرگرمی نہیں۔' : 'No activity recorded yet.',
+              );
+            }
+            return Card(
+              child: Column(
+                children: [
+                  for (final event in events)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.history),
+                      title: Text(_activityLabel(event, isUrdu)),
+                      subtitle: Text(
+                        [
+                          _activityDate(event.occurredAt),
+                          if (event.reason?.trim().isNotEmpty == true)
+                            event.reason!.trim(),
+                        ].join(' · '),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+String _activityLabel(AuditEvent event, bool isUrdu) {
+  if (!isUrdu) {
+    return '${event.entityType.replaceAll('_', ' ')} · ${event.action.replaceAll('_', ' ')}';
+  }
+  final action = switch (event.action) {
+    'posted' => 'درج کیا گیا',
+    'reversed' => 'واپس کیا گیا',
+    'created' => 'بنایا گیا',
+    'restored' => 'بحال کیا گیا',
+    _ => 'تبدیلی',
+  };
+  final type = switch (event.entityType) {
+    'sales_invoice' => 'انوائس',
+    'purchase_receipt' => 'خریداری',
+    'customer_payment' => 'گاہک کی وصولی',
+    'supplier_payment' => 'سپلائر کی ادائیگی',
+    'financial_entry' => 'مالی اندراج',
+    'backup' => 'بیک اپ',
+    _ => 'ریکارڈ',
+  };
+  return '$type · $action';
+}
+
+String _activityDate(DateTime value) {
+  final date = value.toLocal();
+  return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+}
+
 class _BackupDataSafetySection extends ConsumerStatefulWidget {
   const _BackupDataSafetySection({required this.isUrdu});
 
   final bool isUrdu;
 
   @override
-  ConsumerState<_BackupDataSafetySection> createState() => _BackupDataSafetySectionState();
+  ConsumerState<_BackupDataSafetySection> createState() =>
+      _BackupDataSafetySectionState();
 }
 
-class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySection> {
+class _BackupDataSafetySectionState
+    extends ConsumerState<_BackupDataSafetySection> {
   DateTime? _lastBackup;
   String? _lastBackupError;
   bool _busy = false;
@@ -437,7 +633,9 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
 
   Future<void> _refreshLastBackup() async {
     try {
-      final time = await LocalBackupService(ref.read(localDatabaseProvider)).getLastBackupTime();
+      final time = await LocalBackupService(
+        ref.read(localDatabaseProvider),
+      ).getLastBackupTime();
       if (mounted) {
         setState(() {
           _lastBackup = time;
@@ -446,7 +644,11 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _lastBackupError = _ur ? 'آخری بیک اپ کی معلومات نہیں مل سکیں۔' : '$error');
+        setState(
+          () => _lastBackupError = _ur
+              ? 'آخری بیک اپ کی معلومات نہیں مل سکیں۔'
+              : '$error',
+        );
       }
     }
   }
@@ -466,7 +668,9 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
         if (result.status == ShareResultStatus.unavailable) {
           final saved = await _saveBackupToLocation(backupPath);
           if (saved && mounted) {
-            _message(_ur ? 'بیک اپ محفوظ ہو گیا۔' : 'Backup saved successfully.');
+            _message(
+              _ur ? 'بیک اپ محفوظ ہو گیا۔' : 'Backup saved successfully.',
+            );
           }
         } else if (result.status == ShareResultStatus.success && mounted) {
           _message(_ur ? 'بیک اپ شیئر ہو گیا۔' : 'Backup shared successfully.');
@@ -482,7 +686,9 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
       await _refreshLastBackup();
     } catch (error) {
       if (mounted) {
-        _message(_ur ? 'بیک اپ نہیں بن سکا۔' : 'Could not export backup: $error');
+        _message(
+          _ur ? 'بیک اپ نہیں بن سکا۔' : 'Could not export backup: $error',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -542,12 +748,18 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
       ref.invalidate(localDatabaseProvider);
       await _refreshLastBackup();
       if (mounted) {
-        _message(_ur ? 'بیک اپ کامیابی سے بحال ہو گیا۔' : 'Backup restored successfully.');
+        _message(
+          _ur
+              ? 'بیک اپ کامیابی سے بحال ہو گیا۔'
+              : 'Backup restored successfully.',
+        );
       }
     } catch (error) {
       ref.invalidate(localDatabaseProvider);
       if (mounted) {
-        _message(_ur ? 'بیک اپ بحال نہیں ہو سکا۔' : 'Could not restore backup: $error');
+        _message(
+          _ur ? 'بیک اپ بحال نہیں ہو سکا۔' : 'Could not restore backup: $error',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -595,7 +807,9 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
                 FilledButton.icon(
                   onPressed: _busy || kIsWeb ? null : _exportBackup,
                   icon: const Icon(Icons.ios_share_outlined),
-                  label: Text(_ur ? 'بیک اپ محفوظ کریں' : 'Export & Share Backup'),
+                  label: Text(
+                    _ur ? 'بیک اپ محفوظ کریں' : 'Export & Share Backup',
+                  ),
                 ),
                 OutlinedButton.icon(
                   onPressed: _busy || kIsWeb ? null : _restoreBackup,
@@ -604,7 +818,10 @@ class _BackupDataSafetySectionState extends ConsumerState<_BackupDataSafetySecti
                 ),
               ],
             ),
-            if (_busy) ...[const SizedBox(height: 12), const LinearProgressIndicator()],
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
           ],
         ),
       ),
@@ -658,10 +875,17 @@ class _ImageInput extends StatelessWidget {
                   label: Text(isUrdu ? 'تصویر منتخب کریں' : 'Choose image'),
                 ),
                 if (image != null)
-                  TextButton(onPressed: onClear, child: Text(isUrdu ? 'ہٹائیں' : 'Remove')),
+                  TextButton(
+                    onPressed: onClear,
+                    child: Text(isUrdu ? 'ہٹائیں' : 'Remove'),
+                  ),
               ],
             ),
-            Text(isUrdu ? 'تصویر · زیادہ سے زیادہ ۱ ایم بی' : 'PNG/JPEG · max 1 MB'),
+            Text(
+              isUrdu
+                  ? 'تصویر · زیادہ سے زیادہ ۱ ایم بی'
+                  : 'PNG/JPEG · max 1 MB',
+            ),
           ],
         ),
       ),
@@ -682,7 +906,9 @@ class _LocalBusinessAccounts extends ConsumerWidget {
         .when(
           loading: () => const LinearProgressIndicator(),
           error: (error, _) => Text(
-            isUrdu ? 'کاروباری کھاتے لوڈ نہیں ہو سکے۔' : 'Could not load local accounts: $error',
+            isUrdu
+                ? 'کاروباری کھاتے لوڈ نہیں ہو سکے۔'
+                : 'Could not load local accounts: $error',
           ),
           data: (profiles) {
             final activeId = ref.watch(activeBusinessIdProvider) ?? 'current';
@@ -698,19 +924,28 @@ class _LocalBusinessAccounts extends ConsumerWidget {
                   child: DropdownButtonFormField<String>(
                     initialValue: selectedId,
                     decoration: InputDecoration(
-                      labelText: isUrdu ? 'مقامی کاروباری کھاتہ' : 'Local business account',
+                      labelText: isUrdu
+                          ? 'مقامی کاروباری کھاتہ'
+                          : 'Local business account',
                     ),
                     items: [
                       for (final profile in profiles)
                         DropdownMenuItem(
                           value: profile.id,
-                          child: Text(profile.name, overflow: TextOverflow.ellipsis),
+                          child: Text(
+                            profile.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                     ],
                     onChanged: (id) async {
                       if (id == null || id == selectedId) return;
-                      final profile = profiles.firstWhere((item) => item.id == id);
-                      final repository = ref.read(businessProfileRepositoryProvider);
+                      final profile = profiles.firstWhere(
+                        (item) => item.id == id,
+                      );
+                      final repository = ref.read(
+                        businessProfileRepositoryProvider,
+                      );
                       if (BusinessProfileRepository.hasLocalPin(profile)) {
                         final pin = await _requestPin(context, isUrdu);
                         if (pin == null || !context.mounted) return;
@@ -731,7 +966,9 @@ class _LocalBusinessAccounts extends ConsumerWidget {
                       }
                       try {
                         await repository.activate(profile.id);
-                        ref.read(activeBusinessIdProvider.notifier).select(profile.id);
+                        ref
+                            .read(activeBusinessIdProvider.notifier)
+                            .select(profile.id);
                       } catch (error) {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -770,13 +1007,17 @@ class _LocalBusinessAccounts extends ConsumerWidget {
       return await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(isUrdu ? 'مقامی کاروبار کھولیں' : 'Unlock local business'),
+          title: Text(
+            isUrdu ? 'مقامی کاروبار کھولیں' : 'Unlock local business',
+          ),
           content: TextField(
             controller: controller,
             obscureText: true,
             autofocus: true,
             onSubmitted: (value) => Navigator.of(context).pop(value),
-            decoration: InputDecoration(labelText: isUrdu ? 'پن یا پاس ورڈ' : 'PIN/password'),
+            decoration: InputDecoration(
+              labelText: isUrdu ? 'پن یا پاس ورڈ' : 'PIN/password',
+            ),
           ),
           actions: [
             TextButton(
