@@ -84,7 +84,9 @@ class _BusinessOnboardingScreenState
     } catch (error) {
       if (mounted) {
         _message(
-          '${_ur ? 'تصویر نہیں کھل سکی' : 'Could not open image'}: $error',
+          _ur
+              ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔'
+              : 'Could not open image: $error',
         );
       }
     }
@@ -119,7 +121,9 @@ class _BusinessOnboardingScreenState
       ref.read(activeBusinessIdProvider.notifier).select(profileId);
       if (!widget.isInitial && mounted) Navigator.of(context).pop();
     } on BusinessProfileValidationException catch (error) {
-      if (mounted) _message(error.message);
+      if (mounted) {
+        _message(_ur ? 'کاروباری معلومات محفوظ نہیں ہو سکیں۔' : error.message);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -150,6 +154,7 @@ class _BusinessOnboardingScreenState
                       AutoBusinessLogo(
                         name: _name.text,
                         color: Color(_themes[_theme]!.$2),
+                        isUrdu: _ur,
                         imageData: _logo,
                         size: 66,
                       ),
@@ -185,29 +190,38 @@ class _BusinessOnboardingScreenState
                     maxLength: 160,
                     onChanged: (_) => setState(() {}),
                   ),
-                  _field(_nameUrdu, 'Business name (Urdu) · optional'),
+                  _field(
+                    _nameUrdu,
+                    _ur
+                        ? 'کاروبار کا اردو نام · اختیاری'
+                        : 'Business name (Urdu) · optional',
+                  ),
                   _field(
                     _owner,
-                    'Owner name',
+                    _ur ? 'مالک کا نام' : 'Owner name',
                     key: const Key('business-owner'),
                     required: true,
                     maxLength: 160,
                   ),
                   _field(
                     _phone,
-                    'Phone number',
+                    _ur ? 'فون نمبر' : 'Phone number',
                     keyboardType: TextInputType.phone,
                     maxLength: 40,
                   ),
-                  _field(_city, 'City'),
-                  _field(_address, 'Address', maxLines: 2),
-                  _field(_tagline, 'Tagline · optional', maxLength: 160),
+                  _field(_city, _ur ? 'شہر' : 'City'),
+                  _field(_address, _ur ? 'پتہ' : 'Address', maxLines: 2),
+                  _field(
+                    _tagline,
+                    _ur ? 'کاروبار کا تعارف · اختیاری' : 'Tagline · optional',
+                    maxLength: 160,
+                  ),
                   Row(
                     children: [
                       Expanded(
                         child: _field(
                           _currency,
-                          'Currency',
+                          _ur ? 'کرنسی کا کوڈ' : 'Currency',
                           maxLength: 3,
                           validator: (value) =>
                               value != null &&
@@ -215,6 +229,8 @@ class _BusinessOnboardingScreenState
                                     r'^[A-Za-z]{3}$',
                                   ).hasMatch(value.trim())
                               ? null
+                              : _ur
+                              ? 'کرنسی کا تین حرفی کوڈ درج کریں۔'
                               : 'Use a 3-letter currency code.',
                         ),
                       ),
@@ -222,8 +238,8 @@ class _BusinessOnboardingScreenState
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: _theme,
-                          decoration: const InputDecoration(
-                            labelText: 'Brand accent',
+                          decoration: InputDecoration(
+                            labelText: _ur ? 'برانڈ کا رنگ' : 'Brand accent',
                           ),
                           items: [
                             for (final entry in _themes.entries)
@@ -236,7 +252,11 @@ class _BusinessOnboardingScreenState
                                       backgroundColor: Color(entry.value.$2),
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(entry.value.$1),
+                                    Text(
+                                      _ur
+                                          ? _themeName(entry.key)
+                                          : entry.value.$1,
+                                    ),
                                   ],
                                 ),
                               ),
@@ -250,13 +270,18 @@ class _BusinessOnboardingScreenState
                   ),
                   _field(
                     _pin,
-                    'Local PIN/password · optional',
+                    _ur
+                        ? 'مقامی پن یا پاس ورڈ · اختیاری'
+                        : 'Local PIN/password · optional',
                     obscureText: true,
-                    helperText:
-                        'At least 4 characters. Stored on this device only.',
+                    helperText: _ur
+                        ? 'کم از کم ۴ حروف یا ہندسے۔ صرف اسی آلے پر محفوظ ہوگا۔'
+                        : 'At least 4 characters. Stored on this device only.',
                     validator: (value) =>
                         value != null && value.isNotEmpty && value.length < 4
-                        ? 'Use at least 4 characters.'
+                        ? _ur
+                              ? 'کم از کم ۴ حروف یا ہندسے درج کریں۔'
+                              : 'Use at least 4 characters.'
                         : null,
                   ),
                   const SizedBox(height: 8),
@@ -264,7 +289,11 @@ class _BusinessOnboardingScreenState
                     onPressed: _pickLogo,
                     icon: const Icon(Icons.upload_file_outlined),
                     label: Text(
-                      _logo == null
+                      _ur
+                          ? _logo == null
+                                ? 'اپنا لوگو شامل کریں · اختیاری'
+                                : 'لوگو تبدیل کریں'
+                          : _logo == null
                           ? 'Upload custom logo (optional)'
                           : 'Replace custom logo',
                     ),
@@ -272,7 +301,7 @@ class _BusinessOnboardingScreenState
                   if (_logo != null)
                     TextButton(
                       onPressed: () => setState(() => _logo = null),
-                      child: const Text('Remove custom logo'),
+                      child: Text(_ur ? 'لوگو ہٹائیں' : 'Remove custom logo'),
                     ),
                   const SizedBox(height: 20),
                   FilledButton.icon(
@@ -285,7 +314,9 @@ class _BusinessOnboardingScreenState
                           )
                         : const Icon(Icons.storefront_outlined),
                     label: Text(
-                      _ur ? 'کاروبار محفوظ کریں' : 'Save and open workspace',
+                      _ur
+                          ? 'کاروبار محفوظ کریں اور کھولیں'
+                          : 'Save and open workspace',
                     ),
                   ),
                 ],
@@ -324,9 +355,19 @@ class _BusinessOnboardingScreenState
           validator ??
           (required
               ? (value) => value == null || value.trim().isEmpty
-                    ? 'This field is required.'
+                    ? _ur
+                          ? 'یہ خانہ پُر کرنا ضروری ہے۔'
+                          : 'This field is required.'
                     : null
               : null),
     ),
   );
+
+  String _themeName(String key) => switch (key) {
+    'emerald' => 'زمردی',
+    'navy' => 'گہرا نیلا',
+    'gold' => 'سنہری',
+    'crimson' => 'عنابی',
+    _ => 'سبز',
+  };
 }

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
 import '../../core/database/database_providers.dart';
 import '../purchases/purchase_repository.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/udhaar_contact_actions.dart';
 import 'supplier_repository.dart';
 
 class SuppliersPage extends ConsumerStatefulWidget {
@@ -37,7 +39,8 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
       ),
       body: suppliers.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('$error')),
+        error: (error, _) =>
+            Center(child: Text(AppStrings.of(context).errorMessage(error))),
         data: (all) {
           final query = _search.text.trim().toLowerCase();
           final visible = all.where((supplier) {
@@ -255,6 +258,27 @@ class SupplierProfilePage extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (payable > 0)
+                FutureBuilder<({DateTime? dueDate, String businessName})>(
+                  future: _supplierReminderDetails(db),
+                  builder: (context, details) {
+                    if (!details.hasData) {
+                      return const LinearProgressIndicator();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: UdhaarContactActions(
+                        name: supplier.name,
+                        phone: supplier.phone,
+                        balancePaisa: payable,
+                        dueDate: details.data!.dueDate,
+                        businessName: details.data!.businessName,
+                        isUrdu: isUrdu,
+                        isPayable: true,
+                      ),
+                    );
+                  },
+                ),
               Wrap(
                 spacing: 8,
                 children: [
@@ -299,7 +323,12 @@ class SupplierProfilePage extends ConsumerWidget {
                           leading: const Icon(Icons.receipt),
                           title: Text(receipt.invoiceNumber),
                           subtitle: Text(
-                            '${t('Saved on this device', 'اس آلے میں محفوظ')} · ${receipt.receivedAt.toLocal()}',
+                            [
+                              t('Saved on this device', 'اس آلے میں محفوظ'),
+                              if (receipt.dueDate != null)
+                                '${t('Due', 'آخری تاریخ')}: ${receipt.dueDate!.toLocal()}',
+                              receipt.receivedAt.toLocal().toString(),
+                            ].join(' · '),
                           ),
                           trailing: Text(_paisa(receipt.totalPaisa)),
                         ),
@@ -340,6 +369,23 @@ class SupplierProfilePage extends ConsumerWidget {
         },
       ),
     );
+  }
+
+  Future<({DateTime? dueDate, String businessName})> _supplierReminderDetails(
+    LocalDatabase database,
+  ) async {
+    final receipts =
+        await (database.select(database.purchaseReceipts)
+              ..where((row) => row.supplierId.equals(supplier.id))
+              ..where((row) => row.dueDate.isNotNull()))
+            .get();
+    final profile = await database
+        .select(database.localBusinessProfile)
+        .getSingleOrNull();
+    final dueDates =
+        receipts.map((row) => row.dueDate).whereType<DateTime>().toList()
+          ..sort();
+    return (dueDate: dueDates.firstOrNull, businessName: profile?.name ?? '');
   }
 
   Future<void> _recordAmount(
@@ -397,9 +443,9 @@ class SupplierProfilePage extends ConsumerWidget {
       }
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -410,11 +456,11 @@ class SupplierProfilePage extends ConsumerWidget {
     'supplier_advance' => t('Advance paid', 'پیشگی ادا'),
     'supplier_payment' => t('Payment made', 'ادائیگی کی'),
     'purchase_return' => t('Purchase return', 'خریداری واپسی'),
-    _ => source,
+    _ => isUrdu ? 'دیگر اندراج' : source,
   };
 
   String _paisa(int value) =>
-      'PKR ${value ~/ 100}.${(value % 100).abs().toString().padLeft(2, '0')}';
+      '${isUrdu ? 'روپے' : 'PKR'} ${value ~/ 100}.${(value % 100).abs().toString().padLeft(2, '0')}';
 }
 
 class _Detail extends StatelessWidget {
@@ -568,9 +614,9 @@ class _SupplierFormState extends ConsumerState<_SupplierForm> {
     } catch (error) {
       if (mounted) setState(() => _saving = false);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }

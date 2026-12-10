@@ -11,7 +11,11 @@ class AppStrings {
 
   String get appName => 'Karobar360';
 
-  String get languageNames => isUrdu ? 'اردو · English' : 'Urdu · English';
+  String get languageNames => isUrdu ? 'اردو · انگریزی' : 'Urdu · English';
+
+  String errorMessage(Object error) => isUrdu
+      ? 'عمل مکمل نہیں ہو سکا۔ معلومات دیکھ کر دوبارہ کوشش کریں۔'
+      : '$error';
 
   static AppStrings of(BuildContext context) =>
       AppStrings(Localizations.localeOf(context));
@@ -33,16 +37,15 @@ class AppStrings {
     }
 
     return switch (destination) {
-      AppDestination.suppliers =>
-        '\u{0633}\u{067e}\u{0644}\u{0627}\u{0626}\u{0631}\u{0632}',
-      AppDestination.dashboard => 'ڈیش بورڈ',
+      AppDestination.suppliers => 'سپلائر',
+      AppDestination.dashboard => 'کاروباری خلاصہ',
       AppDestination.customers => 'گاہک',
       AppDestination.sales => 'فروخت',
       AppDestination.purchases => 'خریداری',
       AppDestination.khata => 'کھاتہ',
-      AppDestination.stock => 'سامان / اسٹاک',
+      AppDestination.stock => 'سامان / ذخیرہ',
       AppDestination.payments => 'ادائیگیاں',
-      AppDestination.reports => 'رپورٹس',
+      AppDestination.reports => 'رپورٹیں',
       AppDestination.settings => 'ترتیبات',
     };
   }

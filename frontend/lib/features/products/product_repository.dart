@@ -34,6 +34,7 @@ class ProductDraft {
     required this.category,
     required this.brand,
     required this.description,
+    this.iconName,
     required this.purchasePricePaisa,
     required this.sellingPricePaisa,
     required this.minimumSellingPricePaisa,
@@ -50,6 +51,7 @@ class ProductDraft {
   final String? category;
   final String? brand;
   final String? description;
+  final String? iconName;
   final int purchasePricePaisa;
   final int sellingPricePaisa;
   final int? minimumSellingPricePaisa;
@@ -145,6 +147,7 @@ class ProductRepository {
               category: Value(_optional(draft.category)),
               brand: Value(_optional(draft.brand)),
               description: Value(_optional(draft.description)),
+              iconName: Value(_optional(draft.iconName)),
               purchasePricePaisa: draft.purchasePricePaisa,
               sellingPricePaisa: draft.sellingPricePaisa,
               minimumSellingPricePaisa: Value(draft.minimumSellingPricePaisa),

@@ -29,46 +29,53 @@ class BusinessStartupGate extends ConsumerWidget {
       });
     });
 
-    return ref.watch(activeBusinessProfileProvider).when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
-      error: (error, _) => Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Could not load local business profiles: $error'),
+    return ref
+        .watch(activeBusinessProfileProvider)
+        .when(
+          loading: () =>
+              const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (error, _) => Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  isUrdu
+                      ? 'کاروبار کی تفصیل لوڈ نہیں ہو سکی۔ دوبارہ کوشش کریں۔'
+                      : 'Could not load local business profiles: $error',
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
-      data: (profile) {
-        if (profile == null) {
-          return BusinessOnboardingScreen(isUrdu: isUrdu, isInitial: true);
-        }
-        if (ref.watch(activeBusinessIdProvider) != profile.id) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) {
-              ref.read(activeBusinessIdProvider.notifier).select(profile.id);
+          data: (profile) {
+            if (profile == null) {
+              return BusinessOnboardingScreen(isUrdu: isUrdu, isInitial: true);
             }
-          });
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (BusinessProfileRepository.hasLocalPin(profile)) {
-          return _BusinessPinScreen(
-            key: ValueKey(profile.id),
-            profile: profile,
-            isUrdu: isUrdu,
-            onToggleLanguage: onToggleLanguage,
-            onVerified: () => _verifiedProfiles.add(profile.id),
-            verified: _verifiedProfiles.contains(profile.id),
-            child: workspaceBuilder(profile),
-          );
-        }
-        return workspaceBuilder(profile);
-      },
-    );
+            if (ref.watch(activeBusinessIdProvider) != profile.id) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (context.mounted) {
+                  ref
+                      .read(activeBusinessIdProvider.notifier)
+                      .select(profile.id);
+                }
+              });
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (BusinessProfileRepository.hasLocalPin(profile)) {
+              return _BusinessPinScreen(
+                key: ValueKey(profile.id),
+                profile: profile,
+                isUrdu: isUrdu,
+                onToggleLanguage: onToggleLanguage,
+                onVerified: () => _verifiedProfiles.add(profile.id),
+                verified: _verifiedProfiles.contains(profile.id),
+                child: workspaceBuilder(profile),
+              );
+            }
+            return workspaceBuilder(profile);
+          },
+        );
   }
 }
 
@@ -123,7 +130,11 @@ class _BusinessPinScreenState extends ConsumerState<_BusinessPinScreen> {
         setState(() => _unlocked = true);
         return;
       }
-      setState(() => _error = 'Incorrect PIN/password. Try again.');
+      setState(
+        () => _error = widget.isUrdu
+            ? 'پن یا پاس ورڈ درست نہیں۔ دوبارہ کوشش کریں۔'
+            : 'Incorrect PIN/password. Try again.',
+      );
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -137,7 +148,7 @@ class _BusinessPinScreenState extends ConsumerState<_BusinessPinScreen> {
         actions: [
           TextButton(
             onPressed: widget.onToggleLanguage,
-            child: Text(widget.isUrdu ? 'English' : 'اردو'),
+            child: Text(widget.isUrdu ? 'انگریزی' : 'اردو'),
           ),
         ],
       ),
@@ -160,7 +171,9 @@ class _BusinessPinScreenState extends ConsumerState<_BusinessPinScreen> {
                   obscureText: true,
                   onSubmitted: (_) => _unlock(),
                   decoration: InputDecoration(
-                    labelText: 'Local PIN/password',
+                    labelText: widget.isUrdu
+                        ? 'مقامی پن یا پاس ورڈ'
+                        : 'Local PIN/password',
                     errorText: _error,
                   ),
                 ),
@@ -172,7 +185,9 @@ class _BusinessPinScreenState extends ConsumerState<_BusinessPinScreen> {
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Unlock workspace'),
+                      : Text(
+                          widget.isUrdu ? 'کاروبار کھولیں' : 'Unlock workspace',
+                        ),
                 ),
               ],
             ),

@@ -17,6 +17,7 @@ class AutoBusinessLogo extends StatelessWidget {
   const AutoBusinessLogo({
     required this.name,
     required this.color,
+    this.isUrdu = false,
     this.imageData,
     this.size = 58,
     super.key,
@@ -24,14 +25,20 @@ class AutoBusinessLogo extends StatelessWidget {
 
   final String name;
   final Color color;
+  final bool isUrdu;
   final Uint8List? imageData;
   final double size;
 
   String get _monogram {
-    final words = name.trim().split(RegExp(r'\s+')).where((word) => word.isNotEmpty);
-    final initials = words.take(2).map((word) => String.fromCharCode(word.runes.first));
+    final words = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty);
+    final initials = words
+        .take(2)
+        .map((word) => String.fromCharCode(word.runes.first));
     final value = initials.join().toUpperCase();
-    return value.isEmpty ? 'B' : value;
+    return value.isEmpty ? (isUrdu ? 'ک' : 'B') : value;
   }
 
   @override
@@ -42,7 +49,10 @@ class AutoBusinessLogo extends StatelessWidget {
     decoration: BoxDecoration(
       color: color,
       borderRadius: BorderRadius.circular(size * 0.24),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
+      border: Border.all(
+        color: Colors.white.withValues(alpha: 0.8),
+        width: 1.5,
+      ),
       boxShadow: [
         BoxShadow(
           color: color.withValues(alpha: 0.24),
@@ -110,6 +120,7 @@ class VipBusinessHeader extends StatelessWidget {
         AutoBusinessLogo(
           name: profile.name,
           color: color,
+          isUrdu: isUrdu,
           imageData: profile.logoData,
           size: compact ? 40 : 58,
         ),
@@ -123,14 +134,15 @@ class VipBusinessHeader extends StatelessWidget {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: (compact
-                        ? Theme.of(context).textTheme.titleMedium
-                        : Theme.of(context).textTheme.titleLarge)
-                    ?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.35,
-                    ),
+                style:
+                    (compact
+                            ? Theme.of(context).textTheme.titleMedium
+                            : Theme.of(context).textTheme.titleLarge)
+                        ?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.35,
+                        ),
               ),
               if (!compact && tagline != null && tagline.isNotEmpty)
                 Text(
@@ -170,6 +182,10 @@ class AutoBusinessStamp extends StatelessWidget {
         : profile.address ?? '';
     final phone = details['phone'] is String ? details['phone'] as String : '';
     final color = businessBrandColor(profile);
+    final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
+    final displayedStatus = isUrdu && statusText == 'OFFICIAL STAMP'
+        ? 'سرکاری مہر'
+        : statusText;
 
     return Transform.rotate(
       angle: -0.035,
@@ -214,7 +230,7 @@ class AutoBusinessStamp extends StatelessWidget {
               child: Container(height: 1, color: color.withValues(alpha: 0.45)),
             ),
             Text(
-              statusText.toUpperCase(),
+              displayedStatus.toUpperCase(),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: color,

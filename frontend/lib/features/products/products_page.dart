@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/smart_product_icon.dart';
 import 'product_repository.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
@@ -42,7 +43,10 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
           child: EmptyState(
             icon: Icons.storage_outlined,
             title: t('Products could not be loaded', 'سامان لوڈ نہیں ہو سکا'),
-            message: '$error',
+            message: t(
+              'Error details: $error',
+              'سامان لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
+            ),
           ),
         ),
         data: (allProducts) {
@@ -186,9 +190,10 @@ class _ProductCard extends StatelessWidget {
     return Card(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-          child: const Icon(Icons.inventory_2_outlined),
+        leading: SmartProductIcon(
+          name: product.name,
+          category: product.category,
+          iconName: product.iconName,
         ),
         title: Text(
           product.name,
@@ -250,7 +255,8 @@ class _ProductCard extends StatelessWidget {
     );
   }
 
-  String _money(int paisa) => 'Rs. ${formatScaled(paisa, scaleDigits: 2)}';
+  String _money(int paisa) =>
+      '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(paisa, scaleDigits: 2)}';
 }
 
 class _WarningChip extends StatelessWidget {
@@ -291,6 +297,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
   late final Map<String, TextEditingController> _fields;
   late final List<_UnitEntry> _units;
   late bool _isActive;
+  String? _iconName;
   bool _saving = false;
 
   String t(String en, String ur) => widget.isUrdu ? ur : en;
@@ -344,6 +351,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
             .toList() ??
         [];
     _isActive = p?.isActive ?? true;
+    _iconName = p?.iconName;
   }
 
   @override
@@ -373,6 +381,43 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Row(
+                  children: [
+                    SmartProductIcon(
+                      name: _fields['name']!.text,
+                      category: _fields['category']!.text,
+                      iconName: _iconName,
+                      size: 44,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        t('Product icon', 'سامان کی علامت'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final iconName = await SmartProductIcon.showPicker(
+                          context,
+                          productName: _fields['name']!.text,
+                          category: _fields['category']!.text,
+                          selectedIcon: _iconName,
+                          isUrdu: widget.isUrdu,
+                        );
+                        if (iconName != null) {
+                          setState(
+                            () =>
+                                _iconName = iconName.isEmpty ? null : iconName,
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.search),
+                      label: Text(t('Choose icon', 'علامت منتخب کریں')),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 _field('name', t('Product name *', 'سامان کا نام *')),
                 _field('sku', t('Product code / SKU *', 'سامان کوڈ *')),
                 _field('barcode', t('Barcode (optional)', 'بارکوڈ (اختیاری)')),
@@ -496,6 +541,9 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         controller: _fields[key],
         maxLines: maxLines,
         readOnly: readOnly,
+        onChanged: key == 'name' || key == 'category'
+            ? (_) => setState(() {})
+            : null,
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
@@ -595,6 +643,7 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         category: _fields['category']!.text,
         brand: _fields['brand']!.text,
         description: _fields['description']!.text,
+        iconName: _iconName,
         purchasePricePaisa: value('purchase', scale: 2),
         sellingPricePaisa: value('selling', scale: 2),
         minimumSellingPricePaisa: minimumPriceText.isEmpty
@@ -625,9 +674,12 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              error is ProductValidationException
+              error is ProductValidationException && !widget.isUrdu
                   ? error.message
-                  : 'Could not save. Check that the product code and barcode are unique.',
+                  : t(
+                      'Could not save. Check that the product code and barcode are unique.',
+                      'سامان محفوظ نہیں ہو سکا۔ کوڈ اور بارکوڈ کی درستگی دیکھیں۔',
+                    ),
             ),
           ),
         );

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
+import '../../core/localization/app_strings.dart';
 import '../../shared/widgets/business_identity_widgets.dart';
 import 'business_onboarding_screen.dart';
 import 'business_profile_repository.dart';
@@ -20,9 +21,16 @@ class BusinessProfilePage extends ConsumerWidget {
       .watch(businessProfileProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('$error')),
+        error: (error, _) =>
+            Center(child: Text(AppStrings.of(context).errorMessage(error))),
         data: (profile) => profile == null
-            ? const Center(child: Text('Business profile is unavailable.'))
+            ? Center(
+                child: Text(
+                  isUrdu
+                      ? 'کاروباری معلومات دستیاب نہیں۔'
+                      : 'Business profile is unavailable.',
+                ),
+              )
             : Column(
                 children: [
                   _LocalBusinessAccounts(isUrdu: isUrdu),
@@ -140,7 +148,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
     } catch (error) {
       if (mounted) {
         _message(
-          '${_ur ? 'تصویر نہیں کھل سکی' : 'Could not open image'}: $error',
+          _ur
+              ? 'تصویر نہیں کھل سکی۔ دوبارہ کوشش کریں۔'
+              : 'Could not open image: $error',
         );
       }
     }
@@ -183,7 +193,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
         );
       }
     } on BusinessProfileValidationException catch (error) {
-      if (mounted) _message(error.message);
+      if (mounted) {
+        _message(_ur ? 'کاروباری معلومات محفوظ نہیں ہو سکیں۔' : error.message);
+      }
     } on FormatException {
       if (mounted) {
         _message(
@@ -238,26 +250,28 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               ),
               TextFormField(
                 controller: _nameUrdu,
-                decoration: const InputDecoration(
-                  labelText: 'Business name (Urdu)',
+                decoration: InputDecoration(
+                  labelText: _ur
+                      ? 'کاروبار کا اردو نام'
+                      : 'Business name (Urdu)',
                 ),
               ),
               TextFormField(
                 controller: _owner,
                 decoration: InputDecoration(
-                  labelText: _ur ? 'Owner name' : 'Owner name',
+                  labelText: _ur ? 'مالک کا نام' : 'Owner name',
                 ),
               ),
               TextFormField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
                 decoration: InputDecoration(
-                  labelText: _ur ? 'Phone number' : 'Phone number',
+                  labelText: _ur ? 'فون نمبر' : 'Phone number',
                 ),
               ),
               TextFormField(
                 controller: _city,
-                decoration: InputDecoration(labelText: _ur ? 'City' : 'City'),
+                decoration: InputDecoration(labelText: _ur ? 'شہر' : 'City'),
               ),
               TextFormField(
                 key: const Key('business-address'),
@@ -267,7 +281,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               ),
               TextFormField(
                 controller: _tagline,
-                decoration: const InputDecoration(labelText: 'Tagline'),
+                decoration: InputDecoration(
+                  labelText: _ur ? 'کاروبار کا تعارف' : 'Tagline',
+                ),
               ),
               Wrap(
                 spacing: 16,
@@ -285,6 +301,8 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                           v != null &&
                               RegExp(r'^[A-Za-z]{3}$').hasMatch(v.trim())
                           ? null
+                          : _ur
+                          ? 'تین حرفی کرنسی کوڈ درج کریں۔'
                           : 'Use a 3-letter code.',
                     ),
                   ),
@@ -298,7 +316,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                         labelText: _ur ? 'وقت کا خطہ' : 'Time zone',
                       ),
                       validator: (v) => v == null || v.trim().isEmpty
-                          ? 'Enter a time zone.'
+                          ? _ur
+                                ? 'وقت کا خطہ درج کریں۔'
+                                : 'Enter a time zone.'
                           : null,
                     ),
                   ),
@@ -310,9 +330,15 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                 decoration: InputDecoration(
                   labelText: _ur ? 'کاروباری زبان' : 'Business language',
                 ),
-                items: const [
-                  DropdownMenuItem(value: 'en', child: Text('English')),
-                  DropdownMenuItem(value: 'ur', child: Text('Urdu')),
+                items: [
+                  DropdownMenuItem(
+                    value: 'en',
+                    child: Text(_ur ? 'انگریزی' : 'English'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'ur',
+                    child: Text(_ur ? 'اردو' : 'Urdu'),
+                  ),
                 ],
                 onChanged: (v) {
                   if (v != null) setState(() => _language = v);
@@ -332,19 +358,32 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                         v.isEmpty ||
                         RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)
                     ? null
+                    : _ur
+                    ? '#RRGGBB کی صورت میں رنگ درج کریں۔'
                     : 'Use #RRGGBB.',
               ),
               DropdownButtonFormField<String>(
                 initialValue: _brandTheme,
-                decoration: const InputDecoration(labelText: 'Brand accent'),
-                items: const [
+                decoration: InputDecoration(
+                  labelText: _ur ? 'برانڈ کا رنگ' : 'Brand accent',
+                ),
+                items: [
                   DropdownMenuItem(
                     value: 'emerald',
-                    child: Text('Royal Emerald'),
+                    child: Text(_ur ? 'زمردی' : 'Royal Emerald'),
                   ),
-                  DropdownMenuItem(value: 'navy', child: Text('Classic Navy')),
-                  DropdownMenuItem(value: 'gold', child: Text('Imperial Gold')),
-                  DropdownMenuItem(value: 'crimson', child: Text('Crimson')),
+                  DropdownMenuItem(
+                    value: 'navy',
+                    child: Text(_ur ? 'گہرا نیلا' : 'Classic Navy'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'gold',
+                    child: Text(_ur ? 'سنہری' : 'Imperial Gold'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'crimson',
+                    child: Text(_ur ? 'عنابی' : 'Crimson'),
+                  ),
                 ],
                 onChanged: (value) {
                   if (value != null) {
@@ -369,10 +408,10 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                 maxLines: 4,
                 decoration: InputDecoration(
                   labelText: _ur
-                      ? 'Workspace ki tarteeb (JSON)'
+                      ? 'کاروباری ترتیب'
                       : 'Workspace preferences (JSON object)',
                   helperText: _ur
-                      ? 'Invoice aur print ki tarteeb.'
+                      ? 'انوائس اور طباعت کی ترتیب۔'
                       : 'Invoice and print preferences.',
                 ),
                 validator: (v) {
@@ -381,9 +420,13 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                     return value is Map<String, dynamic> &&
                             utf8.encode(v ?? '{}').length <= 8192
                         ? null
+                        : _ur
+                        ? 'درست کاروباری ترتیب درج کریں۔'
                         : 'Enter a JSON object up to 8 KB.';
                   } on FormatException {
-                    return 'Enter valid JSON.';
+                    return _ur
+                        ? 'درست کاروباری ترتیب درج کریں۔'
+                        : 'Enter valid JSON.';
                   }
                 },
               ),
@@ -395,12 +438,14 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                   _ImageInput(
                     title: _ur ? 'کاروبار کا لوگو' : 'Business logo',
                     image: _logo,
+                    isUrdu: _ur,
                     onChoose: () => _pickImage(true),
                     onClear: () => setState(() => _logo = null),
                   ),
                   _ImageInput(
                     title: _ur ? 'مہر' : 'Stamp',
                     image: _stamp,
+                    isUrdu: _ur,
                     onChoose: () => _pickImage(false),
                     onClear: () => setState(() => _stamp = null),
                   ),
@@ -432,11 +477,13 @@ class _ImageInput extends StatelessWidget {
   const _ImageInput({
     required this.title,
     required this.image,
+    required this.isUrdu,
     required this.onChoose,
     required this.onClear,
   });
   final String title;
   final Uint8List? image;
+  final bool isUrdu;
   final VoidCallback onChoose;
   final VoidCallback onClear;
 
@@ -462,13 +509,20 @@ class _ImageInput extends StatelessWidget {
                 TextButton.icon(
                   onPressed: onChoose,
                   icon: const Icon(Icons.upload_file_outlined),
-                  label: const Text('Choose image'),
+                  label: Text(isUrdu ? 'تصویر منتخب کریں' : 'Choose image'),
                 ),
                 if (image != null)
-                  TextButton(onPressed: onClear, child: const Text('Remove')),
+                  TextButton(
+                    onPressed: onClear,
+                    child: Text(isUrdu ? 'ہٹائیں' : 'Remove'),
+                  ),
               ],
             ),
-            const Text('PNG/JPEG · max 1 MB'),
+            Text(
+              isUrdu
+                  ? 'تصویر · زیادہ سے زیادہ ۱ ایم بی'
+                  : 'PNG/JPEG · max 1 MB',
+            ),
           ],
         ),
       ),
@@ -488,7 +542,11 @@ class _LocalBusinessAccounts extends ConsumerWidget {
         .watch(businessProfilesProvider)
         .when(
           loading: () => const LinearProgressIndicator(),
-          error: (error, _) => Text('Could not load local accounts: $error'),
+          error: (error, _) => Text(
+            isUrdu
+                ? 'کاروباری کھاتے لوڈ نہیں ہو سکے۔'
+                : 'Could not load local accounts: $error',
+          ),
           data: (profiles) {
             final activeId = ref.watch(activeBusinessIdProvider) ?? 'current';
             final selectedId = profiles.any((profile) => profile.id == activeId)
@@ -504,7 +562,7 @@ class _LocalBusinessAccounts extends ConsumerWidget {
                     initialValue: selectedId,
                     decoration: InputDecoration(
                       labelText: isUrdu
-                          ? 'Local business account'
+                          ? 'مقامی کاروباری کھاتہ'
                           : 'Local business account',
                     ),
                     items: [
@@ -526,14 +584,16 @@ class _LocalBusinessAccounts extends ConsumerWidget {
                         businessProfileRepositoryProvider,
                       );
                       if (BusinessProfileRepository.hasLocalPin(profile)) {
-                        final pin = await _requestPin(context);
+                        final pin = await _requestPin(context, isUrdu);
                         if (pin == null || !context.mounted) return;
                         if (!await repository.verifyPin(profile, pin)) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'Incorrect PIN/password. Account was not switched.',
+                                  isUrdu
+                                      ? 'پن یا پاس ورڈ درست نہیں۔ کھاتہ تبدیل نہیں ہوا۔'
+                                      : 'Incorrect PIN/password. Account was not switched.',
                                 ),
                               ),
                             );
@@ -550,7 +610,11 @@ class _LocalBusinessAccounts extends ConsumerWidget {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text('Could not switch account: $error'),
+                              content: Text(
+                                isUrdu
+                                    ? 'کھاتہ تبدیل نہیں ہو سکا۔'
+                                    : 'Could not switch account: $error',
+                              ),
                             ),
                           );
                         }
@@ -566,7 +630,7 @@ class _LocalBusinessAccounts extends ConsumerWidget {
                     ),
                   ),
                   icon: const Icon(Icons.add_business_outlined),
-                  label: Text(isUrdu ? 'Add' : 'Add business'),
+                  label: Text(isUrdu ? 'کاروبار شامل کریں' : 'Add business'),
                 ),
               ],
             );
@@ -574,28 +638,32 @@ class _LocalBusinessAccounts extends ConsumerWidget {
         ),
   );
 
-  Future<String?> _requestPin(BuildContext context) async {
+  Future<String?> _requestPin(BuildContext context, bool isUrdu) async {
     final controller = TextEditingController();
     try {
       return await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Unlock local business'),
+          title: Text(
+            isUrdu ? 'مقامی کاروبار کھولیں' : 'Unlock local business',
+          ),
           content: TextField(
             controller: controller,
             obscureText: true,
             autofocus: true,
             onSubmitted: (value) => Navigator.of(context).pop(value),
-            decoration: const InputDecoration(labelText: 'PIN/password'),
+            decoration: InputDecoration(
+              labelText: isUrdu ? 'پن یا پاس ورڈ' : 'PIN/password',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(controller.text),
-              child: const Text('Continue'),
+              child: Text(isUrdu ? 'جاری رکھیں' : 'Continue'),
             ),
           ],
         ),

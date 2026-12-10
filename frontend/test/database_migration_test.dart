@@ -47,29 +47,188 @@ class _VersionSevenDatabase extends LocalDatabase {
   int get schemaVersion => 7;
 }
 
-void main() {
-  test('v7 default branding is cleared so onboarding can collect the owner name', () async {
-    final directory = await Directory.systemTemp.createTemp('karobar-v7-');
-    final file = File('${directory.path}${Platform.pathSeparator}v7.sqlite');
-    final legacy = _VersionSevenDatabase(NativeDatabase(file));
-    await legacy.customStatement(
-      "UPDATE local_business_profile SET business_id = 'legacy-saeed-traders', name = 'Saeed Traders', onboarding_complete = 1 WHERE id = 'current'",
-    );
-    await legacy.close();
+class _VersionNineDatabase extends LocalDatabase {
+  _VersionNineDatabase(super.executor);
+  @override
+  int get schemaVersion => 9;
+}
 
-    final upgraded = LocalDatabase(NativeDatabase(file));
-    try {
-      final profile = await upgraded
-          .select(upgraded.localBusinessProfile)
-          .getSingle();
-      expect(profile.name, isEmpty);
-      expect(profile.onboardingComplete, isFalse);
-      expect(profile.businessId, 'legacy-local-business');
-    } finally {
-      await upgraded.close();
-      await directory.delete(recursive: true);
-    }
-  });
+void main() {
+  test(
+    'v9 due-date migration preserves existing invoice and receipt balances',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('saeed-v10-');
+      final file = File('${directory.path}${Platform.pathSeparator}v9.sqlite');
+      final timestamp = DateTime.utc(2026, 12, 1);
+      final legacy = _VersionNineDatabase(NativeDatabase(file));
+      final customerRepository = CustomerRepository(legacy);
+      final supplierRepository = SupplierRepository(legacy);
+      await customerRepository.save(
+        const CustomerDraft(
+          shopName: 'Saved customer',
+          contactName: null,
+          phone: null,
+          address: null,
+          market: null,
+          creditLimitPaisa: null,
+          notes: null,
+          isActive: true,
+        ),
+      );
+      await supplierRepository.save(
+        const SupplierDraft(
+          name: 'Saved supplier',
+          contactName: null,
+          phone: null,
+          address: null,
+          market: null,
+          notes: null,
+          isActive: true,
+        ),
+      );
+      final customer = await legacy.select(legacy.customers).getSingle();
+      final supplier = await legacy.select(legacy.suppliers).getSingle();
+      await legacy
+          .into(legacy.salesOrders)
+          .insert(
+            SalesOrdersCompanion.insert(
+              id: 'v9-order',
+              number: 'SO-V9',
+              customerId: customer.id,
+              orderedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.salesDeliveries)
+          .insert(
+            SalesDeliveriesCompanion.insert(
+              id: 'v9-delivery',
+              number: 'SD-V9',
+              orderId: 'v9-order',
+              customerId: customer.id,
+              deliveredAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.salesInvoices)
+          .insert(
+            SalesInvoicesCompanion.insert(
+              id: 'v9-invoice',
+              number: 'SI-V9',
+              deliveryId: 'v9-delivery',
+              orderId: 'v9-order',
+              customerId: customer.id,
+              subtotalPaisa: 5000,
+              discountPaisa: 0,
+              totalPaisa: 5000,
+              cashReceivedPaisa: 1000,
+              advanceAppliedPaisa: 0,
+              invoicedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.customerLedgerEntries)
+          .insert(
+            CustomerLedgerEntriesCompanion.insert(
+              id: 'v9-customer-ledger',
+              customerId: customer.id,
+              sourceType: 'sales_invoice',
+              sourceId: 'v9-invoice',
+              receivableDeltaPaisa: const Value(4000),
+              occurredAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.purchaseReceipts)
+          .insert(
+            PurchaseReceiptsCompanion.insert(
+              id: 'v9-receipt',
+              supplierId: supplier.id,
+              invoiceNumber: 'PUR-V9',
+              totalPaisa: 7200,
+              freightPaisa: 0,
+              discountPaisa: 0,
+              cashPaidPaisa: 2000,
+              advancesAppliedPaisa: 0,
+              receivedAt: timestamp,
+            ),
+          );
+      await legacy
+          .into(legacy.supplierLedgerEntries)
+          .insert(
+            SupplierLedgerEntriesCompanion.insert(
+              id: 'v9-supplier-ledger',
+              supplierId: supplier.id,
+              sourceType: 'purchase_receipt',
+              sourceId: 'v9-receipt',
+              payableDeltaPaisa: const Value(5200),
+              occurredAt: timestamp,
+            ),
+          );
+      await legacy.customStatement(
+        'ALTER TABLE sales_invoices DROP COLUMN due_date',
+      );
+      await legacy.customStatement(
+        'ALTER TABLE purchase_receipts DROP COLUMN due_date',
+      );
+      await legacy.close();
+
+      final upgraded = LocalDatabase(NativeDatabase(file));
+      try {
+        final invoice = await upgraded
+            .select(upgraded.salesInvoices)
+            .getSingle();
+        final receipt = await upgraded
+            .select(upgraded.purchaseReceipts)
+            .getSingle();
+        expect(invoice.id, 'v9-invoice');
+        expect(invoice.totalPaisa, 5000);
+        expect(invoice.dueDate, null);
+        expect(receipt.id, 'v9-receipt');
+        expect(receipt.totalPaisa, 7200);
+        expect(receipt.dueDate, null);
+        expect(
+          (await upgraded.select(upgraded.customerLedgerEntries).getSingle())
+              .receivableDeltaPaisa,
+          4000,
+        );
+        expect(
+          (await upgraded.select(upgraded.supplierLedgerEntries).getSingle())
+              .payableDeltaPaisa,
+          5200,
+        );
+      } finally {
+        await upgraded.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
+
+  test(
+    'v7 default branding is cleared so onboarding can collect the owner name',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('karobar-v7-');
+      final file = File('${directory.path}${Platform.pathSeparator}v7.sqlite');
+      final legacy = _VersionSevenDatabase(NativeDatabase(file));
+      await legacy.customStatement(
+        "UPDATE local_business_profile SET business_id = 'legacy-saeed-traders', name = 'Saeed Traders', onboarding_complete = 1 WHERE id = 'current'",
+      );
+      await legacy.close();
+
+      final upgraded = LocalDatabase(NativeDatabase(file));
+      try {
+        final profile = await upgraded
+            .select(upgraded.localBusinessProfile)
+            .getSingle();
+        expect(profile.name, isEmpty);
+        expect(profile.onboardingComplete, isFalse);
+        expect(profile.businessId, 'legacy-local-business');
+      } finally {
+        await upgraded.close();
+        await directory.delete(recursive: true);
+      }
+    },
+  );
 
   test(
     'v5 financial migration preserves customer, supplier, product and ledger records',

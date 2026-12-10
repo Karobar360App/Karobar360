@@ -21,8 +21,8 @@ class FinancialPage extends ConsumerWidget {
           tabs: [
             Tab(text: isUrdu ? 'وصولی / ادائیگی' : 'Payments'),
             Tab(text: isUrdu ? 'کھاتہ' : 'Ledger'),
-            Tab(text: isUrdu ? 'کیش بک' : 'Cashbook'),
-            Tab(text: isUrdu ? 'اخراجات' : 'Expenses'),
+            Tab(text: isUrdu ? 'نقد کتاب' : 'Cashbook'),
+            Tab(text: isUrdu ? 'خرچ' : 'Expenses'),
           ],
         ),
         Expanded(
@@ -68,6 +68,7 @@ class _PaymentsTab extends ConsumerWidget {
                           ref,
                           parties.data!,
                           'customer',
+                          isUrdu: isUrdu,
                         )
                       : null,
                   icon: const Icon(Icons.call_received),
@@ -82,6 +83,7 @@ class _PaymentsTab extends ConsumerWidget {
                           ref,
                           parties.data!,
                           'supplier',
+                          isUrdu: isUrdu,
                         )
                       : null,
                   icon: const Icon(Icons.call_made),
@@ -89,12 +91,17 @@ class _PaymentsTab extends ConsumerWidget {
                 ),
                 OutlinedButton.icon(
                   onPressed: parties.hasData
-                      ? () => _openingDialog(context, ref, parties.data!)
+                      ? () => _openingDialog(
+                          context,
+                          ref,
+                          parties.data!,
+                          isUrdu: isUrdu,
+                        )
                       : null,
                   icon: const Icon(Icons.account_balance_wallet_outlined),
                   label: Text(
                     isUrdu
-                        ? 'ابتدائی کھاتہ درج کریں'
+                        ? 'ابتدائی بقایا درج کریں'
                         : 'Record opening balance',
                   ),
                 ),
@@ -106,7 +113,7 @@ class _PaymentsTab extends ConsumerWidget {
                 data: (rows) => rows.isEmpty
                     ? _empty(
                         isUrdu
-                            ? 'ابھی کوئی ادائیگی نہیں'
+                            ? 'ابھی کوئی لین دین نہیں'
                             : 'No payment entries yet',
                       )
                     : ListView.builder(
@@ -116,7 +123,7 @@ class _PaymentsTab extends ConsumerWidget {
                           return _entryTile(row, isUrdu);
                         },
                       ),
-                error: (e, _) => _error(e),
+                error: (e, _) => _error(e, isUrdu),
                 loading: () => const Center(child: CircularProgressIndicator()),
               ),
             ),
@@ -226,7 +233,9 @@ class _KhataTabState extends ConsumerState<_KhataTab> {
                       _from = null;
                       _through = null;
                     }),
-                    child: Text(widget.isUrdu ? 'صاف' : 'Clear dates'),
+                    child: Text(
+                      widget.isUrdu ? 'تاریخیں صاف کریں' : 'Clear dates',
+                    ),
                   ),
                 ],
               ),
@@ -235,7 +244,7 @@ class _KhataTabState extends ConsumerState<_KhataTab> {
                 child: _id == null
                     ? _empty(
                         widget.isUrdu
-                            ? 'کھاتہ دیکھنے کے لیے پارٹی منتخب کریں'
+                            ? 'کھاتہ دیکھنے کے لیے گاہک یا سپلائر منتخب کریں'
                             : 'Choose a party to view its ledger',
                       )
                     : _LedgerList(
@@ -323,9 +332,9 @@ class _LedgerList extends ConsumerWidget {
           children: [
             Card(
               child: ListTile(
-                title: Text(isUrdu ? 'موجودہ بیلنس' : 'Current balance'),
+                title: Text(isUrdu ? 'موجودہ بقایا' : 'Current balance'),
                 trailing: Text(
-                  'Rs ${_money(current)}',
+                  _moneyLabel(current, isUrdu),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -333,13 +342,17 @@ class _LedgerList extends ConsumerWidget {
             if (advanceBalance != 0)
               Card(
                 child: ListTile(
-                  title: Text(isUrdu ? 'ایڈوانس بیلنس' : 'Advance balance'),
-                  trailing: Text('Rs ${_money(advanceBalance)}'),
+                  title: Text(isUrdu ? 'پیشگی رقم' : 'Advance balance'),
+                  trailing: Text(_moneyLabel(advanceBalance, isUrdu)),
                 ),
               ),
             Expanded(
               child: visible.isEmpty
-                  ? _empty('No transactions in this date range')
+                  ? _empty(
+                      isUrdu
+                          ? 'اس مدت میں کوئی لین دین نہیں'
+                          : 'No transactions in this date range',
+                    )
                   : ListView(
                       children: [
                         for (final row in visible)
@@ -350,15 +363,17 @@ class _LedgerList extends ConsumerWidget {
                                   ? Icons.add_circle_outline
                                   : Icons.remove_circle_outline,
                             ),
-                            title: Text(row.title),
-                            subtitle: Text('${_day(row.at)} · ${row.status}'),
+                            title: Text(_sourceLabel(row.title, isUrdu)),
+                            subtitle: Text(
+                              '${_day(row.at)} · ${_statusLabel(row.status, isUrdu)}',
+                            ),
                             trailing: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text('Rs ${_money(row.delta)}'),
+                                Text(_moneyLabel(row.delta, isUrdu)),
                                 Text(
-                                  'Bal. ${_money(row.running)}',
+                                  '${isUrdu ? 'بقایا' : 'Bal.'} ${_money(row.running)}',
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ],
@@ -390,7 +405,7 @@ class _LedgerList extends ConsumerWidget {
             e.occurredAt,
             e.sourceType,
             e.receivableDeltaPaisa,
-            '${e.advanceDeltaPaisa >= 0 ? '+' : ''}advance ${_money(e.advanceDeltaPaisa)}',
+            '${e.advanceDeltaPaisa >= 0 ? '+' : ''}${isUrdu ? 'پیشگی' : 'advance'} ${_money(e.advanceDeltaPaisa)}',
             e.advanceDeltaPaisa,
           ),
         );
@@ -410,7 +425,7 @@ class _LedgerList extends ConsumerWidget {
             e.occurredAt,
             e.sourceType,
             e.payableDeltaPaisa,
-            '${e.advanceDeltaPaisa >= 0 ? '+' : ''}advance ${_money(e.advanceDeltaPaisa)}',
+            '${e.advanceDeltaPaisa >= 0 ? '+' : ''}${isUrdu ? 'پیشگی' : 'advance'} ${_money(e.advanceDeltaPaisa)}',
             e.advanceDeltaPaisa,
           ),
         );
@@ -446,19 +461,22 @@ class _CashbookTab extends ConsumerWidget {
             spacing: 8,
             children: [
               FilledButton.icon(
-                onPressed: () => _accountDialog(context, ref),
+                onPressed: () => _accountDialog(context, ref, isUrdu: isUrdu),
                 icon: const Icon(Icons.add),
-                label: Text(isUrdu ? 'اکاؤنٹ' : 'Add account'),
+                label: Text(isUrdu ? 'اکاؤنٹ شامل کریں' : 'Add account'),
               ),
               OutlinedButton.icon(
-                onPressed: () => _transferDialog(context, ref),
+                onPressed: () => _transferDialog(context, ref, isUrdu: isUrdu),
                 icon: const Icon(Icons.swap_horiz),
                 label: Text(isUrdu ? 'رقم منتقل کریں' : 'Transfer'),
               ),
               OutlinedButton.icon(
-                onPressed: () => _cashOpeningDialog(context, ref),
+                onPressed: () =>
+                    _cashOpeningDialog(context, ref, isUrdu: isUrdu),
                 icon: const Icon(Icons.account_balance),
-                label: Text(isUrdu ? 'ابتدائی رقم' : 'Opening balance'),
+                label: Text(
+                  isUrdu ? 'ابتدائی رقم درج کریں' : 'Opening balance',
+                ),
               ),
             ],
           ),
@@ -476,16 +494,20 @@ class _CashbookTab extends ConsumerWidget {
                               child: ListTile(
                                 leading: Icon(_accountIcon(a.kind)),
                                 title: Text(a.name),
-                                subtitle: Text(a.kind),
+                                subtitle: Text(_kindLabel(a.kind, isUrdu)),
                                 trailing: Text(
-                                  'Rs ${b.hasData ? _money(b.data!) : '…'}',
+                                  _moneyLabel(
+                                    b.hasData ? b.data! : 0,
+                                    isUrdu,
+                                    loading: !b.hasData,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                       ],
                     ),
-              error: (e, _) => _error(e),
+              error: (e, _) => _error(e, isUrdu),
               loading: () => const Center(child: CircularProgressIndicator()),
             ),
           ),
@@ -508,7 +530,7 @@ class _ExpensesTab extends ConsumerWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
-              onPressed: () => _expenseDialog(context, ref),
+              onPressed: () => _expenseDialog(context, ref, isUrdu: isUrdu),
               icon: const Icon(Icons.add),
               label: Text(isUrdu ? 'اخراج درج کریں' : 'Record expense'),
             ),
@@ -541,7 +563,7 @@ class _ExpensesTab extends ConsumerWidget {
                         ],
                       );
               },
-              error: (e, _) => _error(e),
+              error: (e, _) => _error(e, isUrdu),
               loading: () => const Center(child: CircularProgressIndicator()),
             ),
           ),
@@ -555,8 +577,9 @@ Future<void> _paymentDialog(
   BuildContext context,
   WidgetRef ref,
   (List<Customer>, List<Supplier>) parties,
-  String type,
-) async {
+  String type, {
+  required bool isUrdu,
+}) async {
   final db = ref.read(localDatabaseProvider);
   final repo = ref.read(financialRepositoryProvider);
   final accounts = await db.select(db.financialAccounts).get();
@@ -565,7 +588,12 @@ Future<void> _paymentDialog(
       : parties.$2.map((p) => (id: p.id, name: p.name)).toList();
   if (list.isEmpty || accounts.isEmpty) {
     if (!context.mounted) return;
-    _message(context, 'Add a party and active financial account first.');
+    _message(
+      context,
+      isUrdu
+          ? 'پہلے گاہک یا سپلائر اور فعال مالی اکاؤنٹ شامل کریں۔'
+          : 'Add a party and active financial account first.',
+    );
     return;
   }
   if (!context.mounted) return;
@@ -579,7 +607,11 @@ Future<void> _paymentDialog(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
-        title: Text(type == 'customer' ? 'Receive payment' : 'Pay supplier'),
+        title: Text(
+          isUrdu
+              ? (type == 'customer' ? 'گاہک سے وصولی' : 'سپلائر کو ادائیگی')
+              : (type == 'customer' ? 'Receive payment' : 'Pay supplier'),
+        ),
         content: SingleChildScrollView(
           child: Form(
             key: form,
@@ -612,22 +644,29 @@ Future<void> _paymentDialog(
                       'jazzcash',
                       'easypaisa',
                     ])
-                      DropdownMenuItem(value: m, child: Text(m)),
+                      DropdownMenuItem(
+                        value: m,
+                        child: Text(_methodLabel(m, isUrdu)),
+                      ),
                   ],
                   onChanged: (v) => set(() => method = v!),
                 ),
                 TextFormField(
                   controller: amount,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Amount (Rs)'),
+                  decoration: InputDecoration(
+                    labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
+                  ),
                   validator: (v) => _parseMoney(v) == null
-                      ? 'Enter a valid positive amount'
+                      ? (isUrdu
+                            ? 'درست مثبت رقم درج کریں'
+                            : 'Enter a valid positive amount')
                       : null,
                 ),
                 TextFormField(
                   controller: note,
-                  decoration: const InputDecoration(
-                    labelText: 'Reference / notes',
+                  decoration: InputDecoration(
+                    labelText: isUrdu ? 'حوالہ / تفصیل' : 'Reference / notes',
                   ),
                 ),
               ],
@@ -637,13 +676,13 @@ Future<void> _paymentDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () => form.currentState!.validate()
                 ? Navigator.pop(context, true)
                 : null,
-            child: const Text('Post'),
+            child: Text(isUrdu ? 'محفوظ کریں' : 'Post'),
           ),
         ],
       ),
@@ -672,18 +711,22 @@ Future<void> _paymentDialog(
       );
     }
     if (context.mounted) {
-      _message(context, 'Saved on this device');
+      _message(
+        context,
+        isUrdu ? 'اس آلے میں محفوظ ہو گیا' : 'Saved on this device',
+      );
     }
   } catch (e) {
-    if (context.mounted) _message(context, e.toString());
+    if (context.mounted) _message(context, _operationFailure(e, isUrdu));
   }
 }
 
 Future<void> _openingDialog(
   BuildContext context,
   WidgetRef ref,
-  (List<Customer>, List<Supplier>) parties,
-) async {
+  (List<Customer>, List<Supplier>) parties, {
+  required bool isUrdu,
+}) async {
   final list = <({String id, String name, String type})>[
     for (final c in parties.$1) (id: c.id, name: c.shopName, type: 'customer'),
     for (final s in parties.$2) (id: s.id, name: s.name, type: 'supplier'),
@@ -697,7 +740,7 @@ Future<void> _openingDialog(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
-        title: const Text('Auditable opening balance'),
+        title: Text(isUrdu ? 'ابتدائی بقایا درج کریں' : 'Opening balance'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -707,7 +750,9 @@ Future<void> _openingDialog(
                 for (final p in list)
                   DropdownMenuItem(
                     value: p.id,
-                    child: Text('${p.name} (${p.type})'),
+                    child: Text(
+                      '${p.name} (${isUrdu ? (p.type == 'customer' ? 'گاہک' : 'سپلائر') : p.type})',
+                    ),
                   ),
               ],
               onChanged: (v) => set(() => id = v!),
@@ -715,18 +760,22 @@ Future<void> _openingDialog(
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Amount (Rs)'),
+              decoration: InputDecoration(
+                labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
+              ),
             ),
             TextField(
               controller: reason,
-              decoration: const InputDecoration(labelText: 'Reason (required)'),
+              decoration: InputDecoration(
+                labelText: isUrdu ? 'وجہ' : 'Reason (required)',
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () async {
@@ -743,10 +792,12 @@ Future<void> _openingDialog(
                     );
                 if (context.mounted) Navigator.pop(context);
               } catch (e) {
-                if (context.mounted) _message(context, e.toString());
+                if (context.mounted) {
+                  _message(context, _operationFailure(e, isUrdu));
+                }
               }
             },
-            child: const Text('Post'),
+            child: Text(isUrdu ? 'محفوظ کریں' : 'Post'),
           ),
         ],
       ),
@@ -754,20 +805,24 @@ Future<void> _openingDialog(
   );
 }
 
-Future<void> _accountDialog(BuildContext context, WidgetRef ref) async {
+Future<void> _accountDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool isUrdu,
+}) async {
   final name = TextEditingController();
   String kind = 'cash';
   await showDialog<void>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
-        title: const Text('Financial account'),
+        title: Text(isUrdu ? 'مالی اکاؤنٹ' : 'Financial account'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: name,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: InputDecoration(labelText: isUrdu ? 'نام' : 'Name'),
             ),
             DropdownButtonFormField<String>(
               initialValue: kind,
@@ -779,7 +834,10 @@ Future<void> _accountDialog(BuildContext context, WidgetRef ref) async {
                   'jazzcash',
                   'easypaisa',
                 ])
-                  DropdownMenuItem(value: k, child: Text(k)),
+                  DropdownMenuItem(
+                    value: k,
+                    child: Text(_kindLabel(k, isUrdu)),
+                  ),
               ],
               onChanged: (v) => set(() => kind = v!),
             ),
@@ -788,7 +846,7 @@ Future<void> _accountDialog(BuildContext context, WidgetRef ref) async {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () async {
@@ -798,10 +856,12 @@ Future<void> _accountDialog(BuildContext context, WidgetRef ref) async {
                     .createAccount(name: name.text, kind: kind);
                 if (context.mounted) Navigator.pop(context);
               } catch (e) {
-                if (context.mounted) _message(context, e.toString());
+                if (context.mounted) {
+                  _message(context, _operationFailure(e, isUrdu));
+                }
               }
             },
-            child: const Text('Save'),
+            child: Text(isUrdu ? 'محفوظ کریں' : 'Save'),
           ),
         ],
       ),
@@ -809,7 +869,11 @@ Future<void> _accountDialog(BuildContext context, WidgetRef ref) async {
   );
 }
 
-Future<void> _cashOpeningDialog(BuildContext context, WidgetRef ref) async {
+Future<void> _cashOpeningDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool isUrdu,
+}) async {
   final accounts = await ref
       .read(localDatabaseProvider)
       .select(ref.read(localDatabaseProvider).financialAccounts)
@@ -823,7 +887,11 @@ Future<void> _cashOpeningDialog(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
-        title: const Text('Auditable account opening balance'),
+        title: Text(
+          isUrdu
+              ? 'اکاؤنٹ میں ابتدائی رقم درج کریں'
+              : 'Opening account balance',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -838,18 +906,20 @@ Future<void> _cashOpeningDialog(BuildContext context, WidgetRef ref) async {
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Amount (Rs)'),
+              decoration: InputDecoration(
+                labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
+              ),
             ),
             TextField(
               controller: reason,
-              decoration: const InputDecoration(labelText: 'Reason'),
+              decoration: InputDecoration(labelText: isUrdu ? 'وجہ' : 'Reason'),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () async {
@@ -864,10 +934,12 @@ Future<void> _cashOpeningDialog(BuildContext context, WidgetRef ref) async {
                     );
                 if (context.mounted) Navigator.pop(context);
               } catch (e) {
-                if (context.mounted) _message(context, e.toString());
+                if (context.mounted) {
+                  _message(context, _operationFailure(e, isUrdu));
+                }
               }
             },
-            child: const Text('Post'),
+            child: Text(isUrdu ? 'محفوظ کریں' : 'Post'),
           ),
         ],
       ),
@@ -875,12 +947,21 @@ Future<void> _cashOpeningDialog(BuildContext context, WidgetRef ref) async {
   );
 }
 
-Future<void> _transferDialog(BuildContext context, WidgetRef ref) async {
+Future<void> _transferDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool isUrdu,
+}) async {
   final db = ref.read(localDatabaseProvider);
   final accounts = await db.select(db.financialAccounts).get();
   if (accounts.length < 2) {
     if (!context.mounted) return;
-    _message(context, 'Add two accounts before transferring.');
+    _message(
+      context,
+      isUrdu
+          ? 'رقم منتقل کرنے کے لیے پہلے دو اکاؤنٹ شامل کریں۔'
+          : 'Add two accounts before transferring.',
+    );
     return;
   }
   if (!context.mounted) return;
@@ -890,7 +971,11 @@ Future<void> _transferDialog(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
-        title: const Text('Account transfer · no income/expense'),
+        title: Text(
+          isUrdu
+              ? 'اکاؤنٹس کے درمیان رقم منتقل کریں'
+              : 'Account transfer · no income/expense',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -900,7 +985,7 @@ Future<void> _transferDialog(BuildContext context, WidgetRef ref) async {
                 for (final a in accounts)
                   DropdownMenuItem(
                     value: a.id,
-                    child: Text('From · ${a.name}'),
+                    child: Text('${isUrdu ? 'منجانب' : 'From'} · ${a.name}'),
                   ),
               ],
               onChanged: (v) => set(() => from = v!),
@@ -909,21 +994,26 @@ Future<void> _transferDialog(BuildContext context, WidgetRef ref) async {
               initialValue: to,
               items: [
                 for (final a in accounts)
-                  DropdownMenuItem(value: a.id, child: Text('To · ${a.name}')),
+                  DropdownMenuItem(
+                    value: a.id,
+                    child: Text('${isUrdu ? 'بنام' : 'To'} · ${a.name}'),
+                  ),
               ],
               onChanged: (v) => set(() => to = v!),
             ),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Amount (Rs)'),
+              decoration: InputDecoration(
+                labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () async {
@@ -938,10 +1028,12 @@ Future<void> _transferDialog(BuildContext context, WidgetRef ref) async {
                     );
                 if (context.mounted) Navigator.pop(context);
               } catch (e) {
-                if (context.mounted) _message(context, e.toString());
+                if (context.mounted) {
+                  _message(context, _operationFailure(e, isUrdu));
+                }
               }
             },
-            child: const Text('Transfer'),
+            child: Text(isUrdu ? 'منتقل کریں' : 'Transfer'),
           ),
         ],
       ),
@@ -949,7 +1041,11 @@ Future<void> _transferDialog(BuildContext context, WidgetRef ref) async {
   );
 }
 
-Future<void> _expenseDialog(BuildContext context, WidgetRef ref) async {
+Future<void> _expenseDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool isUrdu,
+}) async {
   final db = ref.read(localDatabaseProvider);
   final accounts = await db.select(db.financialAccounts).get();
   if (accounts.isEmpty) return;
@@ -962,7 +1058,7 @@ Future<void> _expenseDialog(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
-        title: const Text('Record expense'),
+        title: Text(isUrdu ? 'خرچ درج کریں' : 'Record expense'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -976,23 +1072,29 @@ Future<void> _expenseDialog(BuildContext context, WidgetRef ref) async {
             ),
             TextField(
               controller: category,
-              decoration: const InputDecoration(labelText: 'Category'),
+              decoration: InputDecoration(
+                labelText: isUrdu ? 'مد' : 'Category',
+              ),
             ),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Amount (Rs)'),
+              decoration: InputDecoration(
+                labelText: isUrdu ? 'رقم (روپے)' : 'Amount (Rs)',
+              ),
             ),
             TextField(
               controller: notes,
-              decoration: const InputDecoration(labelText: 'Reason / notes'),
+              decoration: InputDecoration(
+                labelText: isUrdu ? 'وجہ / تفصیل' : 'Reason / notes',
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () async {
@@ -1008,10 +1110,12 @@ Future<void> _expenseDialog(BuildContext context, WidgetRef ref) async {
                     );
                 if (context.mounted) Navigator.pop(context);
               } catch (e) {
-                if (context.mounted) _message(context, e.toString());
+                if (context.mounted) {
+                  _message(context, _operationFailure(e, isUrdu));
+                }
               }
             },
-            child: const Text('Post'),
+            child: Text(isUrdu ? 'محفوظ کریں' : 'Post'),
           ),
         ],
       ),
@@ -1022,7 +1126,9 @@ Future<void> _expenseDialog(BuildContext context, WidgetRef ref) async {
 Widget _entryTile(FinancialEntry row, bool urdu) {
   final settlement =
       row.kind == 'customer_payment' || row.kind == 'supplier_payment'
-      ? ' · Applied Rs ${_money(row.appliedPaisa)} · Advance Rs ${_money(row.amountPaisa - row.appliedPaisa)}'
+      ? urdu
+            ? ' · مختص ${_moneyLabel(row.appliedPaisa, true)} · پیشگی ${_moneyLabel(row.amountPaisa - row.appliedPaisa, true)}'
+            : ' · Applied ${_moneyLabel(row.appliedPaisa, false)} · Advance ${_moneyLabel(row.amountPaisa - row.appliedPaisa, false)}'
       : '';
   return ListTile(
     leading: Icon(
@@ -1034,9 +1140,9 @@ Widget _entryTile(FinancialEntry row, bool urdu) {
     ),
     title: Text(_title(row, urdu)),
     subtitle: Text(
-      '${_day(row.occurredAt)} · ${row.method ?? row.category ?? ''}$settlement · ${urdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
+      '${_day(row.occurredAt)} · ${urdu ? _methodLabel(row.method, true) : row.method ?? row.category ?? ''}$settlement · ${urdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
     ),
-    trailing: Text('Rs ${_money(row.amountPaisa)}'),
+    trailing: Text(_moneyLabel(row.amountPaisa, urdu)),
   );
 }
 
@@ -1049,7 +1155,7 @@ String _title(FinancialEntry e, bool u) => switch (e.kind) {
   'supplier_opening' => u ? 'سپلائر ابتدائی کھاتہ' : 'Supplier opening balance',
   'account_opening' => u ? 'اکاؤنٹ ابتدائی رقم' : 'Account opening balance',
   'reversal' => u ? 'درستی / واپسی' : 'Reversal',
-  _ => e.kind,
+  _ => u ? 'دیگر اندراج' : e.kind,
 };
 Widget _empty(String text) => Center(
   child: Padding(
@@ -1057,9 +1163,67 @@ Widget _empty(String text) => Center(
     child: Text(text, textAlign: TextAlign.center),
   ),
 );
-Widget _error(Object e) => Center(child: Text('Error: $e'));
+Widget _error(Object e, bool urdu) => Center(
+  child: Text(
+    urdu ? 'معلومات لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔' : 'Error: $e',
+    textAlign: TextAlign.center,
+  ),
+);
+String _operationFailure(Object error, bool urdu) =>
+    urdu ? 'عمل مکمل نہیں ہو سکا۔ معلومات دیکھ کر دوبارہ کوشش کریں۔' : '$error';
 void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+String _moneyLabel(int paisa, bool urdu, {bool loading = false}) =>
+    loading ? '…' : '${urdu ? 'روپے' : 'Rs'} ${_money(paisa)}';
+String _kindLabel(String kind, bool urdu) {
+  if (!urdu) return kind;
+  return switch (kind) {
+    'cash' => 'نقد',
+    'bank' => 'بینک',
+    'cheque' => 'چیک',
+    'jazzcash' => 'جاز کیش',
+    'easypaisa' => 'ایزی پیسہ',
+    _ => 'اکاؤنٹ',
+  };
+}
+
+String _methodLabel(String? method, bool urdu) {
+  if (!urdu || method == null || method.isEmpty) return method ?? '';
+  return _kindLabel(method, true);
+}
+
+String _statusLabel(String status, bool urdu) {
+  if (!urdu) return status;
+  return switch (status.toLowerCase()) {
+    'posted' => 'درج',
+    'confirmed' => 'تصدیق شدہ',
+    'draft' => 'مسودہ',
+    'cancelled' => 'منسوخ',
+    'reversed' => 'واپس کیا گیا',
+    'received' => 'موصول',
+    'partially_received' => 'جزوی موصول',
+    _ => 'دیگر',
+  };
+}
+
+String _sourceLabel(String source, bool urdu) {
+  if (!urdu) return source.replaceAll('_', ' ');
+  return switch (source) {
+    'customer_payment' => 'گاہک سے وصولی',
+    'supplier_payment' => 'سپلائر کو ادائیگی',
+    'sales_invoice' => 'فروخت',
+    'purchase_receipt' => 'خریداری',
+    'advance_applied' => 'پیشگی رقم مختص',
+    'supplier_advance' => 'سپلائر کی پیشگی',
+    'sales_return' => 'فروخت کی واپسی',
+    'purchase_return' => 'خریداری کی واپسی',
+    'opening_stock' => 'ابتدائی ذخیرہ',
+    'sales_delivery' => 'سامان کی ترسیل',
+    'financial_reversal' => 'مالی اندراج کی واپسی',
+    _ => 'دیگر لین دین',
+  };
+}
+
 String _money(int paisa) =>
     '${paisa ~/ 100}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
 int? _parseMoney(String? input) {

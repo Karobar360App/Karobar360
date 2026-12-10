@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
+import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
 import '../customers/customer_repository.dart';
 import '../products/product_repository.dart';
+import '../../shared/widgets/smart_product_icon.dart';
+import '../../shared/widgets/payment_due_date_picker.dart';
+import '../../shared/widgets/udhaar_contact_actions.dart';
 import '../settings/business_profile_repository.dart';
 import 'invoice_pdf_service.dart';
 import 'sales_repository.dart';
@@ -68,9 +72,9 @@ class SalesPage extends ConsumerWidget {
           );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -79,10 +83,14 @@ class SalesPage extends ConsumerWidget {
 class CustomerSalesHistory extends ConsumerWidget {
   const CustomerSalesHistory({
     required this.customerId,
+    required this.customerName,
+    required this.customerPhone,
     required this.isUrdu,
     super.key,
   });
   final String customerId;
+  final String customerName;
+  final String? customerPhone;
   final bool isUrdu;
   String t(String en, String ur) => isUrdu ? ur : en;
 
@@ -97,24 +105,46 @@ class CustomerSalesHistory extends ConsumerWidget {
       children: [
         FutureBuilder<int>(
           future: repo.outstandingFor(customerId),
-          builder: (context, snapshot) => ListTile(
-            leading: const Icon(Icons.account_balance_wallet_outlined),
-            title: Text(
-              t('Customer ledger balance', 'کھاتہ باقی / ہم نے لینے ہیں'),
-            ),
-            trailing: Text(_money(snapshot.data ?? 0)),
+          builder: (context, snapshot) => Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.account_balance_wallet_outlined),
+                title: Text(t('Customer ledger balance', 'باقی ادھار')),
+                trailing: Text(_money(snapshot.data ?? 0, isUrdu)),
+              ),
+              if ((snapshot.data ?? 0) > 0)
+                FutureBuilder<({DateTime? dueDate, String businessName})>(
+                  future: _customerReminderDetails(repo),
+                  builder: (context, details) {
+                    if (!details.hasData) {
+                      return const LinearProgressIndicator();
+                    }
+                    return Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: UdhaarContactActions(
+                        name: customerName,
+                        phone: customerPhone,
+                        balancePaisa: snapshot.data!,
+                        dueDate: details.data!.dueDate,
+                        businessName: details.data!.businessName,
+                        isUrdu: isUrdu,
+                      ),
+                    );
+                  },
+                ),
+            ],
           ),
         ),
         FutureBuilder<int>(
           future: repo.advanceFor(customerId),
           builder: (context, snapshot) => ListTile(
             leading: const Icon(Icons.payments_outlined),
-            title: Text(t('Customer advance / credit', 'کسٹمر پیشگی / کریڈٹ')),
-            trailing: Text(_money(snapshot.data ?? 0)),
+            title: Text(t('Customer advance / credit', 'گاہک کی پیشگی رقم')),
+            trailing: Text(_money(snapshot.data ?? 0, isUrdu)),
           ),
         ),
         Text(
-          t('Orders and invoices', 'آرڈر اور انوائس'),
+          t('Orders and invoices', 'آرڈر اور بل'),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         orders.when(
@@ -125,12 +155,14 @@ class CustomerSalesHistory extends ConsumerWidget {
                   dense: true,
                   leading: const Icon(Icons.shopping_cart_outlined),
                   title: Text(order.number),
-                  subtitle: Text('${order.status} · ${_date(order.orderedAt)}'),
+                  subtitle: Text(
+                    '${_orderStatus(order.status, isUrdu)} · ${_date(order.orderedAt)}',
+                  ),
                 ),
             ],
           ),
           loading: () => const LinearProgressIndicator(),
-          error: (error, _) => Text('$error'),
+          error: (error, _) => Text(AppStrings.of(context).errorMessage(error)),
         ),
         invoices.when(
           data: (all) => Column(
@@ -143,13 +175,18 @@ class CustomerSalesHistory extends ConsumerWidget {
                   leading: const Icon(Icons.receipt_long_outlined),
                   title: Text(invoice.number),
                   subtitle: Text(
-                    '${_money(invoice.totalPaisa)} · ${_date(invoice.invoicedAt)}',
+                    [
+                      _money(invoice.totalPaisa, isUrdu),
+                      _date(invoice.invoicedAt),
+                      if (invoice.dueDate != null)
+                        '${t('Due', 'آخری تاریخ')}: ${_date(invoice.dueDate!.toLocal())}',
+                    ].join(' · '),
                   ),
                 ),
             ],
           ),
           loading: () => const LinearProgressIndicator(),
-          error: (error, _) => Text('$error'),
+          error: (error, _) => Text(AppStrings.of(context).errorMessage(error)),
         ),
         Text(
           t('Collections and advance activity', 'وصولی اور پیشگی کی تفصیل'),
@@ -161,7 +198,7 @@ class CustomerSalesHistory extends ConsumerWidget {
               for (final entry in rows)
                 ListTile(
                   dense: true,
-                  title: Text(entry.sourceType.replaceAll('_', ' ')),
+                  title: Text(_salesLedgerTitle(entry.sourceType, isUrdu)),
                   subtitle: Text(
                     '${entry.sourceId} · ${_date(entry.occurredAt)}',
                   ),
@@ -170,16 +207,34 @@ class CustomerSalesHistory extends ConsumerWidget {
                       entry.receivableDeltaPaisa == 0
                           ? entry.advanceDeltaPaisa
                           : entry.receivableDeltaPaisa,
+                      isUrdu,
                     ),
                   ),
                 ),
             ],
           ),
           loading: () => const LinearProgressIndicator(),
-          error: (error, _) => Text('$error'),
+          error: (error, _) => Text(AppStrings.of(context).errorMessage(error)),
         ),
       ],
     );
+  }
+
+  Future<({DateTime? dueDate, String businessName})> _customerReminderDetails(
+    SalesRepository repository,
+  ) async {
+    final invoices =
+        await (repository.db.select(repository.db.salesInvoices)
+              ..where((row) => row.customerId.equals(customerId))
+              ..where((row) => row.dueDate.isNotNull()))
+            .get();
+    final profile = await repository.db
+        .select(repository.db.localBusinessProfile)
+        .getSingleOrNull();
+    final dueDates =
+        invoices.map((row) => row.dueDate).whereType<DateTime>().toList()
+          ..sort();
+    return (dueDate: dueDates.firstOrNull, businessName: profile?.name ?? '');
   }
 }
 
@@ -192,7 +247,8 @@ class _OrdersList extends ConsumerWidget {
       .watch(salesOrdersProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) =>
+            Center(child: Text(AppStrings.of(context).errorMessage(e))),
         data: (orders) => ListView(
           padding: const EdgeInsets.all(24),
           children: [
@@ -201,8 +257,8 @@ class _OrdersList extends ConsumerWidget {
                 leading: const Icon(Icons.info_outline),
                 title: Text(
                   t(
-                    'Orders do not affect stock or revenue. Posted delivery creates the invoice.',
-                    'آرڈر سے اسٹاک یا آمدن تبدیل نہیں ہوتی؛ پوسٹ ڈلیوری پر انوائس بنتی ہے۔',
+                    'Orders do not affect stock or revenue. Posting delivery creates the invoice.',
+                    'آرڈر سے ذخیرے یا آمدن میں تبدیلی نہیں ہوتی؛ ترسیل درج کرنے پر بل بنتا ہے۔',
                   ),
                 ),
               ),
@@ -218,7 +274,7 @@ class _OrdersList extends ConsumerWidget {
                       '${order.number} · ${snapshot.data?.shopName ?? t('Shop', 'دکان')}',
                     ),
                     subtitle: Text(
-                      '${order.status} · ${_date(order.orderedAt)}',
+                      '${_orderStatus(order.status, isUrdu)} · ${_date(order.orderedAt)}',
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -300,9 +356,9 @@ class _OrdersList extends ConsumerWidget {
           );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -349,9 +405,9 @@ class _OrdersList extends ConsumerWidget {
           );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -374,6 +430,7 @@ class _OrdersList extends ConsumerWidget {
     ];
     final cash = TextEditingController();
     final deliveryPerson = TextEditingController();
+    DateTime? dueDate;
     final form = await showDialog<DeliveryDraft>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -428,6 +485,10 @@ class _OrdersList extends ConsumerWidget {
                     labelText: urdu ? 'ڈلیوری کرنے والا' : 'Delivery person',
                   ),
                 ),
+                PaymentDueDatePicker(
+                  isUrdu: urdu,
+                  onChanged: (value) => dueDate = value,
+                ),
               ],
             ),
           ),
@@ -451,6 +512,7 @@ class _OrdersList extends ConsumerWidget {
                   quantitiesByOrderItem: quantities,
                   cashReceivedPaisa: _scaled(cash.text, 2) ?? 0,
                   deliveryPerson: deliveryPerson.text,
+                  dueDate: dueDate,
                 ),
               );
             },
@@ -470,9 +532,9 @@ class _OrdersList extends ConsumerWidget {
       );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -486,7 +548,8 @@ class _InvoicesList extends ConsumerWidget {
       .watch(salesInvoicesProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) =>
+            Center(child: Text(AppStrings.of(context).errorMessage(e))),
         data: (invoices) => ListView(
           padding: const EdgeInsets.all(24),
           children: [
@@ -501,7 +564,13 @@ class _InvoicesList extends ConsumerWidget {
                       '${invoice.number} · ${snapshot.data?.shopName ?? invoice.customerId}',
                     ),
                     subtitle: Text(
-                      '${_money(invoice.totalPaisa)} · ${_date(invoice.invoicedAt)} · ${isUrdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
+                      [
+                        _money(invoice.totalPaisa, isUrdu),
+                        _date(invoice.invoicedAt),
+                        if (invoice.dueDate != null)
+                          '${isUrdu ? 'آخری تاریخ' : 'Due'}: ${_date(invoice.dueDate!.toLocal())}',
+                        isUrdu ? 'اس آلے میں محفوظ' : 'Saved on this device',
+                      ].join(' · '),
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -596,9 +665,9 @@ class _InvoicesList extends ConsumerWidget {
           );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(e))),
+        );
       }
     }
   }
@@ -718,9 +787,9 @@ class _InvoicesList extends ConsumerWidget {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(e))),
+        );
       }
     }
   }
@@ -795,7 +864,19 @@ class _OrderFormState extends State<_OrderForm> {
                 for (final p in widget.products)
                   DropdownMenuItem(
                     value: p.product.id,
-                    child: Text(p.product.name),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SmartProductIcon(
+                          name: p.product.name,
+                          category: p.product.category,
+                          iconName: p.product.iconName,
+                          size: 30,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(p.product.name),
+                      ],
+                    ),
                   ),
               ],
               onChanged: (v) => setState(() {
@@ -839,9 +920,29 @@ class _OrderFormState extends State<_OrderForm> {
             for (final line in lines)
               ListTile(
                 dense: true,
+                leading: SmartProductIcon(
+                  name:
+                      widget.products
+                          .where((p) => p.product.id == line.productId)
+                          .firstOrNull
+                          ?.product
+                          .name ??
+                      '',
+                  category: widget.products
+                      .where((p) => p.product.id == line.productId)
+                      .firstOrNull
+                      ?.product
+                      .category,
+                  iconName: widget.products
+                      .where((p) => p.product.id == line.productId)
+                      .firstOrNull
+                      ?.product
+                      .iconName,
+                  size: 34,
+                ),
                 title: Text('${line.unitName} · ${_qty(line.quantityMicros)}'),
                 subtitle: Text(
-                  '${widget.products.where((p) => p.product.id == line.productId).firstOrNull?.product.name ?? line.productId} · ${t('rate', 'ریٹ')} ${_money(line.ratePaisa ?? 0)}',
+                  '${widget.products.where((p) => p.product.id == line.productId).firstOrNull?.product.name ?? line.productId} · ${t('rate', 'ریٹ')} ${_money(line.ratePaisa ?? 0, widget.isUrdu)}',
                 ),
               ),
             TextField(
@@ -971,8 +1072,32 @@ int? _scaled(String value, int digits) {
   return negative ? -valueInt : valueInt;
 }
 
-String _money(int paisa) =>
-    'Rs. ${paisa ~/ 100}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
+String _money(int paisa, [bool isUrdu = false]) =>
+    '${isUrdu ? 'روپے' : 'Rs.'} ${paisa ~/ 100}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
+String _orderStatus(String status, bool isUrdu) {
+  if (!isUrdu) return status;
+  return switch (status) {
+    'draft' => 'مسودہ',
+    'confirmed' => 'تصدیق شدہ',
+    'partially_delivered' => 'جزوی ترسیل',
+    'delivered' => 'ترسیل شدہ',
+    'cancelled' => 'منسوخ',
+    _ => 'زیرِ عمل',
+  };
+}
+
+String _salesLedgerTitle(String source, bool isUrdu) {
+  if (!isUrdu) return source.replaceAll('_', ' ');
+  return switch (source) {
+    'sales_invoice' => 'فروخت',
+    'sales_delivery' => 'سامان کی ترسیل',
+    'customer_payment' => 'گاہک سے وصولی',
+    'customer_advance' => 'گاہک کی پیشگی رقم',
+    'sales_return' => 'فروخت کی واپسی',
+    _ => 'دیگر لین دین',
+  };
+}
+
 String _qty(int micros) =>
     '${micros ~/ quantityScale}.${(micros % quantityScale).abs().toString().padLeft(6, '0')}';
 String _date(DateTime date) =>
@@ -987,6 +1112,8 @@ Future<void> _printInvoice(
 ) async {
   final navigator = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final strings = AppStrings.of(context);
+  final isUrdu = strings.isUrdu;
   try {
     final profile = await ref.read(activeBusinessProfileProvider.future);
     if (profile == null) throw StateError('No active business profile found.');
@@ -1012,7 +1139,7 @@ Future<void> _printInvoice(
       navigator,
       profile,
       InvoicePdfDocument(
-        title: 'VIP INVOICE',
+        title: isUrdu ? 'انوائس' : 'VIP INVOICE',
         number: invoice.number,
         issuedAt: invoice.invoicedAt,
         customerName: customer.shopName,
@@ -1029,11 +1156,14 @@ Future<void> _printInvoice(
         remainingReceivablePaisa: await repository.outstandingFor(
           invoice.customerId,
         ),
+        isUrdu: isUrdu,
       ),
     );
   } catch (error) {
     if (messenger.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text('$error')));
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.errorMessage(error))),
+      );
     }
   }
 }
@@ -1045,6 +1175,8 @@ Future<void> _printOrder(
 ) async {
   final navigator = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final strings = AppStrings.of(context);
+  final isUrdu = strings.isUrdu;
   try {
     final profile = await ref.read(activeBusinessProfileProvider.future);
     if (profile == null) throw StateError('No active business profile found.');
@@ -1078,7 +1210,7 @@ Future<void> _printOrder(
       navigator,
       profile,
       InvoicePdfDocument(
-        title: 'ORDER RECEIPT / PROFORMA',
+        title: isUrdu ? 'آرڈر کی رسید' : 'ORDER RECEIPT / PROFORMA',
         number: order.number,
         issuedAt: order.orderedAt,
         customerName: customer.shopName,
@@ -1094,11 +1226,14 @@ Future<void> _printOrder(
         ),
         khataCurrentBillPaisa: 0,
         isInvoice: false,
+        isUrdu: isUrdu,
       ),
     );
   } catch (error) {
     if (messenger.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text('$error')));
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.errorMessage(error))),
+      );
     }
   }
 }
@@ -1109,22 +1244,25 @@ Future<void> _chooseInvoiceOutput(
   InvoicePdfDocument invoice,
 ) async {
   if (!navigator.mounted) return;
+  final isUrdu = Localizations.localeOf(navigator.context).languageCode == 'ur';
   final output = await showDialog<_InvoiceOutput>(
     context: navigator.context,
     builder: (dialogContext) => SimpleDialog(
-      title: const Text('Print / Share VIP Bill'),
+      title: Text(isUrdu ? 'بل پرنٹ یا شیئر کریں' : 'Print / Share VIP Bill'),
       children: [
         SimpleDialogOption(
           onPressed: () => Navigator.pop(dialogContext, _InvoiceOutput.a4),
-          child: const Text('Print A4'),
+          child: Text(isUrdu ? 'اے فور سائز پرنٹ کریں' : 'Print A4'),
         ),
         SimpleDialogOption(
           onPressed: () => Navigator.pop(dialogContext, _InvoiceOutput.thermal),
-          child: const Text('Print 80 mm receipt'),
+          child: Text(
+            isUrdu ? '۸۰ ملی میٹر کی رسید پرنٹ کریں' : 'Print 80 mm receipt',
+          ),
         ),
         SimpleDialogOption(
           onPressed: () => Navigator.pop(dialogContext, _InvoiceOutput.share),
-          child: const Text('Share PDF'),
+          child: Text(isUrdu ? 'پی ڈی ایف شیئر کریں' : 'Share PDF'),
         ),
       ],
     ),

@@ -58,6 +58,7 @@ class PurchaseReceiptDraft {
     this.discountPaisa = 0,
     this.advancesAppliedPaisa = 0,
     this.orderId,
+    this.dueDate,
   });
   final String supplierId;
   final String invoiceNumber;
@@ -67,6 +68,7 @@ class PurchaseReceiptDraft {
   final int cashPaidPaisa;
   final int advancesAppliedPaisa;
   final String? orderId;
+  final DateTime? dueDate;
 }
 
 class InventoryBalance {
@@ -219,6 +221,7 @@ class PurchaseRepository {
       'cash': draft.cashPaidPaisa,
       'advance': draft.advancesAppliedPaisa,
       'order': draft.orderId,
+      'dueDate': draft.dueDate?.toIso8601String(),
       'lines': draft.lines
           .map(
             (l) => [
@@ -306,6 +309,11 @@ class PurchaseRepository {
               cashPaidPaisa: draft.cashPaidPaisa,
               advancesAppliedPaisa: draft.advancesAppliedPaisa,
               receivedAt: DateTime.now().toUtc(),
+              dueDate: Value(
+                total > draft.cashPaidPaisa + draft.advancesAppliedPaisa
+                    ? draft.dueDate
+                    : null,
+              ),
             ),
           );
       final productNet = <String, int>{};
@@ -533,6 +541,7 @@ class PurchaseRepository {
               occurredAt: now,
             ),
           );
+      await _clearDueDatesIfSettled(supplierId);
       await _journal(_id('journal'), 'supplier_payment', id, [
         _entry('supplier_payables', debit: amountPaisa),
         _entry('cash', credit: amountPaisa),
@@ -723,6 +732,7 @@ class PurchaseRepository {
               occurredAt: DateTime.now().toUtc(),
             ),
           );
+      await _clearDueDatesIfSettled(receipt.supplierId);
       await _journal(_id('journal'), 'purchase_return', id, [
         if (cashRefund)
           _entry('cash', debit: credit)
@@ -982,6 +992,7 @@ class PurchaseRepository {
               occurredAt: DateTime.now().toUtc(),
             ),
           );
+      await _clearDueDatesIfSettled(receipt.supplierId);
       await db
           .into(db.idempotencyRecords)
           .insert(
@@ -1055,6 +1066,21 @@ class PurchaseRepository {
         0,
         (sum, e) => sum + e.advanceDeltaPaisa,
       );
+
+  Future<void> _clearDueDatesIfSettled(String supplierId) async {
+    final entries = await (db.select(
+      db.supplierLedgerEntries,
+    )..where((entry) => entry.supplierId.equals(supplierId))).get();
+    final payable = entries.fold<int>(
+      0,
+      (sum, entry) => sum + entry.payableDeltaPaisa,
+    );
+    if (payable > 0) return;
+    await (db.update(db.purchaseReceipts)
+          ..where((receipt) => receipt.supplierId.equals(supplierId)))
+        .write(const PurchaseReceiptsCompanion(dueDate: Value(null)));
+  }
+
   Future<void> _requireSupplier(String id) async {
     if (await (db.select(
           db.suppliers,

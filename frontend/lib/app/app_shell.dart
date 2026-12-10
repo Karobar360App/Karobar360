@@ -17,6 +17,9 @@ import '../features/payments/financial_page.dart';
 import '../features/settings/business_profile_page.dart';
 import '../shared/widgets/empty_state.dart';
 import '../shared/widgets/business_identity_widgets.dart';
+import '../shared/widgets/daily_barkat_ayah_card.dart';
+import '../shared/widgets/smart_product_icon.dart';
+import '../shared/widgets/udhaar_contact_actions.dart';
 import 'app_destination.dart';
 
 final _dashboardReceivablesProvider = StreamProvider<int>((ref) {
@@ -36,6 +39,100 @@ final _dashboardReceivablesProvider = StreamProvider<int>((ref) {
     );
   });
 });
+
+final _dashboardUdhaarAlertsProvider = StreamProvider<List<_UdhaarAlert>>((
+  ref,
+) {
+  final database = ref.watch(localDatabaseProvider);
+  const query = '''
+    SELECT 'customer' AS kind, c.id AS contact_id, c.shop_name AS name,
+           c.phone AS phone, balances.balance AS balance, dues.due_date AS due_date
+    FROM customers c
+    JOIN (
+      SELECT customer_id, SUM(receivable_delta_paisa) AS balance
+      FROM customer_ledger_entries GROUP BY customer_id
+    ) balances ON balances.customer_id = c.id
+    LEFT JOIN (
+      SELECT customer_id, MIN(due_date) AS due_date
+      FROM sales_invoices WHERE due_date IS NOT NULL GROUP BY customer_id
+    ) dues ON dues.customer_id = c.id
+    WHERE balances.balance > 0
+    UNION ALL
+    SELECT 'supplier' AS kind, s.id AS contact_id, s.name AS name,
+           s.phone AS phone, balances.balance AS balance, dues.due_date AS due_date
+    FROM suppliers s
+    JOIN (
+      SELECT supplier_id, SUM(payable_delta_paisa) AS balance
+      FROM supplier_ledger_entries GROUP BY supplier_id
+    ) balances ON balances.supplier_id = s.id
+    LEFT JOIN (
+      SELECT supplier_id, MIN(due_date) AS due_date
+      FROM purchase_receipts WHERE due_date IS NOT NULL GROUP BY supplier_id
+    ) dues ON dues.supplier_id = s.id
+    WHERE balances.balance > 0
+    ORDER BY due_date
+  ''';
+
+  return database
+      .customSelect(
+        query,
+        readsFrom: {
+          database.customers,
+          database.customerLedgerEntries,
+          database.salesInvoices,
+          database.suppliers,
+          database.supplierLedgerEntries,
+          database.purchaseReceipts,
+        },
+      )
+      .watch()
+      .map(
+        (rows) => rows
+            .map(
+              (row) => _UdhaarAlert(
+                kind: row.read<String>('kind'),
+                id: row.read<String>('contact_id'),
+                name: row.read<String>('name'),
+                phone: row.readNullable<String>('phone'),
+                balancePaisa: row.read<int>('balance'),
+                dueDate: row.readNullable<int>('due_date') == null
+                    ? null
+                    : DateTime.fromMillisecondsSinceEpoch(
+                        row.read<int>('due_date'),
+                        isUtc: true,
+                      ).toLocal(),
+              ),
+            )
+            .toList(),
+      );
+});
+
+class _UdhaarAlert {
+  const _UdhaarAlert({
+    required this.kind,
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.balancePaisa,
+    required this.dueDate,
+  });
+
+  final String kind;
+  final String id;
+  final String name;
+  final String? phone;
+  final int balancePaisa;
+  final DateTime? dueDate;
+
+  bool get isPayable => kind == 'supplier';
+  DateTime? get dueDay =>
+      dueDate == null ? null : DateUtils.dateOnly(dueDate!.toLocal());
+  int? get daysUntilDue {
+    final day = dueDay;
+    if (day == null) return null;
+    return day.difference(DateUtils.dateOnly(DateTime.now())).inDays;
+  }
+}
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
@@ -84,7 +181,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             actions: [
               TextButton(
                 onPressed: widget.onToggleLanguage,
-                child: Text(_isUrdu ? 'English' : 'اردو'),
+                child: Text(_isUrdu ? 'انگریزی' : 'اردو'),
               ),
               const SizedBox(width: 12),
             ],
@@ -262,6 +359,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
   Widget build(BuildContext context) {
     final invoices = ref.watch(salesInvoicesProvider);
     final receivables = ref.watch(_dashboardReceivablesProvider);
+    final udhaarAlerts = ref.watch(_dashboardUdhaarAlertsProvider);
     final inventory = ref.watch(inventorySummaryProvider);
     final accounts = ref.watch(financialAccountsProvider);
     final financialEntries = ref.watch(financialEntriesProvider);
@@ -276,6 +374,8 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              DailyBarkatAyahCard(isUrdu: isUrdu),
+              const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -289,6 +389,8 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                 ),
               ),
               const SizedBox(height: 24),
+              _buildUdhaarSection(context, udhaarAlerts),
+              const SizedBox(height: 28),
               Text(
                 t('Your business at a glance', 'آپ کے کاروبار کا خلاصہ'),
                 style: Theme.of(
@@ -340,13 +442,16 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                                 return _moneyWithCurrency(
                                   total,
                                   widget.profile.currencyCode,
+                                  isUrdu,
                                 );
                               },
                               loading: () => '…',
                               error: (error, _) => '!',
                             ),
                             errorDetails: invoices.hasError
-                                ? invoices.error.toString()
+                                ? isUrdu
+                                      ? 'فروخت کی رقم لوڈ نہیں ہو سکی۔'
+                                      : invoices.error.toString()
                                 : null,
                           ),
                         ),
@@ -358,17 +463,20 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                           _KpiCard(
                             icon: Icons.account_balance_wallet_outlined,
                             color: const Color(0xffd18a1c),
-                            label: t('Total receivables', 'کل ادھار'),
+                            label: t('Total receivables', 'باقی ادھار'),
                             value: receivables.when(
                               data: (amount) => _moneyWithCurrency(
                                 amount,
                                 widget.profile.currencyCode,
+                                isUrdu,
                               ),
                               loading: () => '…',
                               error: (_, _) => '!',
                             ),
                             errorDetails: receivables.hasError
-                                ? receivables.error.toString()
+                                ? isUrdu
+                                      ? 'بقایا رقم لوڈ نہیں ہو سکی۔'
+                                      : receivables.error.toString()
                                 : null,
                           ),
                         ),
@@ -395,7 +503,9 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                               error: (_, _) => '!',
                             ),
                             errorDetails: inventory.hasError
-                                ? inventory.error.toString()
+                                ? isUrdu
+                                      ? 'ذخیرے کی تفصیل لوڈ نہیں ہو سکی۔'
+                                      : inventory.error.toString()
                                 : null,
                           ),
                         ),
@@ -409,7 +519,11 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                             accounts: accounts,
                             repository: ref.watch(financialRepositoryProvider),
                             currency: widget.profile.currencyCode,
-                            label: t('Cash / bank balance', 'نقد / بینک بیلنس'),
+                            isUrdu: isUrdu,
+                            label: t(
+                              'Cash / bank balance',
+                              'کیش / بینک میں رقم',
+                            ),
                           ),
                         ),
                       ),
@@ -462,7 +576,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                 children: [
                   Expanded(
                     child: Text(
-                      t('Products & stock', 'اشیا اور دستیاب اسٹاک'),
+                      t('Products & stock', 'سامان اور دستیاب ذخیرہ'),
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -482,7 +596,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
-                  hintText: t('Search products', 'اشیا تلاش کریں'),
+                  hintText: t('Search products', 'سامان تلاش کریں'),
                 ),
               ),
               const SizedBox(height: 12),
@@ -536,7 +650,7 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
                     'Products could not be loaded',
                     'آئٹمز لوڈ نہیں ہو سکے',
                   ),
-                  message: '$error',
+                  message: AppStrings.of(context).errorMessage(error),
                 ),
               ),
               const SizedBox(height: 20),
@@ -551,6 +665,304 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
       ),
     );
   }
+
+  Widget _buildUdhaarSection(
+    BuildContext context,
+    AsyncValue<List<_UdhaarAlert>> value,
+  ) {
+    final alerts = value.asData?.value ?? const <_UdhaarAlert>[];
+    final receivable = alerts
+        .where((row) => !row.isPayable)
+        .fold<int>(0, (sum, row) => sum + row.balancePaisa);
+    final payable = alerts
+        .where((row) => row.isPayable)
+        .fold<int>(0, (sum, row) => sum + row.balancePaisa);
+    final overdue =
+        alerts
+            .where((row) => row.daysUntilDue != null && row.daysUntilDue! < 0)
+            .toList()
+          ..sort((a, b) => a.daysUntilDue!.compareTo(b.daysUntilDue!));
+    final upcoming =
+        alerts
+            .where(
+              (row) =>
+                  row.daysUntilDue != null &&
+                  row.daysUntilDue! >= 0 &&
+                  row.daysUntilDue! <= 7,
+            )
+            .toList()
+          ..sort((a, b) => a.daysUntilDue!.compareTo(b.daysUntilDue!));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          t('Udhaar overview', 'ادھار کی تفصیل'),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final gap = 12.0;
+            final width = constraints.maxWidth >= 560
+                ? (constraints.maxWidth - gap) / 2
+                : constraints.maxWidth;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                SizedBox(
+                  width: width,
+                  child: _UdhaarBalanceCard(
+                    label: t(
+                      'Money to Receive',
+                      'وصول ہونے والی رقم (گاہکوں سے ادھار)',
+                    ),
+                    value: value.isLoading
+                        ? '…'
+                        : value.hasError
+                        ? '!'
+                        : _moneyWithCurrency(
+                            receivable,
+                            widget.profile.currencyCode,
+                            isUrdu,
+                          ),
+                    icon: Icons.call_received_outlined,
+                    color: const Color(0xff16845b),
+                  ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _UdhaarBalanceCard(
+                    label: t(
+                      'Money to Pay',
+                      'ادا کرنے والی رقم (سپلائرز کا ادھار)',
+                    ),
+                    value: value.isLoading
+                        ? '…'
+                        : value.hasError
+                        ? '!'
+                        : _moneyWithCurrency(
+                            payable,
+                            widget.profile.currencyCode,
+                            isUrdu,
+                          ),
+                    icon: Icons.call_made_outlined,
+                    color: const Color(0xffc64b48),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        if (value.hasError)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              isUrdu
+                  ? 'ادھار کی تفصیل لوڈ نہیں ہو سکی۔'
+                  : 'Udhaar details could not be loaded.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (overdue.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xffffebee),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xffc62828)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  t('Red Alert · Overdue', 'سرخ تنبیہ · تاریخ گزر گئی'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: const Color(0xffb71c1c),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                for (final row in overdue)
+                  _UdhaarAlertCard(
+                    alert: row,
+                    profile: widget.profile,
+                    isUrdu: isUrdu,
+                    onTap: () => _showUdhaarDetails(context, row),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (upcoming.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(
+            t('Due in the next 7 days', 'اگلے ۷ دن میں واجب الادا'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          for (final row in upcoming)
+            _UdhaarAlertCard(
+              alert: row,
+              profile: widget.profile,
+              isUrdu: isUrdu,
+              onTap: () => _showUdhaarDetails(context, row),
+            ),
+        ],
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: OutlinedButton.icon(
+            onPressed: value.hasValue
+                ? () => _showDueCalendar(context, alerts)
+                : null,
+            icon: const Icon(Icons.calendar_month_outlined),
+            label: Text(t('Due Calendar', 'تاریخوں کا کیلنڈر')),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showUdhaarDetails(
+    BuildContext context,
+    _UdhaarAlert alert,
+  ) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(alert.name),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${t('Outstanding balance', 'باقی ادھار')}: '
+            '${_moneyWithCurrency(alert.balancePaisa, widget.profile.currencyCode, isUrdu)}',
+          ),
+          const SizedBox(height: 6),
+          Text(
+            alert.dueDay == null
+                ? t('No due date set', 'ادائیگی کی تاریخ مقرر نہیں')
+                : '${t('Due date', 'ادائیگی کی تاریخ')}: ${_dueDateLabel(alert.dueDay!)}',
+          ),
+          const SizedBox(height: 16),
+          UdhaarContactActions(
+            name: alert.name,
+            phone: alert.phone,
+            balancePaisa: alert.balancePaisa,
+            dueDate: alert.dueDay,
+            businessName: widget.profile.name,
+            isUrdu: isUrdu,
+            isPayable: alert.isPayable,
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: Text(t('Close', 'بند کریں')),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _showDueCalendar(
+    BuildContext context,
+    List<_UdhaarAlert> alerts,
+  ) async {
+    final dueRows = alerts.where((row) => row.dueDay != null).toList();
+    if (dueRows.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(t('Due Calendar', 'تاریخوں کا کیلنڈر')),
+          content: Text(
+            t(
+              'No dated balances are recorded.',
+              'کسی ادھار کی تاریخ درج نہیں۔',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(t('Close', 'بند کریں')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    var selectedDay = dueRows.first.dueDay!;
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final selectedRows = dueRows
+              .where((row) => row.dueDay == selectedDay)
+              .toList();
+          return AlertDialog(
+            title: Text(t('Due Calendar', 'تاریخوں کا کیلنڈر')),
+            content: SizedBox(
+              width: 440,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CalendarDatePicker(
+                    initialDate: selectedDay,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2100),
+                    onDateChanged: (day) => setDialogState(
+                      () => selectedDay = DateUtils.dateOnly(day),
+                    ),
+                  ),
+                  Flexible(
+                    child: selectedRows.isEmpty
+                        ? Center(
+                            child: Text(
+                              t(
+                                'No dues on this date.',
+                                'اس تاریخ کو کوئی ادھار نہیں۔',
+                              ),
+                            ),
+                          )
+                        : ListView(
+                            shrinkWrap: true,
+                            children: [
+                              for (final row in selectedRows)
+                                _UdhaarAlertCard(
+                                  alert: row,
+                                  profile: widget.profile,
+                                  isUrdu: isUrdu,
+                                  onTap: () {
+                                    Navigator.pop(dialogContext);
+                                    _showUdhaarDetails(context, row);
+                                  },
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(t('Close', 'بند کریں')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  String _dueDateLabel(DateTime day) =>
+      '${day.day.toString().padLeft(2, '0')}/'
+      '${day.month.toString().padLeft(2, '0')}/${day.year}';
 
   Widget _stagger(int index, Widget child) {
     final start = index * 0.12;
@@ -616,6 +1028,134 @@ class _KpiCard extends StatelessWidget {
   );
 }
 
+class _UdhaarBalanceCard extends StatelessWidget {
+  const _UdhaarBalanceCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.12),
+            foregroundColor: color,
+            child: Icon(icon),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 4),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _UdhaarAlertCard extends StatelessWidget {
+  const _UdhaarAlertCard({
+    required this.alert,
+    required this.profile,
+    required this.isUrdu,
+    required this.onTap,
+  });
+
+  final _UdhaarAlert alert;
+  final LocalBusinessProfileData profile;
+  final bool isUrdu;
+  final VoidCallback onTap;
+
+  String _date(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  @override
+  Widget build(BuildContext context) {
+    final days = alert.daysUntilDue;
+    final isOverdue = days != null && days < 0;
+    final countdown = switch (days) {
+      null => null,
+      < 0 => isUrdu ? '${-days} دن گزر چکے' : '${-days} days overdue',
+      0 => isUrdu ? 'آج تاریخ ہے' : 'Due today',
+      _ => isUrdu ? '$days دن باقی' : '$days days left',
+    };
+
+    return Card(
+      color: isOverdue ? const Color(0xfffff7f7) : null,
+      margin: const EdgeInsets.only(top: 8),
+      child: Column(
+        children: [
+          ListTile(
+            onTap: onTap,
+            leading: Icon(
+              isOverdue ? Icons.warning_amber_rounded : Icons.event_available,
+              color: isOverdue ? const Color(0xffb71c1c) : null,
+            ),
+            title: Text(alert.name),
+            subtitle: Text(
+              [
+                if (alert.dueDay != null) _date(alert.dueDay!),
+                if (countdown != null) countdown,
+              ].join(' · '),
+            ),
+            trailing: Text(
+              _moneyWithCurrency(
+                alert.balancePaisa,
+                profile.currencyCode,
+                isUrdu,
+              ),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: isOverdue ? const Color(0xffb71c1c) : null,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UdhaarContactActions(
+                name: alert.name,
+                phone: alert.phone,
+                balancePaisa: alert.balancePaisa,
+                dueDate: alert.dueDay,
+                businessName: profile.name,
+                isUrdu: isUrdu,
+                isPayable: alert.isPayable,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CashBankKpi extends StatelessWidget {
   const _CashBankKpi({
     super.key,
@@ -623,12 +1163,14 @@ class _CashBankKpi extends StatelessWidget {
     required this.repository,
     required this.currency,
     required this.label,
+    required this.isUrdu,
   });
 
   final AsyncValue<List<FinancialAccount>> accounts;
   final FinancialRepository repository;
   final String currency;
   final String label;
+  final bool isUrdu;
 
   @override
   Widget build(BuildContext context) => accounts.when(
@@ -650,9 +1192,11 @@ class _CashBankKpi extends StatelessWidget {
           value: snapshot.hasError
               ? '!'
               : snapshot.hasData
-              ? _moneyWithCurrency(snapshot.data!, currency)
+              ? _moneyWithCurrency(snapshot.data!, currency, isUrdu)
               : '…',
-          errorDetails: snapshot.error?.toString(),
+          errorDetails: isUrdu
+              ? 'رقم لوڈ نہیں ہو سکی۔'
+              : snapshot.error?.toString(),
         ),
       );
     },
@@ -667,7 +1211,7 @@ class _CashBankKpi extends StatelessWidget {
       color: const Color(0xff3976ba),
       label: label,
       value: '!',
-      errorDetails: error.toString(),
+      errorDetails: isUrdu ? 'اکاؤنٹ لوڈ نہیں ہو سکا۔' : error.toString(),
     ),
   );
 }
@@ -765,10 +1309,11 @@ class _StockProductTileState extends State<_StockProductTile> {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    backgroundColor: color.withValues(alpha: 0.1),
-                    foregroundColor: color,
-                    child: const Icon(Icons.inventory_2_outlined),
+                  SmartProductIcon(
+                    name: product.name,
+                    category: product.category,
+                    iconName: product.iconName,
+                    size: 48,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -784,7 +1329,7 @@ class _StockProductTileState extends State<_StockProductTile> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${widget.isUrdu ? 'فی یونٹ قیمت' : 'Unit price'} · ${widget.currency} ${_moneyWithCurrency(product.sellingPricePaisa, '')}',
+                          '${widget.isUrdu ? 'فی یونٹ قیمت' : 'Unit price'} · ${_moneyWithCurrency(product.sellingPricePaisa, '', widget.isUrdu)}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -818,8 +1363,14 @@ class _StockProductTileState extends State<_StockProductTile> {
   }
 }
 
-String _moneyWithCurrency(int paisa, String currency) {
+String _moneyWithCurrency(int paisa, String currency, [bool isUrdu = false]) {
   final amount = formatScaled(paisa, scaleDigits: 2);
+  if (isUrdu) {
+    final label = currency.isEmpty || currency.toUpperCase() == 'PKR'
+        ? 'روپے'
+        : currency;
+    return '$label $amount';
+  }
   return currency.isEmpty ? amount : '$currency $amount';
 }
 
@@ -845,11 +1396,15 @@ class _BusinessDefaultsCard extends StatelessWidget {
           children: [
             _DefaultValue(
               label: isUrdu ? 'کرنسی' : 'Currency',
-              value: currency,
+              value: isUrdu && currency.toUpperCase() == 'PKR'
+                  ? 'پاکستانی روپیہ'
+                  : currency,
             ),
             _DefaultValue(
               label: isUrdu ? 'ٹائم زون' : 'Time zone',
-              value: AppConfig.timeZone,
+              value: isUrdu && AppConfig.timeZone == 'Asia/Karachi'
+                  ? 'کراچی، پاکستان'
+                  : AppConfig.timeZone,
             ),
             _DefaultValue(
               label: isUrdu ? 'زبانیں' : 'Languages',

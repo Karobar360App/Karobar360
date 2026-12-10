@@ -62,12 +62,14 @@ class DeliveryDraft {
     this.cashReceivedPaisa = 0,
     this.deliveryPerson,
     this.notes,
+    this.dueDate,
   });
   final String orderId;
   final Map<String, int> quantitiesByOrderItem;
   final int cashReceivedPaisa;
   final String? deliveryPerson;
   final String? notes;
+  final DateTime? dueDate;
 }
 
 class SalesReturnLineDraft {
@@ -422,6 +424,7 @@ class SalesRepository {
       'quantities': draft.quantitiesByOrderItem,
       'cash': draft.cashReceivedPaisa,
       'person': draft.deliveryPerson,
+      'dueDate': draft.dueDate?.toIso8601String(),
     });
     final deliveryId = _id('delivery');
     await db.transaction(() async {
@@ -603,6 +606,11 @@ class SalesRepository {
               cashReceivedPaisa: draft.cashReceivedPaisa,
               advanceAppliedPaisa: advanceApplied,
               invoicedAt: deliveryAt,
+              dueDate: Value(
+                total > draft.cashReceivedPaisa + advanceApplied
+                    ? draft.dueDate
+                    : null,
+              ),
             ),
           );
       for (final row in invoiceLines) {
@@ -752,6 +760,7 @@ class SalesRepository {
         receivable: -allocation,
         advance: advance,
       );
+      await _clearDueDatesIfSettled(customerId);
       await _audit('customer_payment', id, 'posted', reference);
       await _saveIdempotency(
         idempotencyKey,
@@ -956,6 +965,7 @@ class SalesRepository {
         receivable: -creditToReceivable,
         advance: customerCredit,
       );
+      await _clearDueDatesIfSettled(invoice.customerId);
       await _audit('sales_return', returnId, 'posted', reason);
       await _saveIdempotency(
         idempotencyKey,
@@ -1063,6 +1073,14 @@ class SalesRepository {
         0,
         (s, e) => s + e.receivableDeltaPaisa,
       );
+
+  Future<void> _clearDueDatesIfSettled(String customerId) async {
+    if (await _customerReceivable(customerId) > 0) return;
+    await (db.update(db.salesInvoices)
+          ..where((invoice) => invoice.customerId.equals(customerId)))
+        .write(const SalesInvoicesCompanion(dueDate: Value(null)));
+  }
+
   Future<int> _customerAdvance(String id) async =>
       (await (db.select(
         db.customerLedgerEntries,

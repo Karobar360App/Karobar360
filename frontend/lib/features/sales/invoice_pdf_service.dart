@@ -40,6 +40,7 @@ class InvoicePdfDocument {
     required this.remainingReceivablePaisa,
     this.khataCurrentBillPaisa,
     this.isInvoice = true,
+    this.isUrdu,
   });
 
   final String title;
@@ -56,6 +57,7 @@ class InvoicePdfDocument {
   final int remainingReceivablePaisa;
   final int? khataCurrentBillPaisa;
   final bool isInvoice;
+  final bool? isUrdu;
 }
 
 class InvoicePdfService {
@@ -66,6 +68,7 @@ class InvoicePdfService {
     InvoicePdfDocument invoice, {
     bool thermal = false,
   }) async {
+    final isUrdu = invoice.isUrdu ?? profile.language == 'ur';
     final details = _profileDetails(profile);
     final urduName = details['nameUrdu'];
     final tagline = details['tagline'];
@@ -108,6 +111,7 @@ class InvoicePdfService {
           city: city is String ? city : null,
           color: color,
           thermal: thermal,
+          isUrdu: isUrdu,
         ),
         footer: (_) => pw.Padding(
           padding: const pw.EdgeInsets.only(top: 10),
@@ -118,24 +122,29 @@ class InvoicePdfService {
               phone: phone is String ? phone : null,
               status:
                   invoice.isInvoice && invoice.paidPaisa >= invoice.totalPaisa
-                  ? 'PAID'
+                  ? isUrdu
+                        ? 'ادا شدہ'
+                        : 'PAID'
+                  : isUrdu
+                  ? 'تصدیق شدہ'
                   : 'VERIFIED',
               color: color,
               thermal: thermal,
+              isUrdu: isUrdu,
             ),
           ),
         ),
         build: (_) => [
           pw.Divider(color: color, thickness: 1.2),
-          _documentHeading(invoice, color, thermal),
+          _documentHeading(invoice, color, thermal, isUrdu),
           pw.SizedBox(height: 8),
-          _customerDetails(invoice, thermal),
+          _customerDetails(invoice, thermal, isUrdu),
           pw.SizedBox(height: 12),
-          _itemTable(invoice.lines, color, thermal),
+          _itemTable(invoice.lines, color, thermal, isUrdu),
           pw.SizedBox(height: 12),
-          _invoiceTotals(invoice, color, profile.currencyCode, thermal),
+          _invoiceTotals(invoice, color, profile.currencyCode, thermal, isUrdu),
           pw.SizedBox(height: 12),
-          _khataSummary(invoice, color, profile.currencyCode, thermal),
+          _khataSummary(invoice, color, profile.currencyCode, thermal, isUrdu),
         ],
       ),
     );
@@ -153,8 +162,14 @@ class InvoicePdfService {
     required String? city,
     required PdfColor color,
     required bool thermal,
+    required bool isUrdu,
   }) {
-    final name = profile.name.trim().isEmpty ? 'Business' : profile.name.trim();
+    final urduBusinessName = urduName?.trim();
+    final name = isUrdu && urduBusinessName?.isNotEmpty == true
+        ? urduBusinessName!
+        : profile.name.trim().isEmpty
+        ? (isUrdu ? 'کاروبار' : 'Business')
+        : profile.name.trim();
     final initials = name
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
@@ -179,7 +194,7 @@ class InvoicePdfService {
         child: logo == null
             ? pw.Center(
                 child: pw.Text(
-                  initials.isEmpty ? 'B' : initials,
+                  initials.isEmpty ? (isUrdu ? 'ک' : 'B') : initials,
                   style: pw.TextStyle(
                     color: PdfColors.white,
                     fontSize: thermal ? 12 : 18,
@@ -221,7 +236,7 @@ class InvoicePdfService {
                   fontWeight: pw.FontWeight.bold,
                 ),
               ),
-              if (urduName is String && urduName.trim().isNotEmpty)
+              if (!isUrdu && urduName is String && urduName.trim().isNotEmpty)
                 pw.Directionality(
                   textDirection: pw.TextDirection.rtl,
                   child: pw.Text(
@@ -253,7 +268,9 @@ class InvoicePdfService {
                   ),
                 ),
               pw.Text(
-                profile.currencyCode,
+                isUrdu && profile.currencyCode.toUpperCase() == 'PKR'
+                    ? 'پاکستانی روپیہ'
+                    : profile.currencyCode,
                 style: pw.TextStyle(
                   fontSize: thermal ? 6 : 8,
                   color: color,
@@ -271,17 +288,21 @@ class InvoicePdfService {
     InvoicePdfDocument invoice,
     PdfColor color,
     bool thermal,
+    bool isUrdu,
   ) => pw.Row(
     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
       pw.Expanded(
-        child: pw.Text(
-          invoice.title.toUpperCase(),
-          style: pw.TextStyle(
-            color: color,
-            fontSize: thermal ? 11 : 16,
-            fontWeight: pw.FontWeight.bold,
+        child: pw.Directionality(
+          textDirection: isUrdu ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+          child: pw.Text(
+            invoice.title.toUpperCase(),
+            style: pw.TextStyle(
+              color: color,
+              fontSize: thermal ? 11 : 16,
+              fontWeight: pw.FontWeight.bold,
+            ),
           ),
         ),
       ),
@@ -308,45 +329,52 @@ class InvoicePdfService {
     ],
   );
 
-  pw.Widget _customerDetails(InvoicePdfDocument invoice, bool thermal) =>
-      pw.Container(
-        width: double.infinity,
-        padding: pw.EdgeInsets.all(thermal ? 6 : 10),
-        decoration: pw.BoxDecoration(
-          color: PdfColors.grey100,
-          borderRadius: pw.BorderRadius.circular(5),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              'BILL TO',
-              style: pw.TextStyle(
-                fontSize: thermal ? 6 : 8,
-                color: PdfColors.grey700,
-                fontWeight: pw.FontWeight.bold,
-              ),
+  pw.Widget _customerDetails(
+    InvoicePdfDocument invoice,
+    bool thermal,
+    bool isUrdu,
+  ) => pw.Container(
+    width: double.infinity,
+    padding: pw.EdgeInsets.all(thermal ? 6 : 10),
+    decoration: pw.BoxDecoration(
+      color: PdfColors.grey100,
+      borderRadius: pw.BorderRadius.circular(5),
+    ),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Directionality(
+          textDirection: isUrdu ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+          child: pw.Text(
+            isUrdu ? 'بل وصول کرنے والا' : 'BILL TO',
+            style: pw.TextStyle(
+              fontSize: thermal ? 6 : 8,
+              color: PdfColors.grey700,
+              fontWeight: pw.FontWeight.bold,
             ),
-            pw.Text(
-              invoice.customerName,
-              style: pw.TextStyle(
-                fontSize: thermal ? 8 : 11,
-                fontWeight: pw.FontWeight.bold,
-              ),
-            ),
-            if (invoice.customerPhone?.trim().isNotEmpty == true)
-              pw.Text(
-                invoice.customerPhone!.trim(),
-                style: pw.TextStyle(fontSize: thermal ? 7 : 9),
-              ),
-          ],
+          ),
         ),
-      );
+        pw.Text(
+          invoice.customerName,
+          style: pw.TextStyle(
+            fontSize: thermal ? 8 : 11,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        if (invoice.customerPhone?.trim().isNotEmpty == true)
+          pw.Text(
+            invoice.customerPhone!.trim(),
+            style: pw.TextStyle(fontSize: thermal ? 7 : 9),
+          ),
+      ],
+    ),
+  );
 
   pw.Widget _itemTable(
     List<InvoicePdfLine> lines,
     PdfColor color,
     bool thermal,
+    bool isUrdu,
   ) {
     final columns = thermal
         ? const [
@@ -368,15 +396,23 @@ class InvoicePdfService {
       pw.TableRow(
         decoration: pw.BoxDecoration(color: color),
         children: [
-          for (final title in ['Product', 'Qty', 'Unit', 'Rate', 'Total'])
+          for (final title
+              in isUrdu
+                  ? ['سامان', 'مقدار', 'اکائی', 'قیمت', 'کل']
+                  : ['Product', 'Qty', 'Unit', 'Rate', 'Total'])
             pw.Padding(
               padding: pw.EdgeInsets.all(thermal ? 3 : 6),
-              child: pw.Text(
-                title,
-                style: pw.TextStyle(
-                  color: PdfColors.white,
-                  fontSize: fontSize,
-                  fontWeight: pw.FontWeight.bold,
+              child: pw.Directionality(
+                textDirection: isUrdu
+                    ? pw.TextDirection.rtl
+                    : pw.TextDirection.ltr,
+                child: pw.Text(
+                  title,
+                  style: pw.TextStyle(
+                    color: PdfColors.white,
+                    fontSize: fontSize,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -394,13 +430,13 @@ class InvoicePdfService {
             _cell(_quantity(line.quantityMicros), fontSize, thermal),
             _cell(line.unitName, fontSize, thermal),
             _cell(
-              _money(line.ratePaisa, ''),
+              _money(line.ratePaisa, '', isUrdu: isUrdu),
               fontSize,
               thermal,
               align: pw.TextAlign.right,
             ),
             _cell(
-              _money(line.totalPaisa, ' '),
+              _money(line.totalPaisa, '', isUrdu: isUrdu),
               fontSize,
               thermal,
               align: pw.TextAlign.right,
@@ -436,10 +472,23 @@ class InvoicePdfService {
     PdfColor color,
     String currency,
     bool thermal,
+    bool isUrdu,
   ) => pw.Column(
     children: [
-      _amountRow('Subtotal', invoice.subtotalPaisa, currency, thermal),
-      _amountRow('Discount', -invoice.discountPaisa, currency, thermal),
+      _amountRow(
+        isUrdu ? 'ذیلی کل' : 'Subtotal',
+        invoice.subtotalPaisa,
+        currency,
+        thermal,
+        isUrdu,
+      ),
+      _amountRow(
+        isUrdu ? 'رعایت' : 'Discount',
+        -invoice.discountPaisa,
+        currency,
+        thermal,
+        isUrdu,
+      ),
       pw.Container(
         padding: pw.EdgeInsets.symmetric(vertical: thermal ? 5 : 8),
         decoration: pw.BoxDecoration(
@@ -449,15 +498,22 @@ class InvoicePdfService {
           ),
         ),
         child: _amountRow(
-          'TOTAL',
+          isUrdu ? 'کل رقم' : 'TOTAL',
           invoice.totalPaisa,
           currency,
           thermal,
+          isUrdu,
           bold: true,
           color: color,
         ),
       ),
-      _amountRow('Paid amount', invoice.paidPaisa, currency, thermal),
+      _amountRow(
+        isUrdu ? 'ادا شدہ رقم' : 'Paid amount',
+        invoice.paidPaisa,
+        currency,
+        thermal,
+        isUrdu,
+      ),
     ],
   );
 
@@ -466,6 +522,7 @@ class InvoicePdfService {
     PdfColor color,
     String currency,
     bool thermal,
+    bool isUrdu,
   ) => pw.Container(
     width: double.infinity,
     padding: pw.EdgeInsets.all(thermal ? 6 : 10),
@@ -482,34 +539,46 @@ class InvoicePdfService {
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Text(
-          'LEDGER SUMMARY',
-          style: pw.TextStyle(
-            fontSize: thermal ? 7 : 10,
-            color: color,
-            fontWeight: pw.FontWeight.bold,
+        pw.Directionality(
+          textDirection: isUrdu ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+          child: pw.Text(
+            isUrdu ? 'کھاتے کا خلاصہ' : 'LEDGER SUMMARY',
+            style: pw.TextStyle(
+              fontSize: thermal ? 7 : 10,
+              color: color,
+              fontWeight: pw.FontWeight.bold,
+            ),
           ),
         ),
         pw.SizedBox(height: 4),
         _amountRow(
-          'Previous balance',
+          isUrdu ? 'پچھلا بقایا' : 'Previous balance',
           invoice.previousBalancePaisa,
           currency,
           thermal,
+          isUrdu,
         ),
         _amountRow(
-          'Current bill',
+          isUrdu ? 'موجودہ بل' : 'Current bill',
           invoice.khataCurrentBillPaisa ?? invoice.totalPaisa,
           currency,
           thermal,
+          isUrdu,
         ),
-        _amountRow('Amount paid', invoice.paidPaisa, currency, thermal),
+        _amountRow(
+          isUrdu ? 'ادا شدہ رقم' : 'Amount paid',
+          invoice.paidPaisa,
+          currency,
+          thermal,
+          isUrdu,
+        ),
         pw.Divider(color: color, height: 8),
         _amountRow(
-          'Remaining receivable',
+          isUrdu ? 'باقی ادھار' : 'Remaining receivable',
           invoice.remainingReceivablePaisa,
           currency,
           thermal,
+          isUrdu,
           bold: true,
           color: color,
         ),
@@ -521,7 +590,8 @@ class InvoicePdfService {
     String label,
     int amount,
     String currency,
-    bool thermal, {
+    bool thermal,
+    bool isUrdu, {
     bool bold = false,
     PdfColor? color,
   }) => pw.Padding(
@@ -530,18 +600,21 @@ class InvoicePdfService {
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
         pw.Expanded(
-          child: pw.Text(
-            label,
-            style: pw.TextStyle(
-              fontSize: thermal ? 6.5 : 9,
-              color: color,
-              fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          child: pw.Directionality(
+            textDirection: isUrdu ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+            child: pw.Text(
+              label,
+              style: pw.TextStyle(
+                fontSize: thermal ? 6.5 : 9,
+                color: color,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
             ),
           ),
         ),
         pw.SizedBox(width: 5),
         pw.Text(
-          _money(amount, currency),
+          _money(amount, currency, isUrdu: isUrdu),
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
             fontSize: thermal ? 6.5 : 9,
@@ -560,6 +633,7 @@ class InvoicePdfService {
     required String status,
     required PdfColor color,
     required bool thermal,
+    required bool isUrdu,
   }) {
     final location = [
       if (city != null && city.trim().isNotEmpty) city.trim(),
@@ -600,13 +674,18 @@ class InvoicePdfService {
               height: 0.7,
               color: color,
             ),
-            pw.Text(
-              status,
-              style: pw.TextStyle(
-                color: color,
-                fontSize: thermal ? 6 : 8,
-                fontWeight: pw.FontWeight.bold,
-                letterSpacing: 1,
+            pw.Directionality(
+              textDirection: isUrdu
+                  ? pw.TextDirection.rtl
+                  : pw.TextDirection.ltr,
+              child: pw.Text(
+                status,
+                style: pw.TextStyle(
+                  color: color,
+                  fontSize: thermal ? 6 : 8,
+                  fontWeight: pw.FontWeight.bold,
+                  letterSpacing: isUrdu ? 0 : 1,
+                ),
               ),
             ),
           ],
@@ -622,10 +701,14 @@ class InvoicePdfService {
     return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
   }
 
-  static String _money(int paisa, String currency) {
+  static String _money(int paisa, String currency, {bool isUrdu = false}) {
     final absolute = paisa.abs();
     final sign = paisa < 0 ? '-' : '';
-    final prefix = currency.trim().isEmpty ? '' : '${currency.trim()} ';
+    final label =
+        isUrdu && (currency.isEmpty || currency.toUpperCase() == 'PKR')
+        ? 'روپے'
+        : currency.trim();
+    final prefix = label.isEmpty ? '' : '$label ';
     return '$sign$prefix${absolute ~/ 100}.${(absolute % 100).toString().padLeft(2, '0')}';
   }
 

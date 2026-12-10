@@ -6,6 +6,9 @@ import '../../features/products/products_page.dart';
 import '../../features/suppliers/supplier_repository.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
+import '../../core/localization/app_strings.dart';
+import '../../shared/widgets/smart_product_icon.dart';
+import '../../shared/widgets/payment_due_date_picker.dart';
 import 'purchase_repository.dart';
 
 class PurchasesPage extends ConsumerStatefulWidget {
@@ -138,7 +141,12 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                         leading: const Icon(Icons.receipt_long),
                         title: Text(receipt.invoiceNumber),
                         subtitle: Text(
-                          '${ur ? 'کل' : 'Total'}: ${_money(receipt.totalPaisa)} · ${ur ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
+                          [
+                            '${ur ? 'کل' : 'Total'}: ${_money(receipt.totalPaisa, ur)}',
+                            if (receipt.dueDate != null)
+                              '${ur ? 'آخری تاریخ' : 'Due'}: ${_date(receipt.dueDate!.toLocal())}',
+                            ur ? 'اس آلے میں محفوظ' : 'Saved on this device',
+                          ].join(' · '),
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -227,7 +235,19 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                       .map(
                         (p) => DropdownMenuItem(
                           value: p,
-                          child: Text(p.product.name),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SmartProductIcon(
+                                name: p.product.name,
+                                category: p.product.category,
+                                iconName: p.product.iconName,
+                                size: 30,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(p.product.name),
+                            ],
+                          ),
                         ),
                       )
                       .toList(),
@@ -329,9 +349,9 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
           );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -419,6 +439,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
     final freight = TextEditingController(text: '0');
     final cash = TextEditingController(text: '0');
     final discount = TextEditingController(text: '0');
+    DateTime? dueDate;
     Supplier? supplier = order == null
         ? suppliers.first
         : suppliers.firstWhere((s) => s.id == order.supplierId);
@@ -463,7 +484,19 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                         .map(
                           (p) => DropdownMenuItem(
                             value: p,
-                            child: Text(p.product.name),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SmartProductIcon(
+                                  name: p.product.name,
+                                  category: p.product.category,
+                                  iconName: p.product.iconName,
+                                  size: 30,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(p.product.name),
+                              ],
+                            ),
                           ),
                         )
                         .toList(),
@@ -594,6 +627,10 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                           : 'Invoice discount (paisa)',
                     ),
                   ),
+                  PaymentDueDatePicker(
+                    isUrdu: ur,
+                    onChanged: (value) => dueDate = value,
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     ur
@@ -649,6 +686,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
               freightPaisa: freightPaisa,
               discountPaisa: int.tryParse(discount.text) ?? -1,
               cashPaidPaisa: cashPaisa,
+              dueDate: dueDate,
             ),
             idempotencyKey: 'ui-${DateTime.now().microsecondsSinceEpoch}',
           );
@@ -663,9 +701,9 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
       }
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -700,18 +738,27 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                   labelText: ur ? 'مصنوعہ' : 'Product',
                 ),
                 items: items.map((row) {
-                  final name =
-                      products
-                          .where(
-                            (product) => product.product.id == row.productId,
-                          )
-                          .firstOrNull
-                          ?.product
-                          .name ??
-                      row.productId;
+                  final product = products
+                      .where(
+                        (candidate) => candidate.product.id == row.productId,
+                      )
+                      .firstOrNull;
+                  final name = product?.product.name ?? row.productId;
                   return DropdownMenuItem(
                     value: row,
-                    child: Text('$name · ${row.unitName}'),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SmartProductIcon(
+                          name: name,
+                          category: product?.product.category,
+                          iconName: product?.product.iconName,
+                          size: 30,
+                        ),
+                        const SizedBox(width: 8),
+                        Text('$name · ${row.unitName}'),
+                      ],
+                    ),
                   );
                 }).toList(),
                 onChanged: (value) => setDialogState(() => item = value),
@@ -769,9 +816,9 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
           );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -791,17 +838,22 @@ class InventoryPage extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Text(
-                isUrdu ? 'موجودہ مقامی اسٹاک' : 'Current local stock',
+                isUrdu ? 'موجودہ دستیاب سامان' : 'Current local stock',
               ),
             ),
           ),
           for (final row in items)
             Card(
               child: ListTile(
-                leading: const Icon(Icons.inventory_2_outlined),
+                leading: SmartProductIcon(
+                  name: row.product.name,
+                  category: row.product.category,
+                  iconName: row.product.iconName,
+                  size: 44,
+                ),
                 title: Text(row.product.name),
                 subtitle: Text(
-                  '${isUrdu ? 'مقدار' : 'Quantity'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'مالیت' : 'Value'}: ${_money(row.valuePaisa)}',
+                  '${isUrdu ? 'مقدار' : 'Quantity'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'مالیت' : 'Value'}: ${_money(row.valuePaisa, isUrdu)}',
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -826,7 +878,8 @@ class InventoryPage extends ConsumerWidget {
         ],
       ),
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, stack) => Center(child: Text('$error')),
+      error: (error, stack) =>
+          Center(child: Text(AppStrings.of(context).errorMessage(error))),
     );
   }
 
@@ -920,9 +973,9 @@ class InventoryPage extends ConsumerWidget {
           );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -956,8 +1009,8 @@ class StockAndProductsPage extends StatelessWidget {
   );
 }
 
-String _money(int paisa) =>
-    'PKR ${(paisa ~/ 100)}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
+String _money(int paisa, [bool isUrdu = false]) =>
+    '${isUrdu ? 'روپے' : 'PKR'} ${(paisa ~/ 100)}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
 String _rupees(int paisa) =>
     '${paisa ~/ 100}.${(paisa % 100).abs().toString().padLeft(2, '0')}';
 String _quantity(int micros) =>

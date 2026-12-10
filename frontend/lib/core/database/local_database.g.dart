@@ -911,6 +911,17 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _iconNameMeta = const VerificationMeta(
+    'iconName',
+  );
+  @override
+  late final GeneratedColumn<String> iconName = GeneratedColumn<String>(
+    'icon_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _purchasePricePaisaMeta =
       const VerificationMeta('purchasePricePaisa');
   @override
@@ -1026,6 +1037,7 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     category,
     brand,
     description,
+    iconName,
     purchasePricePaisa,
     sellingPricePaisa,
     minimumSellingPricePaisa,
@@ -1094,6 +1106,12 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
           data['description']!,
           _descriptionMeta,
         ),
+      );
+    }
+    if (data.containsKey('icon_name')) {
+      context.handle(
+        _iconNameMeta,
+        iconName.isAcceptableOrUnknown(data['icon_name']!, _iconNameMeta),
       );
     }
     if (data.containsKey('purchase_price_paisa')) {
@@ -1212,6 +1230,10 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         DriftSqlType.string,
         data['${effectivePrefix}description'],
       ),
+      iconName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon_name'],
+      ),
       purchasePricePaisa: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}purchase_price_paisa'],
@@ -1265,6 +1287,7 @@ class Product extends DataClass implements Insertable<Product> {
   final String? category;
   final String? brand;
   final String? description;
+  final String? iconName;
   final int purchasePricePaisa;
   final int sellingPricePaisa;
   final int? minimumSellingPricePaisa;
@@ -1282,6 +1305,7 @@ class Product extends DataClass implements Insertable<Product> {
     this.category,
     this.brand,
     this.description,
+    this.iconName,
     required this.purchasePricePaisa,
     required this.sellingPricePaisa,
     this.minimumSellingPricePaisa,
@@ -1309,6 +1333,9 @@ class Product extends DataClass implements Insertable<Product> {
     }
     if (!nullToAbsent || description != null) {
       map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || iconName != null) {
+      map['icon_name'] = Variable<String>(iconName);
     }
     map['purchase_price_paisa'] = Variable<int>(purchasePricePaisa);
     map['selling_price_paisa'] = Variable<int>(sellingPricePaisa);
@@ -1343,6 +1370,9 @@ class Product extends DataClass implements Insertable<Product> {
       description: description == null && nullToAbsent
           ? const Value.absent()
           : Value(description),
+      iconName: iconName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(iconName),
       purchasePricePaisa: Value(purchasePricePaisa),
       sellingPricePaisa: Value(sellingPricePaisa),
       minimumSellingPricePaisa: minimumSellingPricePaisa == null && nullToAbsent
@@ -1370,6 +1400,7 @@ class Product extends DataClass implements Insertable<Product> {
       category: serializer.fromJson<String?>(json['category']),
       brand: serializer.fromJson<String?>(json['brand']),
       description: serializer.fromJson<String?>(json['description']),
+      iconName: serializer.fromJson<String?>(json['iconName']),
       purchasePricePaisa: serializer.fromJson<int>(json['purchasePricePaisa']),
       sellingPricePaisa: serializer.fromJson<int>(json['sellingPricePaisa']),
       minimumSellingPricePaisa: serializer.fromJson<int?>(
@@ -1394,6 +1425,7 @@ class Product extends DataClass implements Insertable<Product> {
       'category': serializer.toJson<String?>(category),
       'brand': serializer.toJson<String?>(brand),
       'description': serializer.toJson<String?>(description),
+      'iconName': serializer.toJson<String?>(iconName),
       'purchasePricePaisa': serializer.toJson<int>(purchasePricePaisa),
       'sellingPricePaisa': serializer.toJson<int>(sellingPricePaisa),
       'minimumSellingPricePaisa': serializer.toJson<int?>(
@@ -1416,6 +1448,7 @@ class Product extends DataClass implements Insertable<Product> {
     Value<String?> category = const Value.absent(),
     Value<String?> brand = const Value.absent(),
     Value<String?> description = const Value.absent(),
+    Value<String?> iconName = const Value.absent(),
     int? purchasePricePaisa,
     int? sellingPricePaisa,
     Value<int?> minimumSellingPricePaisa = const Value.absent(),
@@ -1433,6 +1466,7 @@ class Product extends DataClass implements Insertable<Product> {
     category: category.present ? category.value : this.category,
     brand: brand.present ? brand.value : this.brand,
     description: description.present ? description.value : this.description,
+    iconName: iconName.present ? iconName.value : this.iconName,
     purchasePricePaisa: purchasePricePaisa ?? this.purchasePricePaisa,
     sellingPricePaisa: sellingPricePaisa ?? this.sellingPricePaisa,
     minimumSellingPricePaisa: minimumSellingPricePaisa.present
@@ -1456,6 +1490,7 @@ class Product extends DataClass implements Insertable<Product> {
       description: data.description.present
           ? data.description.value
           : this.description,
+      iconName: data.iconName.present ? data.iconName.value : this.iconName,
       purchasePricePaisa: data.purchasePricePaisa.present
           ? data.purchasePricePaisa.value
           : this.purchasePricePaisa,
@@ -1488,6 +1523,7 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('category: $category, ')
           ..write('brand: $brand, ')
           ..write('description: $description, ')
+          ..write('iconName: $iconName, ')
           ..write('purchasePricePaisa: $purchasePricePaisa, ')
           ..write('sellingPricePaisa: $sellingPricePaisa, ')
           ..write('minimumSellingPricePaisa: $minimumSellingPricePaisa, ')
@@ -1510,6 +1546,7 @@ class Product extends DataClass implements Insertable<Product> {
     category,
     brand,
     description,
+    iconName,
     purchasePricePaisa,
     sellingPricePaisa,
     minimumSellingPricePaisa,
@@ -1531,6 +1568,7 @@ class Product extends DataClass implements Insertable<Product> {
           other.category == this.category &&
           other.brand == this.brand &&
           other.description == this.description &&
+          other.iconName == this.iconName &&
           other.purchasePricePaisa == this.purchasePricePaisa &&
           other.sellingPricePaisa == this.sellingPricePaisa &&
           other.minimumSellingPricePaisa == this.minimumSellingPricePaisa &&
@@ -1550,6 +1588,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<String?> category;
   final Value<String?> brand;
   final Value<String?> description;
+  final Value<String?> iconName;
   final Value<int> purchasePricePaisa;
   final Value<int> sellingPricePaisa;
   final Value<int?> minimumSellingPricePaisa;
@@ -1568,6 +1607,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.category = const Value.absent(),
     this.brand = const Value.absent(),
     this.description = const Value.absent(),
+    this.iconName = const Value.absent(),
     this.purchasePricePaisa = const Value.absent(),
     this.sellingPricePaisa = const Value.absent(),
     this.minimumSellingPricePaisa = const Value.absent(),
@@ -1587,6 +1627,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.category = const Value.absent(),
     this.brand = const Value.absent(),
     this.description = const Value.absent(),
+    this.iconName = const Value.absent(),
     required int purchasePricePaisa,
     required int sellingPricePaisa,
     this.minimumSellingPricePaisa = const Value.absent(),
@@ -1613,6 +1654,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<String>? category,
     Expression<String>? brand,
     Expression<String>? description,
+    Expression<String>? iconName,
     Expression<int>? purchasePricePaisa,
     Expression<int>? sellingPricePaisa,
     Expression<int>? minimumSellingPricePaisa,
@@ -1632,6 +1674,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (category != null) 'category': category,
       if (brand != null) 'brand': brand,
       if (description != null) 'description': description,
+      if (iconName != null) 'icon_name': iconName,
       if (purchasePricePaisa != null)
         'purchase_price_paisa': purchasePricePaisa,
       if (sellingPricePaisa != null) 'selling_price_paisa': sellingPricePaisa,
@@ -1657,6 +1700,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Value<String?>? category,
     Value<String?>? brand,
     Value<String?>? description,
+    Value<String?>? iconName,
     Value<int>? purchasePricePaisa,
     Value<int>? sellingPricePaisa,
     Value<int?>? minimumSellingPricePaisa,
@@ -1676,6 +1720,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       category: category ?? this.category,
       brand: brand ?? this.brand,
       description: description ?? this.description,
+      iconName: iconName ?? this.iconName,
       purchasePricePaisa: purchasePricePaisa ?? this.purchasePricePaisa,
       sellingPricePaisa: sellingPricePaisa ?? this.sellingPricePaisa,
       minimumSellingPricePaisa:
@@ -1713,6 +1758,9 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     }
     if (description.present) {
       map['description'] = Variable<String>(description.value);
+    }
+    if (iconName.present) {
+      map['icon_name'] = Variable<String>(iconName.value);
     }
     if (purchasePricePaisa.present) {
       map['purchase_price_paisa'] = Variable<int>(purchasePricePaisa.value);
@@ -1759,6 +1807,7 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('category: $category, ')
           ..write('brand: $brand, ')
           ..write('description: $description, ')
+          ..write('iconName: $iconName, ')
           ..write('purchasePricePaisa: $purchasePricePaisa, ')
           ..write('sellingPricePaisa: $sellingPricePaisa, ')
           ..write('minimumSellingPricePaisa: $minimumSellingPricePaisa, ')
@@ -7831,6 +7880,17 @@ class $PurchaseReceiptsTable extends PurchaseReceipts
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dueDate = GeneratedColumn<DateTime>(
+    'due_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -7844,6 +7904,7 @@ class $PurchaseReceiptsTable extends PurchaseReceipts
     advancesAppliedPaisa,
     validationState,
     receivedAt,
+    dueDate,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -7956,6 +8017,12 @@ class $PurchaseReceiptsTable extends PurchaseReceipts
     } else if (isInserting) {
       context.missing(_receivedAtMeta);
     }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    }
     return context;
   }
 
@@ -8013,6 +8080,10 @@ class $PurchaseReceiptsTable extends PurchaseReceipts
         DriftSqlType.dateTime,
         data['${effectivePrefix}received_at'],
       )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}due_date'],
+      ),
     );
   }
 
@@ -8034,6 +8105,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
   final int advancesAppliedPaisa;
   final String validationState;
   final DateTime receivedAt;
+  final DateTime? dueDate;
   const PurchaseReceipt({
     required this.id,
     required this.supplierId,
@@ -8046,6 +8118,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
     required this.advancesAppliedPaisa,
     required this.validationState,
     required this.receivedAt,
+    this.dueDate,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8063,6 +8136,9 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
     map['advances_applied_paisa'] = Variable<int>(advancesAppliedPaisa);
     map['validation_state'] = Variable<String>(validationState);
     map['received_at'] = Variable<DateTime>(receivedAt);
+    if (!nullToAbsent || dueDate != null) {
+      map['due_date'] = Variable<DateTime>(dueDate);
+    }
     return map;
   }
 
@@ -8081,6 +8157,9 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
       advancesAppliedPaisa: Value(advancesAppliedPaisa),
       validationState: Value(validationState),
       receivedAt: Value(receivedAt),
+      dueDate: dueDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDate),
     );
   }
 
@@ -8103,6 +8182,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
       ),
       validationState: serializer.fromJson<String>(json['validationState']),
       receivedAt: serializer.fromJson<DateTime>(json['receivedAt']),
+      dueDate: serializer.fromJson<DateTime?>(json['dueDate']),
     );
   }
   @override
@@ -8120,6 +8200,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
       'advancesAppliedPaisa': serializer.toJson<int>(advancesAppliedPaisa),
       'validationState': serializer.toJson<String>(validationState),
       'receivedAt': serializer.toJson<DateTime>(receivedAt),
+      'dueDate': serializer.toJson<DateTime?>(dueDate),
     };
   }
 
@@ -8135,6 +8216,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
     int? advancesAppliedPaisa,
     String? validationState,
     DateTime? receivedAt,
+    Value<DateTime?> dueDate = const Value.absent(),
   }) => PurchaseReceipt(
     id: id ?? this.id,
     supplierId: supplierId ?? this.supplierId,
@@ -8147,6 +8229,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
     advancesAppliedPaisa: advancesAppliedPaisa ?? this.advancesAppliedPaisa,
     validationState: validationState ?? this.validationState,
     receivedAt: receivedAt ?? this.receivedAt,
+    dueDate: dueDate.present ? dueDate.value : this.dueDate,
   );
   PurchaseReceipt copyWithCompanion(PurchaseReceiptsCompanion data) {
     return PurchaseReceipt(
@@ -8179,6 +8262,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
       receivedAt: data.receivedAt.present
           ? data.receivedAt.value
           : this.receivedAt,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
     );
   }
 
@@ -8195,7 +8279,8 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
           ..write('cashPaidPaisa: $cashPaidPaisa, ')
           ..write('advancesAppliedPaisa: $advancesAppliedPaisa, ')
           ..write('validationState: $validationState, ')
-          ..write('receivedAt: $receivedAt')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('dueDate: $dueDate')
           ..write(')'))
         .toString();
   }
@@ -8213,6 +8298,7 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
     advancesAppliedPaisa,
     validationState,
     receivedAt,
+    dueDate,
   );
   @override
   bool operator ==(Object other) =>
@@ -8228,7 +8314,8 @@ class PurchaseReceipt extends DataClass implements Insertable<PurchaseReceipt> {
           other.cashPaidPaisa == this.cashPaidPaisa &&
           other.advancesAppliedPaisa == this.advancesAppliedPaisa &&
           other.validationState == this.validationState &&
-          other.receivedAt == this.receivedAt);
+          other.receivedAt == this.receivedAt &&
+          other.dueDate == this.dueDate);
 }
 
 class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
@@ -8243,6 +8330,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
   final Value<int> advancesAppliedPaisa;
   final Value<String> validationState;
   final Value<DateTime> receivedAt;
+  final Value<DateTime?> dueDate;
   final Value<int> rowid;
   const PurchaseReceiptsCompanion({
     this.id = const Value.absent(),
@@ -8256,6 +8344,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
     this.advancesAppliedPaisa = const Value.absent(),
     this.validationState = const Value.absent(),
     this.receivedAt = const Value.absent(),
+    this.dueDate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PurchaseReceiptsCompanion.insert({
@@ -8270,6 +8359,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
     required int advancesAppliedPaisa,
     this.validationState = const Value.absent(),
     required DateTime receivedAt,
+    this.dueDate = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        supplierId = Value(supplierId),
@@ -8292,6 +8382,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
     Expression<int>? advancesAppliedPaisa,
     Expression<String>? validationState,
     Expression<DateTime>? receivedAt,
+    Expression<DateTime>? dueDate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -8307,6 +8398,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
         'advances_applied_paisa': advancesAppliedPaisa,
       if (validationState != null) 'validation_state': validationState,
       if (receivedAt != null) 'received_at': receivedAt,
+      if (dueDate != null) 'due_date': dueDate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -8323,6 +8415,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
     Value<int>? advancesAppliedPaisa,
     Value<String>? validationState,
     Value<DateTime>? receivedAt,
+    Value<DateTime?>? dueDate,
     Value<int>? rowid,
   }) {
     return PurchaseReceiptsCompanion(
@@ -8337,6 +8430,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
       advancesAppliedPaisa: advancesAppliedPaisa ?? this.advancesAppliedPaisa,
       validationState: validationState ?? this.validationState,
       receivedAt: receivedAt ?? this.receivedAt,
+      dueDate: dueDate ?? this.dueDate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -8377,6 +8471,9 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
     if (receivedAt.present) {
       map['received_at'] = Variable<DateTime>(receivedAt.value);
     }
+    if (dueDate.present) {
+      map['due_date'] = Variable<DateTime>(dueDate.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -8397,6 +8494,7 @@ class PurchaseReceiptsCompanion extends UpdateCompanion<PurchaseReceipt> {
           ..write('advancesAppliedPaisa: $advancesAppliedPaisa, ')
           ..write('validationState: $validationState, ')
           ..write('receivedAt: $receivedAt, ')
+          ..write('dueDate: $dueDate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -13036,6 +13134,17 @@ class $SalesInvoicesTable extends SalesInvoices
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dueDate = GeneratedColumn<DateTime>(
+    'due_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -13050,6 +13159,7 @@ class $SalesInvoicesTable extends SalesInvoices
     advanceAppliedPaisa,
     validationState,
     invoicedAt,
+    dueDate,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -13169,6 +13279,12 @@ class $SalesInvoicesTable extends SalesInvoices
     } else if (isInserting) {
       context.missing(_invoicedAtMeta);
     }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    }
     return context;
   }
 
@@ -13226,6 +13342,10 @@ class $SalesInvoicesTable extends SalesInvoices
         DriftSqlType.dateTime,
         data['${effectivePrefix}invoiced_at'],
       )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}due_date'],
+      ),
     );
   }
 
@@ -13248,6 +13368,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
   final int advanceAppliedPaisa;
   final String validationState;
   final DateTime invoicedAt;
+  final DateTime? dueDate;
   const SalesInvoice({
     required this.id,
     required this.number,
@@ -13261,6 +13382,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
     required this.advanceAppliedPaisa,
     required this.validationState,
     required this.invoicedAt,
+    this.dueDate,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -13277,6 +13399,9 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
     map['advance_applied_paisa'] = Variable<int>(advanceAppliedPaisa);
     map['validation_state'] = Variable<String>(validationState);
     map['invoiced_at'] = Variable<DateTime>(invoicedAt);
+    if (!nullToAbsent || dueDate != null) {
+      map['due_date'] = Variable<DateTime>(dueDate);
+    }
     return map;
   }
 
@@ -13294,6 +13419,9 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
       advanceAppliedPaisa: Value(advanceAppliedPaisa),
       validationState: Value(validationState),
       invoicedAt: Value(invoicedAt),
+      dueDate: dueDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDate),
     );
   }
 
@@ -13317,6 +13445,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
       ),
       validationState: serializer.fromJson<String>(json['validationState']),
       invoicedAt: serializer.fromJson<DateTime>(json['invoicedAt']),
+      dueDate: serializer.fromJson<DateTime?>(json['dueDate']),
     );
   }
   @override
@@ -13335,6 +13464,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
       'advanceAppliedPaisa': serializer.toJson<int>(advanceAppliedPaisa),
       'validationState': serializer.toJson<String>(validationState),
       'invoicedAt': serializer.toJson<DateTime>(invoicedAt),
+      'dueDate': serializer.toJson<DateTime?>(dueDate),
     };
   }
 
@@ -13351,6 +13481,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
     int? advanceAppliedPaisa,
     String? validationState,
     DateTime? invoicedAt,
+    Value<DateTime?> dueDate = const Value.absent(),
   }) => SalesInvoice(
     id: id ?? this.id,
     number: number ?? this.number,
@@ -13364,6 +13495,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
     advanceAppliedPaisa: advanceAppliedPaisa ?? this.advanceAppliedPaisa,
     validationState: validationState ?? this.validationState,
     invoicedAt: invoicedAt ?? this.invoicedAt,
+    dueDate: dueDate.present ? dueDate.value : this.dueDate,
   );
   SalesInvoice copyWithCompanion(SalesInvoicesCompanion data) {
     return SalesInvoice(
@@ -13397,6 +13529,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
       invoicedAt: data.invoicedAt.present
           ? data.invoicedAt.value
           : this.invoicedAt,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
     );
   }
 
@@ -13414,7 +13547,8 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
           ..write('cashReceivedPaisa: $cashReceivedPaisa, ')
           ..write('advanceAppliedPaisa: $advanceAppliedPaisa, ')
           ..write('validationState: $validationState, ')
-          ..write('invoicedAt: $invoicedAt')
+          ..write('invoicedAt: $invoicedAt, ')
+          ..write('dueDate: $dueDate')
           ..write(')'))
         .toString();
   }
@@ -13433,6 +13567,7 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
     advanceAppliedPaisa,
     validationState,
     invoicedAt,
+    dueDate,
   );
   @override
   bool operator ==(Object other) =>
@@ -13449,7 +13584,8 @@ class SalesInvoice extends DataClass implements Insertable<SalesInvoice> {
           other.cashReceivedPaisa == this.cashReceivedPaisa &&
           other.advanceAppliedPaisa == this.advanceAppliedPaisa &&
           other.validationState == this.validationState &&
-          other.invoicedAt == this.invoicedAt);
+          other.invoicedAt == this.invoicedAt &&
+          other.dueDate == this.dueDate);
 }
 
 class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
@@ -13465,6 +13601,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
   final Value<int> advanceAppliedPaisa;
   final Value<String> validationState;
   final Value<DateTime> invoicedAt;
+  final Value<DateTime?> dueDate;
   final Value<int> rowid;
   const SalesInvoicesCompanion({
     this.id = const Value.absent(),
@@ -13479,6 +13616,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
     this.advanceAppliedPaisa = const Value.absent(),
     this.validationState = const Value.absent(),
     this.invoicedAt = const Value.absent(),
+    this.dueDate = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SalesInvoicesCompanion.insert({
@@ -13494,6 +13632,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
     required int advanceAppliedPaisa,
     this.validationState = const Value.absent(),
     required DateTime invoicedAt,
+    this.dueDate = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        number = Value(number),
@@ -13519,6 +13658,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
     Expression<int>? advanceAppliedPaisa,
     Expression<String>? validationState,
     Expression<DateTime>? invoicedAt,
+    Expression<DateTime>? dueDate,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -13535,6 +13675,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
         'advance_applied_paisa': advanceAppliedPaisa,
       if (validationState != null) 'validation_state': validationState,
       if (invoicedAt != null) 'invoiced_at': invoicedAt,
+      if (dueDate != null) 'due_date': dueDate,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -13552,6 +13693,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
     Value<int>? advanceAppliedPaisa,
     Value<String>? validationState,
     Value<DateTime>? invoicedAt,
+    Value<DateTime?>? dueDate,
     Value<int>? rowid,
   }) {
     return SalesInvoicesCompanion(
@@ -13567,6 +13709,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
       advanceAppliedPaisa: advanceAppliedPaisa ?? this.advanceAppliedPaisa,
       validationState: validationState ?? this.validationState,
       invoicedAt: invoicedAt ?? this.invoicedAt,
+      dueDate: dueDate ?? this.dueDate,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -13610,6 +13753,9 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
     if (invoicedAt.present) {
       map['invoiced_at'] = Variable<DateTime>(invoicedAt.value);
     }
+    if (dueDate.present) {
+      map['due_date'] = Variable<DateTime>(dueDate.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -13631,6 +13777,7 @@ class SalesInvoicesCompanion extends UpdateCompanion<SalesInvoice> {
           ..write('advanceAppliedPaisa: $advanceAppliedPaisa, ')
           ..write('validationState: $validationState, ')
           ..write('invoicedAt: $invoicedAt, ')
+          ..write('dueDate: $dueDate, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -18170,6 +18317,7 @@ typedef $$ProductsTableCreateCompanionBuilder =
       Value<String?> category,
       Value<String?> brand,
       Value<String?> description,
+      Value<String?> iconName,
       required int purchasePricePaisa,
       required int sellingPricePaisa,
       Value<int?> minimumSellingPricePaisa,
@@ -18190,6 +18338,7 @@ typedef $$ProductsTableUpdateCompanionBuilder =
       Value<String?> category,
       Value<String?> brand,
       Value<String?> description,
+      Value<String?> iconName,
       Value<int> purchasePricePaisa,
       Value<int> sellingPricePaisa,
       Value<int?> minimumSellingPricePaisa,
@@ -18494,6 +18643,11 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get description => $composableBuilder(
     column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get iconName => $composableBuilder(
+    column: $table.iconName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18838,6 +18992,11 @@ class $$ProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get iconName => $composableBuilder(
+    column: $table.iconName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get purchasePricePaisa => $composableBuilder(
     column: $table.purchasePricePaisa,
     builder: (column) => ColumnOrderings(column),
@@ -18915,6 +19074,9 @@ class $$ProductsTableAnnotationComposer
     column: $table.description,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get iconName =>
+      $composableBuilder(column: $table.iconName, builder: (column) => column);
 
   GeneratedColumn<int> get purchasePricePaisa => $composableBuilder(
     column: $table.purchasePricePaisa,
@@ -19256,6 +19418,7 @@ class $$ProductsTableTableManager
                 Value<String?> category = const Value.absent(),
                 Value<String?> brand = const Value.absent(),
                 Value<String?> description = const Value.absent(),
+                Value<String?> iconName = const Value.absent(),
                 Value<int> purchasePricePaisa = const Value.absent(),
                 Value<int> sellingPricePaisa = const Value.absent(),
                 Value<int?> minimumSellingPricePaisa = const Value.absent(),
@@ -19274,6 +19437,7 @@ class $$ProductsTableTableManager
                 category: category,
                 brand: brand,
                 description: description,
+                iconName: iconName,
                 purchasePricePaisa: purchasePricePaisa,
                 sellingPricePaisa: sellingPricePaisa,
                 minimumSellingPricePaisa: minimumSellingPricePaisa,
@@ -19294,6 +19458,7 @@ class $$ProductsTableTableManager
                 Value<String?> category = const Value.absent(),
                 Value<String?> brand = const Value.absent(),
                 Value<String?> description = const Value.absent(),
+                Value<String?> iconName = const Value.absent(),
                 required int purchasePricePaisa,
                 required int sellingPricePaisa,
                 Value<int?> minimumSellingPricePaisa = const Value.absent(),
@@ -19312,6 +19477,7 @@ class $$ProductsTableTableManager
                 category: category,
                 brand: brand,
                 description: description,
+                iconName: iconName,
                 purchasePricePaisa: purchasePricePaisa,
                 sellingPricePaisa: sellingPricePaisa,
                 minimumSellingPricePaisa: minimumSellingPricePaisa,
@@ -25283,6 +25449,7 @@ typedef $$PurchaseReceiptsTableCreateCompanionBuilder =
       required int advancesAppliedPaisa,
       Value<String> validationState,
       required DateTime receivedAt,
+      Value<DateTime?> dueDate,
       Value<int> rowid,
     });
 typedef $$PurchaseReceiptsTableUpdateCompanionBuilder =
@@ -25298,6 +25465,7 @@ typedef $$PurchaseReceiptsTableUpdateCompanionBuilder =
       Value<int> advancesAppliedPaisa,
       Value<String> validationState,
       Value<DateTime> receivedAt,
+      Value<DateTime?> dueDate,
       Value<int> rowid,
     });
 
@@ -25483,6 +25651,11 @@ class $$PurchaseReceiptsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SuppliersTableFilterComposer get supplierId {
     final $$SuppliersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -25659,6 +25832,11 @@ class $$PurchaseReceiptsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SuppliersTableOrderingComposer get supplierId {
     final $$SuppliersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -25757,6 +25935,9 @@ class $$PurchaseReceiptsTableAnnotationComposer
     column: $table.receivedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
 
   $$SuppliersTableAnnotationComposer get supplierId {
     final $$SuppliersTableAnnotationComposer composer = $composerBuilder(
@@ -25929,6 +26110,7 @@ class $$PurchaseReceiptsTableTableManager
                 Value<int> advancesAppliedPaisa = const Value.absent(),
                 Value<String> validationState = const Value.absent(),
                 Value<DateTime> receivedAt = const Value.absent(),
+                Value<DateTime?> dueDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PurchaseReceiptsCompanion(
                 id: id,
@@ -25942,6 +26124,7 @@ class $$PurchaseReceiptsTableTableManager
                 advancesAppliedPaisa: advancesAppliedPaisa,
                 validationState: validationState,
                 receivedAt: receivedAt,
+                dueDate: dueDate,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -25957,6 +26140,7 @@ class $$PurchaseReceiptsTableTableManager
                 required int advancesAppliedPaisa,
                 Value<String> validationState = const Value.absent(),
                 required DateTime receivedAt,
+                Value<DateTime?> dueDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PurchaseReceiptsCompanion.insert(
                 id: id,
@@ -25970,6 +26154,7 @@ class $$PurchaseReceiptsTableTableManager
                 advancesAppliedPaisa: advancesAppliedPaisa,
                 validationState: validationState,
                 receivedAt: receivedAt,
+                dueDate: dueDate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -30780,6 +30965,7 @@ typedef $$SalesInvoicesTableCreateCompanionBuilder =
       required int advanceAppliedPaisa,
       Value<String> validationState,
       required DateTime invoicedAt,
+      Value<DateTime?> dueDate,
       Value<int> rowid,
     });
 typedef $$SalesInvoicesTableUpdateCompanionBuilder =
@@ -30796,6 +30982,7 @@ typedef $$SalesInvoicesTableUpdateCompanionBuilder =
       Value<int> advanceAppliedPaisa,
       Value<String> validationState,
       Value<DateTime> invoicedAt,
+      Value<DateTime?> dueDate,
       Value<int> rowid,
     });
 
@@ -30988,6 +31175,11 @@ class $$SalesInvoicesTableFilterComposer
 
   ColumnFilters<DateTime> get invoicedAt => $composableBuilder(
     column: $table.invoicedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -31190,6 +31382,11 @@ class $$SalesInvoicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SalesDeliveriesTableOrderingComposer get deliveryId {
     final $$SalesDeliveriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -31309,6 +31506,9 @@ class $$SalesInvoicesTableAnnotationComposer
     column: $table.invoicedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<DateTime> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
 
   $$SalesDeliveriesTableAnnotationComposer get deliveryId {
     final $$SalesDeliveriesTableAnnotationComposer composer = $composerBuilder(
@@ -31506,6 +31706,7 @@ class $$SalesInvoicesTableTableManager
                 Value<int> advanceAppliedPaisa = const Value.absent(),
                 Value<String> validationState = const Value.absent(),
                 Value<DateTime> invoicedAt = const Value.absent(),
+                Value<DateTime?> dueDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalesInvoicesCompanion(
                 id: id,
@@ -31520,6 +31721,7 @@ class $$SalesInvoicesTableTableManager
                 advanceAppliedPaisa: advanceAppliedPaisa,
                 validationState: validationState,
                 invoicedAt: invoicedAt,
+                dueDate: dueDate,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -31536,6 +31738,7 @@ class $$SalesInvoicesTableTableManager
                 required int advanceAppliedPaisa,
                 Value<String> validationState = const Value.absent(),
                 required DateTime invoicedAt,
+                Value<DateTime?> dueDate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalesInvoicesCompanion.insert(
                 id: id,
@@ -31550,6 +31753,7 @@ class $$SalesInvoicesTableTableManager
                 advanceAppliedPaisa: advanceAppliedPaisa,
                 validationState: validationState,
                 invoicedAt: invoicedAt,
+                dueDate: dueDate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

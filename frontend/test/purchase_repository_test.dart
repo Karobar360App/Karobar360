@@ -54,6 +54,49 @@ void main() {
         ratePaisa: rate,
       );
 
+  test('receipt due dates are stored only for unpaid balances', () async {
+    final supplierId = await supplier();
+    final dueDate = DateTime(2026, 12, 20);
+    await purchases.postReceipt(
+      PurchaseReceiptDraft(
+        supplierId: supplierId,
+        invoiceNumber: 'DATED-RECEIPT',
+        lines: [line()],
+        freightPaisa: 0,
+        cashPaidPaisa: 10000,
+        dueDate: dueDate,
+      ),
+      idempotencyKey: 'dated-receipt',
+    );
+    final receipt = (await db.select(db.purchaseReceipts).getSingle());
+    expect(receipt.dueDate?.toLocal(), dueDate);
+
+    await purchases.postReceipt(
+      PurchaseReceiptDraft(
+        supplierId: supplierId,
+        invoiceNumber: 'PAID-RECEIPT',
+        lines: [line()],
+        freightPaisa: 0,
+        cashPaidPaisa: 50000,
+        dueDate: dueDate,
+      ),
+      idempotencyKey: 'paid-receipt',
+    );
+    final receipts = await db.select(db.purchaseReceipts).get();
+    expect(receipts.last.dueDate, null);
+    await purchases.recordSupplierPayment(
+      supplierId,
+      40000,
+      idempotencyKey: 'settle-dated-receipt',
+    );
+    expect(
+      (await db.select(db.purchaseReceipts).get()).every(
+        (row) => row.dueDate == null,
+      ),
+      isTrue,
+    );
+  });
+
   test(
     'purchase receipt, cost and journals persist after reopening file SQLite',
     () async {

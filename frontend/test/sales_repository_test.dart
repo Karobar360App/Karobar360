@@ -132,6 +132,63 @@ void main() {
     },
   );
 
+  test('invoice due dates are stored only for unpaid balances', () async {
+    final dueDate = DateTime(2026, 12, 20);
+    final order = await sales.createOrder(
+      SalesOrderDraft(
+        customerId: customerId,
+        lines: [line(qty: quantityScale)],
+      ),
+      idempotencyKey: 'dated-sale-order',
+    );
+    final item = (await sales.orderItems(order)).single;
+    await sales.postDelivery(
+      DeliveryDraft(
+        orderId: order,
+        quantitiesByOrderItem: {item.id: quantityScale},
+        cashReceivedPaisa: 5000,
+        dueDate: dueDate,
+      ),
+      idempotencyKey: 'dated-sale',
+    );
+    final invoice = (await db.select(db.salesInvoices).getSingle());
+    expect(invoice.dueDate?.toLocal(), dueDate);
+
+    final paidOrder = await sales.createOrder(
+      SalesOrderDraft(
+        customerId: customerId,
+        lines: [line(qty: quantityScale)],
+      ),
+      idempotencyKey: 'paid-sale-order',
+    );
+    final paidItem = (await sales.orderItems(paidOrder)).single;
+    await sales.postDelivery(
+      DeliveryDraft(
+        orderId: paidOrder,
+        quantitiesByOrderItem: {paidItem.id: quantityScale},
+        cashReceivedPaisa: 12000,
+        dueDate: dueDate,
+      ),
+      idempotencyKey: 'paid-sale',
+    );
+    final invoices = await db.select(db.salesInvoices).get();
+    expect(
+      invoices.firstWhere((row) => row.cashReceivedPaisa == 12000).dueDate,
+      null,
+    );
+    await sales.recordPayment(
+      customerId: customerId,
+      amountPaisa: 7000,
+      idempotencyKey: 'settle-dated-sale',
+    );
+    expect(
+      (await db.select(db.salesInvoices).get()).every(
+        (row) => row.dueDate == null,
+      ),
+      isTrue,
+    );
+  });
+
   test(
     'partial mixed-unit delivery posts invoice, WAC, COGS and balanced journals atomically',
     () async {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../products/product_repository.dart';
@@ -37,7 +38,8 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       ),
       body: customers.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('$error')),
+        error: (error, _) =>
+            Center(child: Text(AppStrings.of(context).errorMessage(error))),
         data: (all) {
           final query = _search.text.trim().toLowerCase();
           final visible = all.where((customer) {
@@ -122,7 +124,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                                         if ((customer.market ?? '').isNotEmpty)
                                           customer.market!,
                                         if (customer.creditLimitPaisa != null)
-                                          'Credit limit: Rs. ${formatScaled(customer.creditLimitPaisa!, scaleDigits: 2)}',
+                                          '${widget.isUrdu ? 'ادھار کی حد' : 'Credit limit'}: ${widget.isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(customer.creditLimitPaisa!, scaleDigits: 2)}',
                                       ].join(' · '),
                                     ),
                                     trailing: const Icon(Icons.chevron_right),
@@ -217,7 +219,7 @@ class CustomerProfilePage extends StatelessWidget {
           label: t('Credit limit', 'ادھار کی حد'),
           value: customer.creditLimitPaisa == null
               ? t('Not set', 'مقرر نہیں')
-              : 'Rs. ${formatScaled(customer.creditLimitPaisa!, scaleDigits: 2)}',
+              : '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(customer.creditLimitPaisa!, scaleDigits: 2)}',
         ),
         _CustomerDetail(label: t('Notes', 'نوٹس'), value: customer.notes),
         _CustomerDetail(
@@ -240,6 +242,8 @@ class CustomerProfilePage extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: CustomerSalesHistory(
               customerId: customer.id,
+              customerName: customer.shopName,
+              customerPhone: customer.phone,
               isUrdu: isUrdu,
             ),
           ),
@@ -320,7 +324,7 @@ class CustomerPricingPanel extends ConsumerWidget {
         const SizedBox(height: 8),
         productRates.when(
           loading: () => const LinearProgressIndicator(),
-          error: (error, _) => Text('$error'),
+          error: (error, _) => Text(AppStrings.of(context).errorMessage(error)),
           data: (versions) {
             final latest = <String, CustomerProductPrice>{};
             for (final row in versions) {
@@ -356,7 +360,7 @@ class CustomerPricingPanel extends ConsumerWidget {
                                   'Override removed · default fallback',
                                   'مخصوص قیمت ختم · طے شدہ قیمت لاگو',
                                 )
-                              : 'Rs. ${formatScaled(row.pricePaisa!, scaleDigits: 2)}',
+                              : '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(row.pricePaisa!, scaleDigits: 2)}',
                         ),
                       );
                     },
@@ -367,7 +371,7 @@ class CustomerPricingPanel extends ConsumerWidget {
         ),
         categoryRates.when(
           loading: () => const SizedBox.shrink(),
-          error: (error, _) => Text('$error'),
+          error: (error, _) => Text(AppStrings.of(context).errorMessage(error)),
           data: (versions) {
             final latest = <String, CustomerCategoryPrice>{};
             for (final row in versions) {
@@ -389,7 +393,7 @@ class CustomerPricingPanel extends ConsumerWidget {
                     subtitle: Text(
                       row.pricePaisa == null
                           ? t('Override removed', 'مخصوص قیمت ختم')
-                          : 'Rs. ${formatScaled(row.pricePaisa!, scaleDigits: 2)}',
+                          : '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(row.pricePaisa!, scaleDigits: 2)}',
                     ),
                   ),
               ],
@@ -551,9 +555,9 @@ class _ProductRateFormState extends ConsumerState<_ProductRateForm> {
     } catch (error) {
       if (mounted) setState(() => _saving = false);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -649,9 +653,9 @@ class _CategoryRateFormState extends ConsumerState<_CategoryRateForm> {
     } catch (error) {
       if (mounted) setState(() => _saving = false);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
@@ -818,9 +822,9 @@ class _CustomerFormState extends ConsumerState<_CustomerForm> {
     } catch (error) {
       if (mounted) setState(() => _saving = false);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+        );
       }
     }
   }
