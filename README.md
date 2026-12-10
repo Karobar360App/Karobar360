@@ -13,6 +13,17 @@
   <img alt="English and Urdu" src="https://img.shields.io/badge/Language-English%20%26%20Urdu-8A2BE2" />
 </p>
 
+## Live Web Demo
+
+Try Karobar360 instantly in your browser — no installation required:
+
+[![Live Web Demo](https://img.shields.io/badge/Live%20Demo-Karobar360-blue?logo=githubpages&logoColor=white)](https://waqashaider512.github.io/Karobar360/)
+
+**Demo URL:** https://waqashaider512.github.io/Karobar360/
+
+The web demo runs the full offline-first app in your browser using `sqlite3.wasm`. Data is stored in browser-local IndexedDB and persists across reloads. Export your data anytime using the encrypted `.k360vault` backup from Settings &gt; Backup & Data Safety.
+
+
 Karobar360 is an offline-first Flutter business and accounting app for shops, wholesalers, and service businesses. It keeps business profiles and day-to-day records in local Drift/SQLite databases, with no hosted backend or account required for core workflows. Network access is only needed when you choose an external action such as opening a WhatsApp reminder.
 
 Tailor the app to a trade, manage cash and credit at the counter, keep an auditable financial history, and print or share branded receipts—all from one bilingual workspace.
@@ -51,7 +62,7 @@ Use three setup cards for shop identity, live branding, and trade-specific billi
 - Store money as integer paisa (100 paisa per rupee) and quantities as scaled integers.
 - Record financial events in local double-entry journals and audit events; correct eligible posted transactions with a linked, one-tap reversal/undo instead of erasing history.
 - Protect a business profile with an optional four-digit owner security PIN.
-- Export and restore `.k360backup` files with SHA-256 integrity verification.
+- Export and restore `.k360backup` or password-encrypted `.k360vault` files with SHA-256 / HMAC-SHA256 integrity verification.
 - Create rolling daily safety backups on native platforms, retaining the latest five. Local file backup and restore are not available in the web app.
 
 ### Inclusive daily experience
@@ -184,15 +195,31 @@ Build outputs are written under `frontend/build/` and should not be committed. i
 flutter test
 ```
 
+## Releases
+
+Downloadable release binaries are built from `main` and published as GitHub Releases. Check the [Releases page](https://github.com/Waqashaider512/Karobar360/releases) for the latest assets.
+
+| Platform | Asset | Notes |
+| --- | --- | --- |
+| Windows (x64) | `Karobar360-Windows-x64.zip` | Portable release build, no installer required |
+| Android | `Karobar360-Android.apk` | Requires Android 7.0+ |
+
+Binaries are not committed to the repository. Build locally from `frontend/`:
+
+```powershell
+# Windows desktop
+flutter build windows --release
+
+# Android APK
+flutter build apk --release
+```
+
 ## Author and public beta feedback
 
 **Malik Waqas Haider** · Software Engineering, SZABIST Islamabad<br />
 GitHub: [@Waqashaider512](https://github.com/Waqashaider512)
 
 For beta feedback, bug reports, or feature ideas:
-
-- [Send feedback on WhatsApp](https://wa.me/923188686688)
-- [Open a GitHub issue](https://github.com/Waqashaider512/Karobar360/issues)
 
 ## Project documentation
 
