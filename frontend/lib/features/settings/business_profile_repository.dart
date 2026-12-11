@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -277,7 +278,10 @@ class BusinessProfileRepository {
     final saltValue = values['pinSalt'];
     final hashValue = values['pinHash'];
     if (saltValue is! String || hashValue is! String) return true;
-    final actual = await _derivePin(pin, base64Decode(saltValue));
+    final actual = await compute(
+      derivePinForCompute,
+      {'pin': pin, 'salt': base64Decode(saltValue)},
+    );
     final expected = base64Decode(hashValue);
     if (actual.length != expected.length) return false;
     var difference = 0;
@@ -358,6 +362,10 @@ class BusinessProfileRepository {
         );
       }
     }
+  }
+
+  static Future<List<int>> derivePinForCompute(Map<String, dynamic> args) async {
+    return _derivePin(args['pin'] as String, args['salt'] as List<int>);
   }
 
   static Future<List<int>> _derivePin(String pin, List<int> salt) async {

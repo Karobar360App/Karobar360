@@ -167,30 +167,30 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        ChoiceChip(
-                          label: Text(
-                            '${t('All / سب', 'سب')} (${baseVisible.length})',
-                          ),
-                          selected: _stockFilter == _StockFilter.all,
-                          onSelected: (_) =>
-                              setState(() => _stockFilter = _StockFilter.all),
-                        ),
-                        ChoiceChip(
-                          label: Text(
-                            '${t('Low Stock / ختم ہونے والا', 'ختم ہونے والا')} ($lowCount)',
-                          ),
-                          selected: _stockFilter == _StockFilter.low,
-                          onSelected: (_) =>
-                              setState(() => _stockFilter = _StockFilter.low),
-                        ),
-                        ChoiceChip(
-                          label: Text(
-                            '${t('Out of Stock / ختم', 'ختم')} ($outCount)',
-                          ),
-                          selected: _stockFilter == _StockFilter.out,
-                          onSelected: (_) =>
-                              setState(() => _stockFilter = _StockFilter.out),
-                        ),
+                         ChoiceChip(
+                           label: Text(
+                             '${widget.isUrdu ? 'سب' : 'All'} (${baseVisible.length})',
+                           ),
+                           selected: _stockFilter == _StockFilter.all,
+                           onSelected: (_) =>
+                               setState(() => _stockFilter = _StockFilter.all),
+                         ),
+                         ChoiceChip(
+                           label: Text(
+                             '${widget.isUrdu ? 'ختم ہونے والا' : 'Low Stock'} ($lowCount)',
+                           ),
+                           selected: _stockFilter == _StockFilter.low,
+                           onSelected: (_) =>
+                               setState(() => _stockFilter = _StockFilter.low),
+                         ),
+                         ChoiceChip(
+                           label: Text(
+                             '${widget.isUrdu ? 'ختم' : 'Out of Stock'} ($outCount)',
+                           ),
+                           selected: _stockFilter == _StockFilter.out,
+                           onSelected: (_) =>
+                               setState(() => _stockFilter = _StockFilter.out),
+                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -444,7 +444,7 @@ class _ProductCard extends StatelessWidget {
                     ),
                     Expanded(
                       child: _StockBreakdownCell(
-                        label: t('Remaining Stock / باقی اسٹاک', 'باقی اسٹاک'),
+                        label: t('Remaining Stock', 'باقی اسٹاک'),
                         value: '${_qty(remainingMicros)} ${product.baseUnit}',
                         color: gaugeColor,
                         emphasized: true,

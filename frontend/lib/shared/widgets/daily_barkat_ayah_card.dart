@@ -8,12 +8,14 @@ class DailyBarkatAyahCard extends StatefulWidget {
     required this.isUrdu,
     required this.showIslamicContent,
     required this.onHide,
+    this.onShow,
     super.key,
   });
 
   final bool isUrdu;
   final bool showIslamicContent;
   final VoidCallback onHide;
+  final VoidCallback? onShow;
 
   @override
   State<DailyBarkatAyahCard> createState() => _DailyBarkatAyahCardState();
@@ -141,7 +143,21 @@ class _DailyBarkatAyahCardState extends State<DailyBarkatAyahCard>
                               ],
                             ),
                     )
-                  : calendar,
+                  : (widget.onShow == null
+                      ? calendar
+                      : Row(
+                          children: [
+                            Expanded(child: calendar),
+                            const SizedBox(width: 8),
+                            FilledButton.tonalIcon(
+                              onPressed: widget.onShow,
+                              icon: const Icon(Icons.visibility_outlined),
+                              label: Text(
+                                isUrdu ? 'آیت دکھائیں' : 'Show Daily Ayah',
+                              ),
+                            ),
+                          ],
+                        )),
             ),
           ),
           if (showIslamicContent)

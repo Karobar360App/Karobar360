@@ -203,16 +203,8 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      final profile =
-          ref.read(activeBusinessProfileProvider).value ??
-          widget.businessProfile;
-      if (AppLockService.isEnabled(profile) && mounted) {
-        setState(() => _locked = true);
-      }
-    }
+    // Do not auto-lock on brief inactive/paused (e.g. tab switch). Only lock
+    // when explicitly requested via the Lock icon.
   }
 
   @override
@@ -810,6 +802,25 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
   bool get isUrdu => widget.isUrdu;
   String t(String en, String ur) => isUrdu ? ur : en;
 
+  Future<void> _showIslamicContent() async {
+    final previous = _showIslamicContentOverride;
+    setState(() => _showIslamicContentOverride = true);
+    try {
+      final config = CustomBusinessConfig.fromPreferences(
+        widget.profile.preferencesJson,
+      ).copyWith(showIslamicContent: true);
+      await ref
+          .read(businessProfileRepositoryProvider)
+          .saveCustomBusinessConfig(widget.profile.id, config);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _showIslamicContentOverride = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).errorMessage(error))),
+      );
+  }
+  }
+
   Future<void> _hideIslamicContent() async {
     final previous = _showIslamicContentOverride;
     setState(() => _showIslamicContentOverride = false);
@@ -869,11 +880,12 @@ class _DashboardPageState extends ConsumerState<_DashboardPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DailyBarkatAyahCard(
-                isUrdu: isUrdu,
-                showIslamicContent: showIslamicContent,
-                onHide: _hideIslamicContent,
-              ),
+               DailyBarkatAyahCard(
+                 isUrdu: isUrdu,
+                 showIslamicContent: showIslamicContent,
+                 onHide: _hideIslamicContent,
+                 onShow: _showIslamicContent,
+               ),
               const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.all(20),
