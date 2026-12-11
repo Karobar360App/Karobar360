@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/database/database_providers.dart';
 import '../settings/business_onboarding_screen.dart';
@@ -27,6 +28,12 @@ class WelcomeLandingPage extends ConsumerWidget {
 
   String get _unlockLabel =>
       isUrdu ? 'موجودہ کاروبار کھولیں' : 'Unlock Existing Business';
+
+  String get _installLabel =>
+      isUrdu ? 'فون پر انسٹال کریں' : 'Install on Phone';
+
+  String get _installSubtitle =>
+      isUrdu ? '(پلے سٹور یا APK ہشدار بغیر)' : '(No Play Store / APK Warning)';
 
   String get _headline => isUrdu
       ? 'Karobar360 · مکمل آف لائن کاروبار اور اکاؤنٹنگ سوٹ'
@@ -195,6 +202,37 @@ class WelcomeLandingPage extends ConsumerWidget {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          key: const Key('welcome-install-on-phone'),
+                          onPressed: () => _showInstallGuide(context),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _emerald,
+                            side: const BorderSide(color: _emerald),
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.download_for_offline_outlined),
+                          label: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _installLabel,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                _installSubtitle,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.black45,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 36),
                         Text(
                           isUrdu
@@ -214,6 +252,104 @@ class WelcomeLandingPage extends ConsumerWidget {
           },
         ),
       ),
+    );
+  }
+
+  void _showInstallGuide(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(
+          isUrdu ? 'کاربور360 فون پر انسٹال کریں' : 'Install Karobar360 on Phone',
+        ),
+        content: SingleChildScrollView(
+          child: ListBody(
+            children: [
+              _installStep(
+                context: context,
+                icon: Icons.android,
+                label: isUrdu
+                    ? 'اینڈروئیڈ (کرم): مینو ⋮ دبائیں → "ہوم اسکرین پر شامل کریں" یا "ایپ انسٹال کریں"۔ ایک ٹیک — پلے سٹور کی ضرورت نہیں۔'
+                    : 'Android (Chrome): Tap ⋮ → "Add to Home Screen" / "Install App". One tap — no Play Store.',
+              ),
+              const SizedBox(height: 10),
+              _installStep(
+                context: context,
+                icon: Icons.apple,
+                label: isUrdu
+                    ? 'آئی فون (سافاری): شیئر (↑) دبائیں → "ہوم اسکرین پر شامل کریں"۔'
+                    : 'iPhone (Safari): Tap Share (↑) → "Add to Home Screen".',
+              ),
+              const SizedBox(height: 18),
+              Text(
+                isUrdu ? 'مستقیم ڈاؤن لوڈز' : 'Direct downloads',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 6),
+              _downloadLink(
+                label: isUrdu ? 'ونڈوز ڈیسک ٹاپ زیپ' : 'Windows Desktop ZIP',
+                url: 'https://karobar360.app/windows',
+              ),
+              _downloadLink(
+                label: isUrdu ? 'اینڈروئیڈ APK' : 'Android APK',
+                url: 'https://karobar360.app/android',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _installStep({
+    required BuildContext context,
+    required IconData icon,
+    required String label,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: _emerald, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: Colors.black87, height: 1.4),
+              softWrap: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _downloadLink({required String label, required String url}) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.link, size: 18),
+      title: Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+      subtitle: Text(url, style: const TextStyle(fontSize: 12, color: Colors.blue)),
+      onTap: () async {
+        final uri = Uri.parse(url);
+        if (await canLaunchUrl(uri)) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      },
     );
   }
 }

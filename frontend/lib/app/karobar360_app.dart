@@ -10,8 +10,8 @@ import '../shared/widgets/business_identity_widgets.dart';
 import 'business_startup_gate.dart';
 import 'app_shell.dart';
 
-class SaeedTradersApp extends ConsumerWidget {
-  const SaeedTradersApp({super.key});
+class Karobar360App extends ConsumerWidget {
+  const Karobar360App({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

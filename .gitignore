@@ -55,3 +55,6 @@ Thumbs.db
 *.swp
 *.swo
 *.log
+
+# Release artifacts (built locally, not committed)
+release-artifacts/

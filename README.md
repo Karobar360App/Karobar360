@@ -1,7 +1,7 @@
 <h1 align="center">
   Karobar360
   <br />
-  <sub>Offline-First Business &amp; Accounting Suite</sub>
+  <sub>Offline Business, POS &amp; Digital Khata</sub>
 </h1>
 
 <p align="center">
@@ -15,11 +15,11 @@
 
 ## Live Web Demo
 
-Try Karobar360 instantly in your browser — no installation required:
+Try Karobar360 instantly in your browser — install it on any phone in one tap:
 
-[![Live Web Demo](https://img.shields.io/badge/Live%20Demo-Karobar360-blue?logo=githubpages&logoColor=white)](https://waqashaider512.github.io/Karobar360/)
+[![Live Web Demo](https://img.shields.io/badge/Live%20Demo-Karobar360-blue?logo=googlechrome&logoColor=white)](https://karobar360.app)
 
-**Demo URL:** https://waqashaider512.github.io/Karobar360/
+**Demo URL:** https://karobar360.app
 
 The web demo runs the full offline-first app in your browser using `sqlite3.wasm`. Data is stored in browser-local IndexedDB and persists across reloads. Export your data anytime using the encrypted `.k360vault` backup from Settings &gt; Backup & Data Safety.
 
@@ -27,6 +27,14 @@ The web demo runs the full offline-first app in your browser using `sqlite3.wasm
 Karobar360 is an offline-first Flutter business and accounting app for shops, wholesalers, and service businesses. It keeps business profiles and day-to-day records in local Drift/SQLite databases, with no hosted backend or account required for core workflows. Network access is only needed when you choose an external action such as opening a WhatsApp reminder.
 
 Tailor the app to a trade, manage cash and credit at the counter, keep an auditable financial history, and print or share branded receipts—all from one bilingual workspace.
+
+### Key features at a glance
+
+- **3-Second Cash POS** — record walk-in sales in three taps.
+- **Unified Green/Red Udhaar Ledger** — green for money owed to you, red for money you owe suppliers.
+- **1-Tap WhatsApp Active-Dues PDF & Call Dialer** — send overdue reminders or start a call from any ledger account.
+- **5,000+ SKU VIP Inventory** — products, variants, tags, custom fields, and low-stock alerts at any scale.
+- **Multi-Auth & AES-256 `.k360vault` Security** — PIN, fingerprint, and face lock with password-encrypted, SHA-256/HMAC-verified vault backups.
 
 ## Core features
 
@@ -69,6 +77,65 @@ Use three setup cards for shop identity, live branding, and trade-specific billi
 
 - Use the interface in English or Urdu.
 - Show or hide the optional Hijri calendar date and daily Barkat inspirational card from business preferences.
+
+## Instant Web App & Mobile PWA Install
+
+Karobar360 is a Progressive Web App — install it on any phone in one tap. No Play Store, no risky APK warning, no app-store gatekeeping.
+
+### Android (Chrome)
+
+1. Open https://karobar360.app in Chrome.
+2. Tap the three-dot menu (⋮) → **"Add to Home Screen"** or **"Install App"**.
+3. The Karobar360 icon lands on your home screen and opens full-screen, offline-first.
+
+### iPhone (Safari)
+
+1. Open https://karobar360.app in Safari.
+2. Tap the Share button (↑) → **"Add to Home Screen"**.
+3. Tap "Add" — Karobar360 installs like a native app.
+
+The web app runs entirely offline in your browser via IndexedDB. Nothing leaves your device unless you choose to export or share it.
+
+## Desktop & Android Releases
+
+Pre-built release binaries are published per release in `release-artifacts/` and attached to the GitHub Releases page. Binaries are not committed to the repository.
+
+| Platform | Asset | SHA-256 verification |
+| --- | --- | --- |
+| Windows (x64) | `Karobar360-Windows-x64.zip` | Match against `release-artifacts/SHA256SUMS.txt` |
+| Android | `Karobar360-Android.apk` | Match against `release-artifacts/SHA256SUMS.txt` |
+
+### Verify downloads (SHA-256)
+
+After downloading, verify the file integrity before installing:
+
+```powershell
+# Windows (PowerShell 5.1+)
+Get-FileHash Karobar360-Windows-x64.zip -Algorithm SHA256
+Get-FileHash Karobar360-Android.apk -Algorithm SHA256
+
+# Compare the printed hashes with release-artifacts/SHA256SUMS.txt
+```
+
+Build locally from `frontend/`:
+
+```powershell
+# Web bundle (Cloudflare Pages / Netlify / custom domain)
+flutter build web --release --base-href "/"
+
+# Windows desktop ZIP
+flutter build windows --release
+Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath ..\release-artifacts\Karobar360-Windows-x64.zip
+
+# Android APK (Android SDK required)
+flutter build apk --release
+copy build\app\outputs\flutter-apk\app-release.apk ..\release-artifacts\Karobar360-Android.apk
+```
+
+### Release notes
+
+- Windows: portable build — extract the ZIP and run `Karobar360.exe`, no installer required.
+- Android: requires Android 7.0+ (API 21+). Install the APK directly — no Play Store needed.
 
 ## Screenshots
 
@@ -197,14 +264,7 @@ flutter test
 
 ## Releases
 
-Downloadable release binaries are built from `main` and published as GitHub Releases. Check the [Releases page](https://github.com/Waqashaider512/Karobar360/releases) for the latest assets.
-
-| Platform | Asset | Notes |
-| --- | --- | --- |
-| Windows (x64) | `Karobar360-Windows-x64.zip` | Portable release build, no installer required |
-| Android | `Karobar360-Android.apk` | Requires Android 7.0+ |
-
-Binaries are not committed to the repository. Build locally from `frontend/`:
+Pre-built release binaries are published per release in `release-artifacts/` and attached to the GitHub Releases page. Binaries are not committed to the repository. Build locally from `frontend/`:
 
 ```powershell
 # Windows desktop
@@ -214,12 +274,15 @@ flutter build windows --release
 flutter build apk --release
 ```
 
-## Author and public beta feedback
+Verify any downloaded binary against `release-artifacts/SHA256SUMS.txt` before installing:
 
-**Malik Waqas Haider** · Software Engineering, SZABIST Islamabad<br />
-GitHub: [@Waqashaider512](https://github.com/Waqashaider512)
+```powershell
+Get-FileHash <filename> -Algorithm SHA256
+```
 
-For beta feedback, bug reports, or feature ideas:
+## Beta feedback & support
+
+For beta feedback, bug reports, or feature ideas, open an issue on the GitHub repository.
 
 ## Project documentation
 

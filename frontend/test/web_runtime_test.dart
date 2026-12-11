@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:saeed_traders/app/saeed_traders_app.dart';
+import 'package:saeed_traders/app/karobar360_app.dart';
 
 void main() {
   testWidgets('web app opens the Drift-backed product page', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: SaeedTradersApp()));
+    await tester.pumpWidget(const ProviderScope(child: Karobar360App()));
     await tester.pumpAndSettle();
 
     expect(find.text('Karobar360'), findsOneWidget);

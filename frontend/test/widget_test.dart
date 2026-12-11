@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show DatabaseConnection, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:saeed_traders/app/app_destination.dart';
-import 'package:saeed_traders/app/saeed_traders_app.dart';
+import 'package:saeed_traders/app/karobar360_app.dart';
 import 'package:saeed_traders/core/localization/app_strings.dart';
 import 'package:saeed_traders/core/database/local_database.dart';
 import 'package:saeed_traders/core/database/database_providers.dart';
@@ -51,7 +51,7 @@ Future<void> pumpApp(WidgetTester tester, {bool withProfile = true}) async {
     await database.close();
   });
   await tester.pumpWidget(
-    UncontrolledProviderScope(container: container, child: const SaeedTradersApp()),
+    UncontrolledProviderScope(container: container, child: const Karobar360App()),
   );
 }
 
