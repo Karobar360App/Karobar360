@@ -211,7 +211,7 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget build(BuildContext context) {
     final strings = AppStrings(widget.locale);
     final destinations = AppDestination.all;
-    final primaryDestinations = AppDestination.primary;
+    final primaryDestinations = AppDestination.all;
     final businessProfile =
         ref.watch(activeBusinessProfileProvider).value ??
         widget.businessProfile;
