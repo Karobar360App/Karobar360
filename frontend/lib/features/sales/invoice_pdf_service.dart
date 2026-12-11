@@ -169,6 +169,113 @@ class InvoicePdfService {
     return Uint8List.fromList(await document.save());
   }
 
+  Future<Uint8List> generateActiveDuesStatementPdf(
+    LocalBusinessProfileData profile, {
+    required String customerName,
+    required String accountCode,
+    required String? phone,
+    required List<({String invoiceNumber, int amountPaisa, DateTime? dueDate})>
+    unpaidInvoices,
+    required int totalBalancePaisa,
+    bool isUrdu = false,
+  }) async {
+    // Reuse simple generation by building an InvoicePdfDocument-like minimal PDF.
+    final urdu = isUrdu;
+    final color = PdfColor.fromInt(profile.brandColorArgb ?? 0xff047857);
+    final urduFont = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'),
+    );
+    final doc = pw.Document(
+      theme: pw.ThemeData.withFont(
+        base: urduFont,
+        bold: urduFont,
+        italic: urduFont,
+        boldItalic: urduFont,
+      ),
+    );
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Text(
+              urdu ? 'بقایا بل اسٹیٹمنٹ' : 'ACTIVE DUES STATEMENT',
+              style: pw.TextStyle(
+                color: color,
+                fontSize: 18,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            pw.SizedBox(height: 8),
+            pw.Text('$accountCode · $customerName'),
+            if (phone != null && phone.trim().isNotEmpty) pw.Text(phone.trim()),
+            pw.SizedBox(height: 8),
+            pw.Table(
+              border: pw.TableBorder.all(),
+              children: [
+                pw.TableRow(
+                  children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(4),
+                      child: pw.Text(
+                        urdu ? 'انوائس' : 'Invoice',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(4),
+                      child: pw.Text(
+                        urdu ? 'رقم' : 'Amount',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(4),
+                      child: pw.Text(
+                        urdu ? 'آخری تاریخ' : 'Due',
+                        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                for (final inv in unpaidInvoices)
+                  pw.TableRow(
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(4),
+                        child: pw.Text(inv.invoiceNumber),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(4),
+                        child: pw.Text(
+                          (inv.amountPaisa / 100).toStringAsFixed(2),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(4),
+                        child: pw.Text(
+                          inv.dueDate == null
+                              ? ''
+                              : '${inv.dueDate!.day}/${inv.dueDate!.month}/${inv.dueDate!.year}',
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            pw.SizedBox(height: 8),
+            pw.Text(
+              '${urdu ? 'کل بقایا' : 'Total Outstanding'}: ${(totalBalancePaisa / 100).toStringAsFixed(2)}',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Uint8List.fromList(await doc.save());
+  }
+
   pw.Widget _header({
     required LocalBusinessProfileData profile,
     required pw.MemoryImage? logo,
