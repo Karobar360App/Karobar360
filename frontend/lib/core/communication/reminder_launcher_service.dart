@@ -152,9 +152,7 @@ class ReminderLauncherService {
                     ),
                     onPressed: () async {
                       final dir = Directory.systemTemp;
-                      final file = File(
-                        '${dir.path}/active_dues_${accountCode}.pdf',
-                      );
+final file = File('${dir.path}/active_dues_$accountCode.pdf');
                       final bytes = await pdfService.generateActiveDuesStatementPdf(
                         profile,
                         customerName: name,
@@ -165,9 +163,8 @@ class ReminderLauncherService {
                         isUrdu: isUrdu,
                       );
                       await file.writeAsBytes(bytes);
-                      await Share.shareXFiles(
-                        [XFile(file.path)],
-                        text: controller.text,
+                      await SharePlus.instance.share(
+                        ShareParams(files: [XFile(file.path)], text: controller.text),
                       );
                     },
                   ),
