@@ -59,3 +59,4 @@ Thumbs.db
 
 # Release artifacts (built locally, not committed)
 release-artifacts/
+releases/
