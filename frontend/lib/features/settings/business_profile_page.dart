@@ -10,13 +10,19 @@ import 'package:share_plus/share_plus.dart'
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/backup/local_backup_service.dart';
+import '../../core/business/business_type.dart';
 import '../../core/business/custom_business_config.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/config/currency.dart';
+import '../../core/security/access_mode.dart';
+import '../../shared/widgets/currency_selector.dart';
+import '../../shared/widgets/payment_qr.dart';
 import '../../core/security/app_lock_service.dart';
 import '../../shared/widgets/business_identity_widgets.dart';
 import '../../shared/widgets/business_setup_cards.dart';
+import '../audit/owner_audit.dart';
 import 'business_onboarding_screen.dart';
 import 'business_profile_repository.dart';
 
@@ -89,17 +95,24 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   late final _address = TextEditingController(
     text: widget.profile.address ?? '',
   );
-  late final _currency = TextEditingController(
-    text: widget.profile.currencyCode,
-  );
+  late String _currencyCode = shopCurrencyForCode(
+    widget.profile.currencyCode,
+  ).code;
   late final _timezone = TextEditingController(text: widget.profile.timezone);
+  late final _paymentQr = TextEditingController(
+    text: paymentQrValueFromPreferences(widget.profile.preferencesJson),
+  );
   final _pin = TextEditingController();
   late final _brandColor = TextEditingController(
     text: widget.profile.brandColorArgb == null
         ? ''
         : '#${widget.profile.brandColorArgb!.toRadixString(16).padLeft(8, '0').substring(2)}',
   );
-  late String _language = widget.profile.language == 'ur' ? 'ur' : 'en';
+  late String _language = widget.profile.language == 'hi'
+      ? 'hi'
+      : widget.profile.language == 'ur'
+      ? 'ur'
+      : 'en';
   late String _brandTheme =
       businessProfileDetails(widget.profile)['brandTheme'] as String? ??
       'emerald';
@@ -110,6 +123,9 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
   bool _biometricChecking = false;
   late CustomBusinessConfig _businessConfig =
       CustomBusinessConfig.fromPreferences(widget.profile.preferencesJson);
+  late String _businessType = businessTypeFromPreferences(
+    widget.profile.preferencesJson,
+  ).key;
 
   bool get _ur => widget.isUrdu;
 
@@ -129,8 +145,8 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
     _city.dispose();
     _tagline.dispose();
     _address.dispose();
-    _currency.dispose();
     _timezone.dispose();
+    _paymentQr.dispose();
     _pin.dispose();
     _brandColor.dispose();
     super.dispose();
@@ -220,7 +236,7 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
               city: _city.text,
               tagline: _tagline.text,
               address: _address.text,
-              currencyCode: _currency.text,
+              currencyCode: _currencyCode,
               timezone: _timezone.text,
               language: _language,
               preferencesJson: _preferencesWithBusinessConfig(),
@@ -312,9 +328,17 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
     final preferences = decoded is Map<String, dynamic>
         ? Map<String, dynamic>.from(decoded)
         : <String, dynamic>{};
+    preferences['businessType'] = _businessType;
     preferences['customBusinessConfig'] = _businessConfig.toJson(
       businessTitle: _name.text,
     );
+    preferences['showProTools'] = ref.read(proModeProvider);
+    final qrValue = _paymentQr.text.trim();
+    if (qrValue.isEmpty) {
+      preferences.remove('paymentQrValue');
+    } else {
+      preferences['paymentQrValue'] = qrValue;
+    }
     return jsonEncode(preferences);
   }
 
@@ -364,7 +388,6 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                               key: const Key('business-name'),
                               controller: _name,
                               maxLength: 160,
-                              onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
                                 labelText: _ur ? 'دکان کا نام' : 'Shop name',
                               ),
@@ -380,7 +403,6 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                             width: width,
                             child: TextFormField(
                               controller: _nameUrdu,
-                              onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
                                 labelText: _ur
                                     ? 'اردو نام · اختیاری'
@@ -402,7 +424,6 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                             child: TextFormField(
                               controller: _phone,
                               keyboardType: TextInputType.phone,
-                              onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
                                 labelText: _ur ? 'فون نمبر' : 'Phone',
                               ),
@@ -412,7 +433,6 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                             width: width,
                             child: TextFormField(
                               controller: _city,
-                              onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
                                 labelText: _ur ? 'شہر' : 'City',
                               ),
@@ -434,6 +454,10 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                                 const DropdownMenuItem(
                                   value: 'ur',
                                   child: Text('اردو'),
+                                ),
+                                const DropdownMenuItem(
+                                  value: 'hi',
+                                  child: Text('हिन्दी'),
                                 ),
                               ],
                               onChanged: (value) {
@@ -461,6 +485,71 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                 ),
                 const SizedBox(height: 16),
                 BusinessSetupCard(
+                  title: _ur ? 'کاروبار کی قسم' : 'Business Type',
+                  icon: Icons.auto_awesome_outlined,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        key: const Key('settings-business-type'),
+                        initialValue: _businessType,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: _ur ? 'کاروبار کی قسم' : 'Business type',
+                        ),
+                        items: [
+                          for (final preset in businessTypePresets)
+                            DropdownMenuItem(
+                              value: preset.key,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    preset.icon,
+                                    size: 20,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      preset.label(_ur),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _businessType = value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final unit in businessTypeFor(
+                            _businessType,
+                          ).units)
+                            Chip(label: Text(unit)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _ur
+                            ? 'محفوظ کریں تو آئیکن اور پیمانے اس قسم کے مطابق ہو جائیں گے۔'
+                            : 'Save to apply this type\'s icons and default units.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                BusinessSetupCard(
                   title: _ur
                       ? 'لوگو، مہر اور رنگ'
                       : 'Live Logo, Official Stamp & Theme',
@@ -468,14 +557,22 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      BusinessBrandingPreview(
-                        name: _name.text,
-                        city: _city.text,
-                        phone: _phone.text,
-                        color: previewColor,
-                        isUrdu: _ur,
-                        logoData: _logo,
-                        stampData: _stamp,
+                      AnimatedBuilder(
+                        animation: Listenable.merge([
+                          _name,
+                          _nameUrdu,
+                          _city,
+                          _phone,
+                        ]),
+                        builder: (context, _) => BusinessBrandingPreview(
+                          name: _name.text,
+                          city: _city.text,
+                          phone: _phone.text,
+                          color: previewColor,
+                          isUrdu: _ur,
+                          logoData: _logo,
+                          stampData: _stamp,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -560,22 +657,12 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      TextFormField(
-                        key: const Key('business-currency'),
-                        controller: _currency,
-                        maxLength: 3,
-                        decoration: InputDecoration(
-                          labelText: _ur
-                              ? 'قیمتوں کی کرنسی'
-                              : 'Currency for prices',
-                        ),
-                        validator: (value) =>
-                            value != null &&
-                                RegExp(r'^[A-Za-z]{3}$').hasMatch(value.trim())
-                            ? null
-                            : _ur
-                            ? 'تین حرفی کوڈ درج کریں۔'
-                            : 'Use a 3-letter code.',
+                      CurrencySelector(
+                        fieldKey: const Key('business-currency'),
+                        value: _currencyCode,
+                        label: _ur ? 'قیمتوں کی کرنسی' : 'Currency for prices',
+                        onChanged: (value) =>
+                            setState(() => _currencyCode = value),
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
@@ -683,6 +770,75 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                BusinessSetupCard(
+                  title: _ur
+                      ? 'ادائیگی کا کیو آر / راسٹ'
+                      : 'Payment QR / RAAST / Till ID',
+                  icon: Icons.qr_code_2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        key: const Key('settings-payment-qr'),
+                        controller: _paymentQr,
+                        maxLength: 300,
+                        decoration: InputDecoration(
+                          labelText: _ur
+                              ? 'راسٹ آئی ڈی، ٹل آئی ڈی یا جاز کیش نمبر'
+                              : 'RAAST ID, till ID or JazzCash / EasyPaisa number',
+                          helperText: _ur
+                              ? 'یہ کیو آر پوس کاؤنٹر اور بلوں پر دکھائی دے گا۔'
+                              : 'This QR prints on bills and shows on the POS counter.',
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      if (_paymentQr.text.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Row(
+                            children: [
+                              PaymentQrView(
+                                data: _paymentQr.text.trim(),
+                                size: 84,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  _ur
+                                      ? 'یہ ادائیگی کا کیو آر ہے۔ اسکین کر کے دیکھیں۔'
+                                      : 'This is the payment QR. Scan it to test.',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  key: const Key('settings-pro-tools'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    _ur
+                        ? 'تمام پرو ٹولز دکھائیں (سپلائر، خریداری، آڈٹ لاگ)'
+                        : 'Show All Pro Tools (Suppliers, Purchases, Audit Log)',
+                  ),
+                  subtitle: Text(
+                    _ur
+                        ? 'بند ہونے پر صرف 6 روزمرہ اسکرینیں دکھیں گی۔'
+                        : 'Off shows only the 6 everyday screens.',
+                  ),
+                  value: ref.watch(proModeProvider),
+                  onChanged: (value) async {
+                    ref.read(proModeProvider.notifier).set(value);
+                    await ref
+                        .read(businessProfileRepositoryProvider)
+                        .setShowProTools(widget.profile.id, value);
+                  },
+                ),
                 const SizedBox(height: 20),
                 FilledButton.icon(
                   key: const Key('business-profile-save'),
@@ -697,6 +853,8 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
                     _ur ? 'کاروباری پروفائل محفوظ کریں' : 'Save shop details',
                   ),
                 ),
+                const SizedBox(height: 24),
+                _OwnerAuditSection(isUrdu: _ur),
                 const SizedBox(height: 24),
                 _RecentActivitySection(isUrdu: _ur),
                 const SizedBox(height: 24),
@@ -743,6 +901,95 @@ class _BusinessProfileFormState extends ConsumerState<_BusinessProfileForm> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Tamper-evident log of every discount, void and return.
+class _OwnerAuditSection extends ConsumerWidget {
+  const _OwnerAuditSection({required this.isUrdu});
+
+  final bool isUrdu;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final events = ref.watch(ownerAuditLogProvider);
+    IconData iconFor(String action) => switch (action) {
+      'discount' => Icons.percent,
+      'void' => Icons.delete_outline,
+      'return' => Icons.assignment_return_outlined,
+      _ => Icons.shield_outlined,
+    };
+    String labelFor(String action) => switch (action) {
+      'discount' => isUrdu ? 'رعایت دی گئی' : 'Discount given',
+      'void' => isUrdu ? 'بل منسوخ کیا گیا' : 'Bill voided',
+      'return' => isUrdu ? 'واپسی درج ہوئی' : 'Return posted',
+      _ => isUrdu ? 'مالک کی سرگرمی' : 'Owner activity',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          isUrdu ? 'مالک سرگرمی آڈٹ لاگ' : 'Owner Activity Audit Log',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          isUrdu
+              ? 'ہر رعایت، منسوخی اور واپسی خفیہ مہر کے ساتھ محفوظ ہوتی ہے۔'
+              : 'Every discount, void and return is sealed and logged here.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: events.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(20),
+              child: LinearProgressIndicator(),
+            ),
+            error: (error, _) => Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(AppStrings.of(context).errorMessage(error)),
+            ),
+            data: (rows) => rows.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      isUrdu
+                          ? 'ابھی کوئی مالک سرگرمی نہیں۔'
+                          : 'No owner activity yet.',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final event in rows.take(20))
+                        ListTile(
+                          dense: true,
+                          leading: Icon(
+                            iconFor(event.action),
+                            color: event.action == 'discount'
+                                ? const Color(0xffF59E0B)
+                                : const Color(0xffEF4444),
+                          ),
+                          title: Text('${labelFor(event.action)} · ${event.entityId}'),
+                          subtitle: Text(
+                            [
+                              _activityDate(event.occurredAt),
+                              if (event.reason?.trim().isNotEmpty == true)
+                                event.reason!.trim(),
+                            ].join(' · '),
+                          ),
+                          trailing: const Tooltip(
+                            message: 'Sealed',
+                            child: Icon(Icons.verified_user, size: 16),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -939,13 +1186,17 @@ class _BackupDataSafetySectionState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(_ur ? 'بیک اپ کے پاس ورڈ کا تعین کریں' : 'Set Vault Backup Password'),
+        title: Text(
+          _ur ? 'بیک اپ کے پاس ورڈ کا تعین کریں' : 'Set Vault Backup Password',
+        ),
         content: TextField(
           controller: passwordController,
           obscureText: true,
           decoration: InputDecoration(
             labelText: _ur ? 'پاس ورڈ' : 'Password',
-            hintText: _ur ? 'کم از کم 8 حروف کا سخت پاس ورڈ' : 'At least 8 characters',
+            hintText: _ur
+                ? 'کم از کم 8 حروف کا سخت پاس ورڈ'
+                : 'At least 8 characters',
           ),
         ),
         actions: [
@@ -981,19 +1232,25 @@ class _BackupDataSafetySectionState
           final saved = await _saveBackupToLocation(vaultPath);
           if (saved && mounted) {
             _message(
-              _ur ? 'انکرپٹڈ بیک-ap محفوظ ہو گیا۔' : 'Encrypted backup saved successfully.',
+              _ur
+                  ? 'انکرپٹڈ بیک-ap محفوظ ہو گیا۔'
+                  : 'Encrypted backup saved successfully.',
             );
           }
         } else if (result.status == ShareResultStatus.success && mounted) {
           _message(
-            _ur ? 'انکرپٹڈ بیک-ap شیئر ہو گیا۔' : 'Encrypted backup shared successfully.',
+            _ur
+                ? 'انکرپٹڈ بیک-ap شیئر ہو گیا۔'
+                : 'Encrypted backup shared successfully.',
           );
         }
       } on UnimplementedError {
         final saved = await _saveBackupToLocation(vaultPath);
         if (saved && mounted) {
           _message(
-            _ur ? 'انکرپٹڈ بیک-ap محفوظ ہو گیا۔' : 'Encrypted backup saved successfully.',
+            _ur
+                ? 'انکرپٹڈ بیک-ap محفوظ ہو گیا۔'
+                : 'Encrypted backup saved successfully.',
           );
         }
       } finally {
@@ -1016,14 +1273,14 @@ class _BackupDataSafetySectionState
   Future<bool> _saveBackupToLocation(String backupPath) async {
     final location = await getSaveLocation(
       acceptedTypeGroups: const [
-        XTypeGroup(label: 'Karobar360 backup', extensions: ['k360backup']),
+        XTypeGroup(label: 'Karobar360 vault', extensions: ['k360vault']),
       ],
-      suggestedName: 'karobar360.k360backup',
+      suggestedName: 'karobar360.k360vault',
     );
     if (location == null) return false;
-    final targetPath = location.path.toLowerCase().endsWith('.k360backup')
+    final targetPath = location.path.toLowerCase().endsWith('.k360vault')
         ? location.path
-        : '${location.path}.k360backup';
+        : '${location.path}.k360vault';
     await XFile(backupPath).saveTo(targetPath);
     return true;
   }
@@ -1040,7 +1297,9 @@ class _BackupDataSafetySectionState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(_ur ? 'انکرپٹڈ بیک-ap بحال کریں' : 'Restore Encrypted Backup'),
+        title: Text(
+          _ur ? 'انکرپٹڈ بیک-ap بحال کریں' : 'Restore Encrypted Backup',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1053,8 +1312,13 @@ class _BackupDataSafetySectionState
             ),
             const SizedBox(height: 12),
             Text(
-              _ur ? 'موجودہ کاروباری ڈیٹا اس بیک-ap کے ڈیٹا سے بدل جائے گا۔' : 'Current business data will be replaced by the vault backup.',
-              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              _ur
+                  ? 'موجودہ کاروباری ڈیٹا اس بیک-ap کے ڈیٹا سے بدل جائے گا۔'
+                  : 'Current business data will be replaced by the vault backup.',
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -1077,20 +1341,27 @@ class _BackupDataSafetySectionState
     setState(() => _busy = true);
     final service = LocalBackupService(ref.read(localDatabaseProvider));
     try {
-      await service.restoreEncryptedBackup(selected.path, passwordController.text);
+      await service.restoreEncryptedBackup(
+        selected.path,
+        passwordController.text,
+      );
       ref.invalidate(localDatabaseProvider);
       await _refreshLastBackup();
       _checkIntegrity();
       if (mounted) {
         _message(
-          _ur ? 'انکرپٹڈ بیک-ap کامیابی سے بحال ہو گیا۔' : 'Encrypted backup restored successfully.',
+          _ur
+              ? 'انکرپٹڈ بیک-ap کامیابی سے بحال ہو گیا۔'
+              : 'Encrypted backup restored successfully.',
         );
       }
     } catch (error) {
       ref.invalidate(localDatabaseProvider);
       if (mounted) {
         _message(
-          _ur ? 'انکرپٹڈ بیک-ap بحال نہیں ہو سکا۔' : 'Could not restore the encrypted backup. Check that the selected file and password are valid.',
+          _ur
+              ? 'انکرپٹڈ بیک-ap بحال نہیں ہو سکا۔'
+              : 'Could not restore the encrypted backup. Check that the selected file and password are valid.',
         );
       }
     } finally {
@@ -1116,21 +1387,57 @@ class _BackupDataSafetySectionState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              _ur ? 'بیک اپ اور ڈیٹا کی حفاظت' : 'Backup & Data Safety',
-              style: Theme.of(context).textTheme.titleLarge,
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  _ur
+                      ? '100 سالہ والٹ بیک اپ اور بحالی'
+                      : '100-Year Vault Backup & Restore',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (_lastBackup == null
+                            ? const Color(0xffEF4444)
+                            : const Color(0xff10B981))
+                        .withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: (_lastBackup == null
+                              ? const Color(0xffEF4444)
+                              : const Color(0xff10B981))
+                          .withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Text(
+                    _lastBackupError ??
+                        (_lastBackup == null
+                            ? (_ur ? 'آخری بیک اپ: نہیں' : 'Last Backup: never')
+                            : '${_ur ? 'آخری بیک اپ' : 'Last Backup'}: '
+                                  '${_formattedTime(context, _lastBackup!)}'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             Text(
-              _ur ? 'آخری بیک اپ کا وقت' : 'Last Backup Time',
-              style: Theme.of(context).textTheme.titleSmall,
+              _ur
+                  ? 'پاس ورڈ سے محفوظ AES-256 والٹ فائل بنائیں۔ اسی فائل سے فون بدلنے پر سب کچھ بحال ہو جاتا ہے۔'
+                  : 'Create one password-protected AES-256 vault file. Restore the whole shop on a new phone from the same file.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            Text(
-              _lastBackupError ??
-                  (_lastBackup == null
-                      ? (_ur ? 'ابھی تک کوئی بیک اپ نہیں' : 'No backup yet')
-                      : _formattedTime(context, _lastBackup!)),
-            ),
+            const SizedBox(height: 10),
             const SizedBox(height: 8),
             if (_integrityStatus != null) ...[
               Row(
@@ -1162,11 +1469,11 @@ class _BackupDataSafetySectionState
                             Text(
                               _ur
                                   ? (_integrityStatus == 'verified'
-                                      ? 'توثیق شدہ ($_integrityValid / $_integrityTotal)'
-                                      : 'تغییر یافتہ ($_integrityValid / $_integrityTotal)')
+                                        ? 'توثیق شدہ ($_integrityValid / $_integrityTotal)'
+                                        : 'تغییر یافتہ ($_integrityValid / $_integrityTotal)')
                                   : (_integrityStatus == 'verified'
-                                      ? 'Verified ($_integrityValid / $_integrityTotal)'
-                                      : 'Tampered ($_integrityValid / $_integrityTotal)'),
+                                        ? 'Verified ($_integrityValid / $_integrityTotal)'
+                                        : 'Tampered ($_integrityValid / $_integrityTotal)'),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: _integrityStatus == 'verified'

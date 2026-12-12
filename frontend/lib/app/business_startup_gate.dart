@@ -91,8 +91,8 @@ class BusinessStartupGate extends ConsumerWidget {
                 profile: profile,
                 isUrdu: isUrdu,
                 onToggleLanguage: onToggleLanguage,
-                onVerified: () => _verifiedProfiles.add(profile.id),
-                verified: _verifiedProfiles.contains(profile.id),
+                onVerified: () => markBusinessVerified(profile.id),
+                verified: isBusinessVerified(profile.id),
                 child: workspaceBuilder(profile),
               );
             }
@@ -103,6 +103,14 @@ class BusinessStartupGate extends ConsumerWidget {
 }
 
 final Set<String> _verifiedProfiles = <String>{};
+
+/// Marks a workspace as unlocked for this app session. Registration calls this
+/// so a new shop opens on the dashboard and never shows the PIN screen again.
+void markBusinessVerified(String profileId) => _verifiedProfiles.add(profileId);
+
+bool isBusinessVerified(String profileId) =>
+    _verifiedProfiles.contains(profileId) ||
+    BusinessProfileRepository.isSessionUnlocked(profileId);
 
 class _BusinessPinScreen extends ConsumerStatefulWidget {
   const _BusinessPinScreen({

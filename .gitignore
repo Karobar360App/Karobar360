@@ -43,6 +43,7 @@
 **/*.sqlite3
 **/*.dump
 **/*.backup
+**/*.k360vault
 **/business-data/
 **/private-data/
 **/backups/

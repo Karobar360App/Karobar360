@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/security/app_lock_service.dart';
 import '../../features/account_codes.dart';
 import '../../features/products/product_repository.dart';
 import '../../features/products/products_page.dart';
@@ -9,9 +8,9 @@ import '../../features/suppliers/supplier_repository.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
+import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/smart_product_icon.dart';
 import '../../shared/widgets/payment_due_date_picker.dart';
-import '../settings/business_profile_repository.dart';
 import 'purchase_repository.dart';
 
 class PurchasesPage extends ConsumerStatefulWidget {
@@ -50,44 +49,20 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Card(
-            color: Theme.of(context).colorScheme.tertiaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                ur
-                    ? 'خریداری مقامی طور پر محفوظ ہے'
-                    : 'Purchases are saved on this device',
+          PageHeader(
+            title: title,
+            subtitle: ur
+                ? 'خریداری اس آلے میں محفوظ رہتی ہے۔'
+                : 'Purchases are saved on this device.',
+            action: FilledButton.icon(
+              onPressed: () => _newReceipt(
+                context,
+                suppliers.value ?? const [],
+                products.value ?? const [],
               ),
+              icon: const Icon(Icons.add),
+              label: Text(ur ? '+ نئی خریداری' : '+ New Purchase'),
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.headlineSmall),
-              FilledButton.icon(
-                onPressed: () => _newOrder(
-                  context,
-                  suppliers.value ?? const [],
-                  products.value ?? const [],
-                ),
-                icon: const Icon(Icons.playlist_add),
-                label: Text(ur ? 'آرڈر بنائیں' : 'New order'),
-              ),
-              FilledButton.icon(
-                onPressed: () => _newReceipt(
-                  context,
-                  suppliers.value ?? const [],
-                  products.value ?? const [],
-                ),
-                icon: const Icon(Icons.add),
-                label: Text(ur ? 'رسید درج کریں' : 'Record receipt'),
-              ),
-            ],
           ),
           const SizedBox(height: 16),
           TextField(
@@ -102,6 +77,27 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
             ),
           ),
           const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ur ? 'کھلے خریداری آرڈر' : 'Open purchase orders',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _newOrder(
+                  context,
+                  suppliers.value ?? const [],
+                  products.value ?? const [],
+                ),
+                icon: const Icon(Icons.playlist_add),
+                label: Text(ur ? 'نیا آرڈر' : 'New order'),
+              ),
+            ],
+          ),
           SizedBox(
             height: 104,
             child: StreamBuilder<List<PurchaseOrder>>(
@@ -250,18 +246,6 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
     PurchaseReceipt receipt,
   ) async {
     try {
-      final profile = await ref.read(activeBusinessProfileProvider.future);
-      if (!context.mounted) return;
-      if (profile == null) {
-        throw StateError('No active business profile found.');
-      }
-      final authorized = await AppLockService.authorize(
-        context,
-        repository: ref.read(businessProfileRepositoryProvider),
-        profile: profile,
-        isUrdu: ur,
-      );
-      if (!authorized || !context.mounted) return;
       await ref
           .read(purchaseRepositoryProvider)
           .reverseReceipt(
@@ -660,7 +644,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
 
           return AlertDialog(
             title: Text(
-              ur ? 'خریداری درج کریں' : 'Purchase Entry / خریداری درج کریں',
+              ur ? 'خریداری درج کریں' : 'Purchase Entry',
             ),
             content: SizedBox(
               width: 640,
@@ -699,7 +683,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                       decoration: InputDecoration(
                         labelText: ur
                             ? 'آئٹم تلاش کریں'
-                            : 'Search item / آئٹم تلاش کریں',
+                            : 'Search item',
                         prefixIcon: const Icon(Icons.search),
                       ),
                       onChanged: (value) =>
@@ -707,7 +691,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      ur ? 'آئٹم شامل کریں' : 'Add Item / آئٹم شامل کریں',
+                      ur ? 'آئٹم شامل کریں' : 'Add Item',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -762,7 +746,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                       ),
                     const SizedBox(height: 16),
                     Text(
-                      ur ? 'ٹوکری' : 'Cart / ٹوکری',
+                      ur ? 'ٹوکری' : 'Cart',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -807,7 +791,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                       decoration: InputDecoration(
                         labelText: ur
                             ? 'کرایہ / لوڈنگ (روپے)'
-                            : 'Freight / کرایہ (Rs.)',
+                            : 'Freight (Rs.)',
                       ),
                       onChanged: (_) => setDialogState(() {}),
                     ),
@@ -820,7 +804,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                       decoration: InputDecoration(
                         labelText: ur
                             ? 'رعایت (روپے)'
-                            : 'Discount / رعایت (Rs.)',
+                            : 'Discount (Rs.)',
                       ),
                       onChanged: (_) => setDialogState(() {}),
                     ),
@@ -833,7 +817,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                       decoration: InputDecoration(
                         labelText: ur
                             ? 'ابھی ادا شدہ رقم (روپے)'
-                            : 'Paid Now / ابھی ادا شدہ رقم (Rs.)',
+                            : 'Paid Now (Rs.)',
                       ),
                       onChanged: (_) => setDialogState(() {}),
                     ),
@@ -852,7 +836,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              '${ur ? 'باقی ادائیگی' : 'Remaining to Pay / باقی ادائیگی'}: ${_money(remainingPaisa, ur)}',
+                              '${ur ? 'باقی ادائیگی' : 'Remaining to Pay'}: ${_money(remainingPaisa, ur)}',
                               style: TextStyle(
                                 color: remainingPaisa > 0
                                     ? const Color(0xffb71c1c)
@@ -889,7 +873,7 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
                 child: Text(
                   ur
                       ? 'خریداری محفوظ کریں'
-                      : 'Save Purchase / خریداری محفوظ کریں',
+                      : 'Save Purchase',
                 ),
               ),
             ],
@@ -1092,18 +1076,6 @@ class _PurchasesPageState extends ConsumerState<PurchasesPage> {
     final quantityMicros = parseScaled(quantity.text, scaleDigits: 6);
     if (quantityMicros == null || quantityMicros <= 0) return;
     try {
-      final profile = await ref.read(activeBusinessProfileProvider.future);
-      if (!context.mounted) return;
-      if (profile == null) {
-        throw StateError('No active business profile found.');
-      }
-      final authorized = await AppLockService.authorize(
-        context,
-        repository: ref.read(businessProfileRepositoryProvider),
-        profile: profile,
-        isUrdu: ur,
-      );
-      if (!authorized || !context.mounted) return;
       await ref
           .read(purchaseRepositoryProvider)
           .postPurchaseReturn(
@@ -1203,7 +1175,7 @@ class InventoryPage extends ConsumerWidget {
                             if (!row.product.isService) ...[
                               const SizedBox(height: 16),
                               Text(
-                                '${isUrdu ? 'آج کی فروخت' : 'Sold Today'}: ${_quantity(row.soldTodayMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'باقی اسٹاک' : 'Remaining Stock / باقی اسٹاک'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}',
+                                '${isUrdu ? 'آج کی فروخت' : 'Sold Today'}: ${_quantity(row.soldTodayMicros)} ${row.product.baseUnit}  ·  ${isUrdu ? 'باقی اسٹاک' : 'Remaining Stock'}: ${_quantity(row.quantityMicros)} ${row.product.baseUnit}',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   color: isOut || isLow
@@ -1223,10 +1195,10 @@ class InventoryPage extends ConsumerWidget {
                           ),
                           label: Text(
                             isOut
-                                ? (isUrdu ? 'ختم اسٹاک' : 'OUT OF STOCK / ختم')
+                                ? (isUrdu ? 'ختم اسٹاک' : 'OUT OF STOCK')
                                 : (isUrdu
                                       ? 'ختم ہونے والا'
-                                      : 'LOW STOCK / ختم ہونے والا'),
+                                      : 'LOW STOCK'),
                           ),
                           visualDensity: VisualDensity.compact,
                         ),
@@ -1249,7 +1221,7 @@ class InventoryPage extends ConsumerWidget {
                             label: Text(
                               isUrdu
                                   ? 'نیا مال شامل کریں +'
-                                  : '+ Restock / نیا مال شامل کریں',
+                                  : '+ Restock',
                             ),
                           ),
                         ),
@@ -1374,40 +1346,6 @@ class InventoryPage extends ConsumerWidget {
   }
 }
 
-class StockAndProductsPage extends StatelessWidget {
-  const StockAndProductsPage({
-    required this.isUrdu,
-    this.lowStockOnly = false,
-    super.key,
-  });
-  final bool isUrdu;
-  final bool lowStockOnly;
-  @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
-    initialIndex: 1,
-    child: Column(
-      children: [
-        TabBar(
-          tabs: [
-            Tab(text: isUrdu ? 'اسٹاک' : 'Stock'),
-            Tab(text: isUrdu ? 'مصنوعات' : 'Products'),
-            Tab(text: isUrdu ? 'خریداری' : 'Purchases'),
-          ],
-        ),
-        Expanded(
-          child: TabBarView(
-            children: [
-              InventoryPage(isUrdu: isUrdu),
-              ProductsPage(isUrdu: isUrdu, lowStockOnly: lowStockOnly),
-              PurchasesPage(isUrdu: isUrdu),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
 
 String _money(int paisa, [bool isUrdu = false]) =>
     '${isUrdu ? 'روپے' : 'PKR'} ${(paisa ~/ 100)}.${(paisa % 100).abs().toString().padLeft(2, '0')}';

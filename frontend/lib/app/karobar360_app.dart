@@ -19,22 +19,24 @@ class Karobar360App extends ConsumerWidget {
     final strings = AppStrings(locale);
     final activeProfile = ref.watch(activeBusinessProfileProvider).value;
     final brandColor = activeProfile == null
-        ? AppTheme.light.colorScheme.primary
+        ? AppTheme.emerald
         : businessBrandColor(activeProfile);
 
     return MaterialApp(
       title: strings.appName,
       debugShowCheckedModeBanner: false,
       locale: locale,
-      supportedLocales: const [Locale('en'), Locale('ur')],
+      supportedLocales: const [Locale('en'), Locale('ur'), Locale('hi')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: AppTheme.light.copyWith(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: brandColor,
-          brightness: Brightness.light,
-          surface: AppTheme.light.scaffoldBackgroundColor,
+      theme: AppTheme.dark.copyWith(
+        colorScheme: AppTheme.scheme.copyWith(
+          primary: brandColor,
+          surface: AppTheme.slate,
+          surfaceContainerHighest: AppTheme.slateSunken,
         ),
       ),
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.dark,
       home: BusinessStartupGate(
         isUrdu: locale.languageCode == 'ur',
         onToggleLanguage: () => ref.read(localeProvider.notifier).toggle(),

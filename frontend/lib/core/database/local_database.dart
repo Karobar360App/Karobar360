@@ -78,12 +78,20 @@ class Products extends Table {
   TextColumn get customFieldsJson => text().withDefault(const Constant('{}'))();
   IntColumn get purchasePricePaisa => integer()();
   IntColumn get sellingPricePaisa => integer()();
+  /// Optional wholesale rate per base unit for Holsale / carton buyers.
+  IntColumn get wholesalePricePaisa => integer().nullable()();
+  /// Base units inside one full pack or carton. 0 disables pack selling.
+  IntColumn get packSizeMicros => integer().withDefault(const Constant(0))();
   IntColumn get minimumSellingPricePaisa => integer().nullable()();
   TextColumn get baseUnit => text().withLength(min: 1, max: 40)();
   IntColumn get openingStockMicros =>
       integer().withDefault(const Constant(0))();
   IntColumn get minimumStockMicros =>
       integer().withDefault(const Constant(0))();
+  /// Optional shelf life for Kiryana, pharmacy and electronics batches.
+  DateTimeColumn get expiryDate => dateTime().nullable()();
+  /// Optional serial number / IMEI for serial-tracked items.
+  TextColumn get serialOrImei => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -416,6 +424,8 @@ class SalesOrderItems extends Table {
   IntColumn get minimumPricePaisa => integer().nullable()();
   TextColumn get customTag => text().nullable()();
   TextColumn get customFieldsJson => text().withDefault(const Constant('{}'))();
+  /// Serial number / IMEI captured on this sale line.
+  TextColumn get serialOrImei => text().nullable()();
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -478,6 +488,8 @@ class SalesInvoiceItems extends Table {
   IntColumn get costSnapshotPaisa => integer()();
   TextColumn get customTag => text().nullable()();
   TextColumn get customFieldsJson => text().withDefault(const Constant('{}'))();
+  /// Serial number / IMEI copied from the delivered sale line.
+  TextColumn get serialOrImei => text().nullable()();
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -647,7 +659,7 @@ class LocalDatabase extends _$LocalDatabase {
       );
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -820,20 +832,37 @@ class LocalDatabase extends _$LocalDatabase {
         );
       }
       if (from < 9) {
-        await m.addColumn(products, products.iconName);
+        await _addColumnIfMissing(m, products, products.iconName);
       }
       if (from < 10) {
-        await m.addColumn(salesInvoices, salesInvoices.dueDate);
-        await m.addColumn(purchaseReceipts, purchaseReceipts.dueDate);
+        await _addColumnIfMissing(m, salesInvoices, salesInvoices.dueDate);
+        await _addColumnIfMissing(
+          m,
+          purchaseReceipts,
+          purchaseReceipts.dueDate,
+        );
       }
       if (from < 11) {
-        await m.addColumn(products, products.isService);
-        await m.addColumn(products, products.customTag);
-        await m.addColumn(products, products.customFieldsJson);
-        await m.addColumn(salesOrderItems, salesOrderItems.customTag);
-        await m.addColumn(salesOrderItems, salesOrderItems.customFieldsJson);
-        await m.addColumn(salesInvoiceItems, salesInvoiceItems.customTag);
-        await m.addColumn(
+        await _addColumnIfMissing(m, products, products.isService);
+        await _addColumnIfMissing(m, products, products.customTag);
+        await _addColumnIfMissing(m, products, products.customFieldsJson);
+        await _addColumnIfMissing(
+          m,
+          salesOrderItems,
+          salesOrderItems.customTag,
+        );
+        await _addColumnIfMissing(
+          m,
+          salesOrderItems,
+          salesOrderItems.customFieldsJson,
+        );
+        await _addColumnIfMissing(
+          m,
+          salesInvoiceItems,
+          salesInvoiceItems.customTag,
+        );
+        await _addColumnIfMissing(
+          m,
           salesInvoiceItems,
           salesInvoiceItems.customFieldsJson,
         );
@@ -850,13 +879,59 @@ class LocalDatabase extends _$LocalDatabase {
         );
         await _createInventoryIndexes();
       }
+      if (from < 14) {
+        await _createInventoryIndexes();
+      }
+      if (from < 15) {
+        await _addColumnIfMissing(m, products, products.expiryDate);
+        await _addColumnIfMissing(m, products, products.serialOrImei);
+        await _addColumnIfMissing(
+          m,
+          salesOrderItems,
+          salesOrderItems.serialOrImei,
+        );
+        await _addColumnIfMissing(
+          m,
+          salesInvoiceItems,
+          salesInvoiceItems.serialOrImei,
+        );
+      }
+      if (from < 16) {
+        await _addColumnIfMissing(
+          m,
+          products,
+          products.wholesalePricePaisa,
+        );
+        await _addColumnIfMissing(m, products, products.packSizeMicros);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA journal_mode = WAL');
       await customStatement('PRAGMA synchronous = FULL');
+      // 10M+ row workspaces: keep the page cache warm, map the file and use
+      // memory for temporary B-trees so list and report queries stay fast.
+      await customStatement('PRAGMA cache_size = -32000');
+      await customStatement('PRAGMA temp_store = MEMORY');
+      await customStatement('PRAGMA mmap_size = 268435456');
+      await customStatement('PRAGMA busy_timeout = 5000');
     },
   );
+
+  /// Adds a column only when the table does not have it yet. Legacy profile
+  /// databases can already contain newer columns, and a duplicate `ALTER`
+  /// would break the upgrade.
+  Future<void> _addColumnIfMissing<T extends Object>(
+    Migrator m,
+    TableInfo<Table, T> table,
+    GeneratedColumn<T> column,
+  ) async {
+    final rows = await customSelect(
+      'PRAGMA table_info(${table.actualTableName})',
+    ).get();
+    if (rows.any((row) => row.read<String>('name') == column.name)) return;
+    await m.addColumn(table, column);
+  }
 
   /// Catalog indexes keep 5,000+ SKU name/code/category/brand searches and
   /// per-product stock aggregates fast on existing local databases.
@@ -884,6 +959,7 @@ class LocalDatabase extends _$LocalDatabase {
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_stock_movements_product_occurred ON stock_movements (product_id, occurred_at)',
     );
+
     /// Composite indexes keep lookups across 10,000,000+ records (50+ years of
     /// invoices, receipts, customers, suppliers and ledger entries) under 50ms:
     /// sale invoices by customer/date/number, purchase receipts by
@@ -911,10 +987,68 @@ class LocalDatabase extends _$LocalDatabase {
       'CREATE INDEX IF NOT EXISTS idx_financial_entries_occurred_at ON financial_entries (occurred_at)',
     );
     await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_invoices_invoiced_at_id '
+      'ON sales_invoices (invoiced_at, id)',
+    );
+    await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_customers_created_at ON customers (created_at)',
     );
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_suppliers_created_at ON suppliers (created_at)',
+    );
+
+    /// Each SQLite file holds exactly one business workspace, so the business
+    /// scope is the file itself and every list index leads with the owner or
+    /// activity column instead of a repeated business_id. The indexes below
+    /// cover `(customer, date)`, `(party, date)` and `(active, created)` reads
+    /// used by list pages, khata views and reminder queries on 10M+ rows.
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_invoices_customer_invoiced_at '
+      'ON sales_invoices (customer_id, invoiced_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_orders_customer_ordered_at '
+      'ON sales_orders (customer_id, ordered_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_customer_ledger_customer_occurred_at '
+      'ON customer_ledger_entries (customer_id, occurred_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_customer_ledger_occurred_at '
+      'ON customer_ledger_entries (occurred_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_financial_entries_party_occurred_at '
+      'ON financial_entries (party_id, occurred_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_financial_entries_kind_occurred_at '
+      'ON financial_entries (kind, occurred_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_purchase_receipts_supplier_received_at '
+      'ON purchase_receipts (supplier_id, received_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_customers_active_created_at '
+      'ON customers (is_active, created_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_products_active_created_at '
+      'ON products (is_active, created_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_suppliers_active_created_at '
+      'ON suppliers (is_active, created_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sales_invoice_items_invoice '
+      'ON sales_invoice_items (invoice_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_payment_allocations_entry '
+      'ON payment_allocations (entry_id)',
     );
   }
 
@@ -924,8 +1058,7 @@ class LocalDatabase extends _$LocalDatabase {
   /// mismatch, which the Settings & Security screen surfaces as a tamper
   /// alert. Authorized edits made through the app recompute their seal and
   /// never appear here.
-  Future<({int total, int valid, List<String> mismatched})>
-      verifyTamperSeals({
+  Future<({int total, int valid, List<String> mismatched})> verifyTamperSeals({
     required String deviceSigningSecret,
   }) async {
     final mismatched = <String>[];
@@ -985,6 +1118,10 @@ class LocalDatabase extends _$LocalDatabase {
       }
     }
 
-    return (total: total, valid: total - mismatched.length, mismatched: mismatched);
+    return (
+      total: total,
+      valid: total - mismatched.length,
+      mismatched: mismatched,
+    );
   }
 }

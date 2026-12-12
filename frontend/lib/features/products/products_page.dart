@@ -1,16 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/business/business_type.dart';
+import '../../core/search/phonetic.dart';
 import '../../core/business/custom_business_config.dart';
 import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/config/currency.dart';
+import '../../core/security/access_mode.dart';
+import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/smart_product_icon.dart';
 import '../purchases/purchase_repository.dart';
 import '../settings/business_profile_repository.dart';
+import 'low_stock_order.dart';
 import 'product_repository.dart';
+import 'stock_insights.dart';
 
 enum _StockFilter { all, low, out }
 
@@ -53,14 +62,8 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   Widget build(BuildContext context) {
     final products = ref.watch(productsProvider);
     final inventory = ref.watch(inventorySummaryProvider);
-    final query = _searchController.text.trim().toLowerCase();
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _editProduct(context),
-        icon: const Icon(Icons.add),
-        label: Text(t('Add product', 'نئی چیز شامل کریں')),
-      ),
       body: products.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stack) => Center(
@@ -78,10 +81,10 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
           int remainingOf(ProductRecord record) =>
               healthById[record.product.id]?.quantityMicros ??
               record.product.openingStockMicros;
-          bool matchesQuery(ProductRecord record) {
+          bool matchesQuery(ProductRecord record, String query) {
             if (query.isEmpty) return true;
             final product = record.product;
-            return [
+            return phoneticMatchesAny([
               product.name,
               product.sku,
               product.barcode ?? '',
@@ -89,7 +92,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               product.category ?? '',
               product.description ?? '',
               product.customTag ?? '',
-            ].any((value) => value.toLowerCase().contains(query));
+            ], query);
           }
 
           bool matchesStockFilter(ProductRecord record) {
@@ -124,36 +127,59 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                     !record.product.isService && remainingOf(record) <= 0,
               )
               .length;
-          final visible = baseVisible
-              .where(
-                (record) => matchesQuery(record) && matchesStockFilter(record),
-              )
-              .toList();
 
+          // Kiryana and Pharmacy shops get a stronger expiry highlight.
+          final businessType = businessTypeFromPreferences(
+            ref.watch(activeBusinessProfileProvider).value?.preferencesJson ??
+                '{}',
+          );
+          final expiryEmphasis =
+              businessType.key == 'kiryana' || businessType.key == 'pharmacy';
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 88),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      t('Products / Stock', 'سامان / اسٹاک'),
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      t(
-                        'Manage product details, prices, units and opening stock.',
-                        'سامان کی تفصیل، قیمت، پیمائش اور ابتدائی اسٹاک درج کریں۔',
+                    PageHeader(
+                      title: t('Stock & Items', 'سامان اور اسٹاک'),
+                      subtitle: t(
+                        'Manage product details, prices, units and stock.',
+                        'سامان کی تفصیل، قیمت، پیمائش اور اسٹاک درج کریں۔',
                       ),
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      action: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => showLowStockOrderDialog(
+                              context,
+                              ref,
+                              isUrdu: widget.isUrdu,
+                            ),
+                            icon: const Icon(
+                              Icons.shopping_cart_checkout,
+                              size: 18,
+                            ),
+                            label: Text(
+                              t('Order Low Stock', 'کم اسٹاک کا آرڈر'),
+                            ),
+                          ),
+                          FilledButton.icon(
+                            onPressed: () => _editProduct(context),
+                            icon: const Icon(Icons.add),
+                            label: Text(t('+ Add Product', '+ نیا سامان')),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 18),
+                    _insightsCard(),
+                    const SizedBox(height: 14),
                     TextField(
                       controller: _searchController,
-                      onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
                         hintText: t(
@@ -167,30 +193,30 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                         ChoiceChip(
-                           label: Text(
-                             '${widget.isUrdu ? 'سب' : 'All'} (${baseVisible.length})',
-                           ),
-                           selected: _stockFilter == _StockFilter.all,
-                           onSelected: (_) =>
-                               setState(() => _stockFilter = _StockFilter.all),
-                         ),
-                         ChoiceChip(
-                           label: Text(
-                             '${widget.isUrdu ? 'ختم ہونے والا' : 'Low Stock'} ($lowCount)',
-                           ),
-                           selected: _stockFilter == _StockFilter.low,
-                           onSelected: (_) =>
-                               setState(() => _stockFilter = _StockFilter.low),
-                         ),
-                         ChoiceChip(
-                           label: Text(
-                             '${widget.isUrdu ? 'ختم' : 'Out of Stock'} ($outCount)',
-                           ),
-                           selected: _stockFilter == _StockFilter.out,
-                           onSelected: (_) =>
-                               setState(() => _stockFilter = _StockFilter.out),
-                         ),
+                        ChoiceChip(
+                          label: Text(
+                            '${widget.isUrdu ? 'سب' : 'All'} (${baseVisible.length})',
+                          ),
+                          selected: _stockFilter == _StockFilter.all,
+                          onSelected: (_) =>
+                              setState(() => _stockFilter = _StockFilter.all),
+                        ),
+                        ChoiceChip(
+                          label: Text(
+                            '${widget.isUrdu ? 'ختم ہونے والا' : 'Low Stock'} ($lowCount)',
+                          ),
+                          selected: _stockFilter == _StockFilter.low,
+                          onSelected: (_) =>
+                              setState(() => _stockFilter = _StockFilter.low),
+                        ),
+                        ChoiceChip(
+                          label: Text(
+                            '${widget.isUrdu ? 'ختم' : 'Out of Stock'} ($outCount)',
+                          ),
+                          selected: _stockFilter == _StockFilter.out,
+                          onSelected: (_) =>
+                              setState(() => _stockFilter = _StockFilter.out),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -210,9 +236,23 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                           setState(() => _showInactive = selection.first),
                     ),
                     const SizedBox(height: 12),
+                    // Only the list area rebuilds on each keystroke: the
+                    // header, search field, filters and page header keep
+                    // their state, so typing never rebuilds the full page.
                     Expanded(
-                      child: visible.isEmpty
-                          ? EmptyState(
+                      child: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _searchController,
+                        builder: (context, value, _) {
+                          final query = value.text.trim().toLowerCase();
+                          final visible = baseVisible
+                              .where(
+                                (record) =>
+                                    matchesQuery(record, query) &&
+                                    matchesStockFilter(record),
+                              )
+                              .toList();
+                          if (visible.isEmpty) {
+                            return EmptyState(
                               icon: Icons.inventory_2_outlined,
                               title: query.isNotEmpty
                                   ? t(
@@ -227,33 +267,38 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                                 'Add a product to start building your real product list.',
                                 'اپنی اصل فہرست بنانے کے لیے سامان شامل کریں۔',
                               ),
-                            )
-                          : ListView.builder(
-                              itemCount: visible.length,
-                              itemBuilder: (context, index) {
-                                final record = visible[index];
-                                final product = record.product;
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
-                                  child: _ProductCard(
-                                    record: record,
-                                    isUrdu: widget.isUrdu,
-                                    health: healthById[product.id],
-                                    onEdit: () => _editProduct(context, record),
-                                    onRestock:
-                                        product.isService || !product.isActive
-                                        ? null
-                                        : () => showQuickRestock(
-                                            context,
-                                            ref,
-                                            product,
-                                            remainingOf(record),
-                                            widget.isUrdu,
-                                          ),
-                                  ),
-                                );
-                              },
-                            ),
+                            );
+                          }
+                          return ListView.builder(
+                            itemCount: visible.length,
+                            itemBuilder: (context, index) {
+                              final record = visible[index];
+                              final product = record.product;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: _ProductCard(
+                                  record: record,
+                                  isUrdu: widget.isUrdu,
+                                  showCost: !ref.watch(cashierModeProvider),
+                                  expiryEmphasis: expiryEmphasis,
+                                  health: healthById[product.id],
+                                  onEdit: () => _editProduct(context, record),
+                                  onRestock:
+                                      product.isService || !product.isActive
+                                      ? null
+                                      : () => showQuickRestock(
+                                          context,
+                                          ref,
+                                          product,
+                                          remainingOf(record),
+                                          widget.isUrdu,
+                                        ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
@@ -261,6 +306,119 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Offline smart insights computed from local SQLite history.
+  Widget _insightsCard() {
+    final insights =
+        ref.watch(stockInsightsProvider).value ?? StockInsightsData.empty;
+    final runOut = insights.runOut;
+    final dead = insights.deadStock;
+    final expiring = insights.expiring;
+    final profit = insights.profit;
+    final cashier = ref.watch(cashierModeProvider);
+    final profitColor = profit.todayPaisa >= 0
+        ? AppTheme.emerald
+        : AppTheme.crimson;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Chip(
+                  avatar: const Icon(
+                    Icons.speed_outlined,
+                    size: 18,
+                    color: AppTheme.amber,
+                  ),
+                  label: Text(
+                    t(
+                      'Run-out in 5 days: ${runOut.length}',
+                      'پانچ دن میں ختم: ${runOut.length}',
+                    ),
+                  ),
+                ),
+                Chip(
+                  avatar: const Icon(
+                    Icons.inventory_2_outlined,
+                    size: 18,
+                    color: AppTheme.crimson,
+                  ),
+                  label: Text(
+                    t(
+                      'Dead stock 45 days: ${dead.length}',
+                      'بے حرکت اسٹاک 45 دن: ${dead.length}',
+                    ),
+                  ),
+                ),
+                Chip(
+                  avatar: const Icon(
+                    Icons.event_busy_outlined,
+                    size: 18,
+                    color: AppTheme.crimson,
+                  ),
+                  label: Text(
+                    t(
+                      'Expiring in 30 days: ${expiring.length}',
+                      'تیس دن میں ختم: ${expiring.length}',
+                    ),
+                    style: const TextStyle(color: AppTheme.crimson),
+                  ),
+                ),
+                if (!cashier)
+                  Chip(
+                    avatar: Icon(
+                      Icons.trending_up,
+                      size: 18,
+                      color: profitColor,
+                    ),
+                    label: Text(
+                      '${t('Net profit today', 'آج کا منافع')}: '
+                      '${t('Rs.', 'روپے')} '
+                      '${formatScaled(profit.todayPaisa, scaleDigits: 2)}',
+                      style: TextStyle(color: profitColor),
+                    ),
+                  ),
+              ],
+            ),
+            if (runOut.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                t('Restock these first', 'پہلے یہ مال لائیں'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final alert in runOut.take(4))
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 16),
+                      label: Text(
+                        '${alert.product.name} · '
+                        '${alert.daysLeft.toStringAsFixed(1)} d',
+                      ),
+                      onPressed: () => showQuickRestock(
+                        context,
+                        ref,
+                        alert.product,
+                        alert.stockMicros,
+                        widget.isUrdu,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -289,15 +447,33 @@ class _ProductCard extends StatelessWidget {
     required this.onEdit,
     this.health,
     this.onRestock,
+    this.showCost = true,
+    this.expiryEmphasis = false,
   });
 
   final ProductRecord record;
   final bool isUrdu;
   final VoidCallback onEdit;
+
+  /// Owner Mode shows cost prices; Cashier Counter Mode hides them.
+  final bool showCost;
+
+  /// Kiryana / Pharmacy show the days left on the expiry badge.
+  final bool expiryEmphasis;
   final InventoryBalance? health;
   final VoidCallback? onRestock;
 
   String t(String en, String ur) => isUrdu ? ur : en;
+
+  static int? _expiryDays(DateTime? expiry) {
+    if (expiry == null) return null;
+    final now = DateTime.now();
+    return DateTime(
+      expiry.year,
+      expiry.month,
+      expiry.day,
+    ).difference(DateTime(now.year, now.month, now.day)).inDays;
+  }
 
   String _qty(int micros) => formatScaled(micros, scaleDigits: 6);
   String _money(int paisa) =>
@@ -376,12 +552,48 @@ class _ProductCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        product.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              product.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                          if (_expiryDays(product.expiryDate) != null &&
+                              _expiryDays(product.expiryDate)! <= 30)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.crimson.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: AppTheme.crimson.withValues(
+                                    alpha: 0.5,
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                expiryEmphasis &&
+                                        (_expiryDays(product.expiryDate) ?? 0) >
+                                            0
+                                    ? '${t('Expiring Soon', 'جلد ختم')} · '
+                                          '${_expiryDays(product.expiryDate)}d'
+                                    : t('Expiring Soon', 'جلد ختم'),
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.crimson,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -394,9 +606,26 @@ class _ProductCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        '${t('Purchase', 'خرید')}: ${_money(product.purchasePricePaisa)}  ·  ${t('Sale', 'فروخت')}: ${_money(product.sellingPricePaisa)}',
+                        showCost
+                            ? '${t('Purchase', 'خرید')}: ${_money(product.purchasePricePaisa)}  ·  ${t('Sale', 'فروخت')}: ${_money(product.sellingPricePaisa)}'
+                            : '${t('Sale', 'فروخت')}: ${_money(product.sellingPricePaisa)}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
+                      if (showCost && product.wholesalePricePaisa != null)
+                        Text(
+                          '${t('Wholesale', 'ہول سیل')}: '
+                          '${_money(product.wholesalePricePaisa!)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.amber,
+                          ),
+                        ),
+                      if (product.packSizeMicros > 0)
+                        Text(
+                          '${t('Full pack', 'پورا پیک')}: '
+                          '${_qty(product.packSizeMicros)} ${product.baseUnit}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
                     ],
                   ),
                 ),
@@ -457,27 +686,23 @@ class _ProductCard extends StatelessWidget {
               const SizedBox(height: 16),
               _StockGauge(fraction: gaugeFraction, color: gaugeColor),
               const SizedBox(height: 16),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     '${t('Low-stock alert', 'کم اسٹاک کی حد')}: ${_qty(product.minimumStockMicros)} ${product.baseUnit}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const Spacer(),
                   if (isOut)
-                    _PulsingLowStockBadge(
-                      text: t('OUT OF STOCK / ختم', 'ختم اسٹاک'),
-                    )
+                    _PulsingLowStockBadge(text: t('OUT OF STOCK', 'ختم اسٹاک'))
                   else if (isLow)
-                    _PulsingLowStockBadge(
-                      text: t('LOW STOCK / ختم ہونے والا', 'ختم ہونے والا'),
-                    )
+                    _PulsingLowStockBadge(text: t('LOW STOCK', 'ختم ہونے والا'))
                   else if (isAmber)
                     Chip(
                       avatar: const Icon(Icons.warning_amber_rounded, size: 16),
-                      label: Text(
-                        t('Reorder soon / جلدی آرڈر کریں', 'جلدی آرڈر کریں'),
-                      ),
+                      label: Text(t('Reorder soon', 'جلدی آرڈر کریں')),
                       visualDensity: VisualDensity.compact,
                     ),
                 ],
@@ -515,9 +740,7 @@ class _ProductCard extends StatelessWidget {
               FilledButton.icon(
                 onPressed: onRestock,
                 icon: const Icon(Icons.add),
-                label: Text(
-                  t('+ Restock / نیا مال شامل کریں', 'نیا مال شامل کریں +'),
-                ),
+                label: Text(t('+ Restock', '+ نیا مال شامل کریں')),
               ),
             ],
           ],
@@ -677,7 +900,7 @@ Future<void> showQuickRestock(
   final saved = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text(t('+ Restock / نیا مال شامل کریں', 'نیا مال شامل کریں +')),
+      title: Text(t('+ Restock', '+ نیا مال شامل کریں')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -688,7 +911,7 @@ Future<void> showQuickRestock(
           ),
           const SizedBox(height: 16),
           Text(
-            '${t('Remaining Stock / باقی اسٹاک', 'باقی اسٹاک')}: ${formatScaled(currentMicros, scaleDigits: 6)} ${product.baseUnit}',
+            '${t('Remaining Stock', 'باقی اسٹاک')}: ${formatScaled(currentMicros, scaleDigits: 6)} ${product.baseUnit}',
           ),
           const SizedBox(height: 16),
           TextField(
@@ -721,7 +944,7 @@ Future<void> showQuickRestock(
         ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text(t('Save Restock / محفوظ کریں', 'محفوظ کریں')),
+          child: Text(t('Save Restock', 'محفوظ کریں')),
         ),
       ],
     ),
@@ -734,12 +957,7 @@ Future<void> showQuickRestock(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            t(
-              'Enter a valid quantity / درست مقدار درج کریں',
-              'درست مقدار درج کریں',
-            ),
-          ),
+          content: Text(t('Enter a valid quantity', 'درست مقدار درج کریں')),
         ),
       );
     }
@@ -761,7 +979,7 @@ Future<void> showQuickRestock(
         SnackBar(
           content: Text(
             '${product.name}: +${formatScaled(micros, scaleDigits: 6)} ${product.baseUnit} · '
-            '${t('Remaining Stock / باقی اسٹاک', 'باقی اسٹاک')}: ${formatScaled(currentMicros + micros, scaleDigits: 6)} ${product.baseUnit}',
+            '${t('Remaining Stock', 'باقی اسٹاک')}: ${formatScaled(currentMicros + micros, scaleDigits: 6)} ${product.baseUnit}',
           ),
         ),
       );
@@ -787,6 +1005,18 @@ class _UnitEntry {
   }
 }
 
+/// Opens the Add Product dialog from outside this file (dashboard shortcut).
+Future<bool> showAddProductDialog(
+  BuildContext context, {
+  required bool isUrdu,
+}) async {
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (_) => _ProductFormDialog(record: null, isUrdu: isUrdu),
+  );
+  return saved == true;
+}
+
 class _ProductFormDialog extends ConsumerStatefulWidget {
   const _ProductFormDialog({required this.record, required this.isUrdu});
   final ProductRecord? record;
@@ -797,6 +1027,7 @@ class _ProductFormDialog extends ConsumerStatefulWidget {
 }
 
 class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
+  bool _showMore = false;
   final _formKey = GlobalKey<FormState>();
   late final Map<String, TextEditingController> _fields;
   late final List<_UnitEntry> _units;
@@ -817,6 +1048,14 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
       'name': TextEditingController(text: p?.name ?? ''),
       'sku': TextEditingController(text: p?.sku ?? ''),
       'barcode': TextEditingController(text: p?.barcode ?? ''),
+      'serial': TextEditingController(text: p?.serialOrImei ?? ''),
+      'expiry': TextEditingController(
+        text: p?.expiryDate == null
+            ? ''
+            : '${p!.expiryDate!.year.toString().padLeft(4, '0')}-'
+                  '${p.expiryDate!.month.toString().padLeft(2, '0')}-'
+                  '${p.expiryDate!.day.toString().padLeft(2, '0')}',
+      ),
       'category': TextEditingController(text: p?.category ?? ''),
       'brand': TextEditingController(text: p?.brand ?? ''),
       'description': TextEditingController(text: p?.description ?? ''),
@@ -834,6 +1073,16 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         text: p?.minimumSellingPricePaisa == null
             ? ''
             : formatScaled(p!.minimumSellingPricePaisa!, scaleDigits: 2),
+      ),
+      'wholesale': TextEditingController(
+        text: p?.wholesalePricePaisa == null
+            ? ''
+            : formatScaled(p!.wholesalePricePaisa!, scaleDigits: 2),
+      ),
+      'packSize': TextEditingController(
+        text: (p?.packSizeMicros ?? 0) == 0
+            ? ''
+            : formatScaled(p!.packSizeMicros, scaleDigits: 6),
       ),
       'baseUnit': TextEditingController(text: p?.baseUnit ?? ''),
       'openingStock': TextEditingController(
@@ -947,159 +1196,253 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                _field('name', t('Product name *', 'سامان کا نام *')),
-                _field('sku', t('Product code / SKU *', 'سامان کوڈ *')),
-                _field('barcode', t('Barcode (optional)', 'بارکوڈ (اختیاری)')),
-                _field('category', t('Category *', 'قسم')),
-                _field('brand', t('Brand (optional)', 'برانڈ (اختیاری)')),
-                if (businessConfig.brands.isNotEmpty)
-                  _configSuggestions(
-                    businessConfig.brands,
-                    'brand',
-                    t('Your brands', 'آپ کے برانڈز'),
-                  ),
-                if (businessConfig.tags.isNotEmpty)
-                  DropdownButtonFormField<String?>(
-                    key: ValueKey('product-tag-${widget.record?.product.id}'),
-                    initialValue: _customTag,
-                    decoration: InputDecoration(
-                      labelText: t('Item tag / mode', 'آئٹم ٹیگ / موڈ'),
-                    ),
-                    items: [
-                      DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text(t('No tag', 'کوئی ٹیگ نہیں')),
-                      ),
-                      for (final tag in businessConfig.tags)
-                        DropdownMenuItem(value: tag, child: Text(tag)),
-                      if (_customTag != null &&
-                          !businessConfig.tags.contains(_customTag))
-                        DropdownMenuItem(
-                          value: _customTag,
-                          child: Text(_customTag!),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() => _customTag = value),
-                  ),
-                if (businessConfig.hasExtraFields)
-                  for (final label in businessConfig.extraFieldLabels)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: TextFormField(
-                        key: ValueKey('product-extra-$label'),
-                        initialValue: _customFieldValues[label] ?? '',
-                        maxLength: 500,
-                        decoration: InputDecoration(labelText: label),
-                        onChanged: (value) => _customFieldValues[label] = value,
-                      ),
-                    ),
-                _field('description', t('Description', 'تفصیل'), maxLines: 2),
-                const SizedBox(height: 16),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    t('Service / no stock required', 'سروس / اسٹاک درکار نہیں'),
-                  ),
-                  subtitle: Text(
+                _field('name', t('Item Name *', 'آئٹم کا نام *')),
+                if (widget.record == null && !_showMore) ...[
+                  _field(
+                    'selling',
                     t(
-                      'Service sales do not reduce inventory.',
-                      'سروس کی فروخت سے اسٹاک کم نہیں ہوگا۔',
+                      'Sale Price (${currencySymbol(profile?.currencyCode)}) *',
+                      'فروخت قیمت *',
+                    ),
+                    number: true,
+                  ),
+                  if (!_isService)
+                    _field(
+                      'openingStock',
+                      t('Opening Stock', 'ابتدائی اسٹاک'),
+                      number: true,
+                    ),
+                ],
+                if (widget.record != null || _showMore) ...[
+                  _field('sku', t('Product code / SKU *', 'سامان کوڈ *')),
+                  _field(
+                    'barcode',
+                    t('Barcode (optional)', 'بارکوڈ (اختیاری)'),
+                  ),
+                  _field(
+                    'serial',
+                    t(
+                      'Serial / IMEI (optional)',
+                      'سیریل / آئی ایم ای آئی (اختیاری)',
                     ),
                   ),
-                  value: _isService,
-                  onChanged: (value) => setState(() {
-                    _isService = value;
-                    if (value && widget.record == null) {
-                      _fields['openingStock']!.text = '0';
-                      _fields['minimumStock']!.text = '0';
-                    }
-                  }),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _field(
-                        'purchase',
-                        t('Purchase price (Rs.) *', 'خرید قیمت (روپے) *'),
-                        number: true,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: TextFormField(
+                      controller: _fields['expiry'],
+                      readOnly: true,
+                      onTap: _pickExpiry,
+                      decoration: InputDecoration(
+                        labelText: t(
+                          'Expiry date (optional)',
+                          'ختم ہونے کی تاریخ (اختیاری)',
+                        ),
+                        suffixIcon: IconButton(
+                          tooltip: t('Clear date', 'تاریخ ہٹائیں'),
+                          icon: const Icon(Icons.event_busy_outlined, size: 18),
+                          onPressed: () =>
+                              setState(() => _fields['expiry']!.clear()),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _field(
-                        'selling',
-                        t('Selling price (Rs.) *', 'فروخت قیمت (روپے) *'),
-                        number: true,
+                  ),
+                  _field('category', t('Category *', 'قسم')),
+                  _field('brand', t('Brand (optional)', 'برانڈ (اختیاری)')),
+                  if (businessConfig.brands.isNotEmpty)
+                    _configSuggestions(
+                      businessConfig.brands,
+                      'brand',
+                      t('Your brands', 'آپ کے برانڈز'),
+                    ),
+                  if (businessConfig.tags.isNotEmpty)
+                    DropdownButtonFormField<String?>(
+                      key: ValueKey('product-tag-${widget.record?.product.id}'),
+                      initialValue: _customTag,
+                      decoration: InputDecoration(
+                        labelText: t('Item tag / mode', 'آئٹم ٹیگ / موڈ'),
+                      ),
+                      items: [
+                        DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text(t('No tag', 'کوئی ٹیگ نہیں')),
+                        ),
+                        for (final tag in businessConfig.tags)
+                          DropdownMenuItem(value: tag, child: Text(tag)),
+                        if (_customTag != null &&
+                            !businessConfig.tags.contains(_customTag))
+                          DropdownMenuItem(
+                            value: _customTag,
+                            child: Text(_customTag!),
+                          ),
+                      ],
+                      onChanged: (value) => setState(() => _customTag = value),
+                    ),
+                  if (businessConfig.hasExtraFields)
+                    for (final label in businessConfig.extraFieldLabels)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: TextFormField(
+                          key: ValueKey('product-extra-$label'),
+                          initialValue: _customFieldValues[label] ?? '',
+                          maxLength: 500,
+                          decoration: InputDecoration(labelText: label),
+                          onChanged: (value) =>
+                              _customFieldValues[label] = value,
+                        ),
+                      ),
+                  _field('description', t('Description', 'تفصیل'), maxLines: 2),
+                  const SizedBox(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      t(
+                        'Service / no stock required',
+                        'سروس / اسٹاک درکار نہیں',
                       ),
                     ),
-                  ],
-                ),
-                _field(
-                  'minimumPrice',
-                  t(
-                    'Minimum selling price warning (Rs.)',
-                    'کم از کم فروخت قیمت (روپے)',
+                    subtitle: Text(
+                      t(
+                        'Service sales do not reduce inventory.',
+                        'سروس کی فروخت سے اسٹاک کم نہیں ہوگا۔',
+                      ),
+                    ),
+                    value: _isService,
+                    onChanged: (value) => setState(() {
+                      _isService = value;
+                      if (value && widget.record == null) {
+                        _fields['openingStock']!.text = '0';
+                        _fields['minimumStock']!.text = '0';
+                      }
+                    }),
                   ),
-                  number: true,
-                ),
-                _field(
-                  'baseUnit',
-                  t(
-                    'Base unit * (e.g. piece, kg, bag)',
-                    'بنیادی پیمائش * (مثلاً عدد، کلو، بوری)',
+                ],
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _showMore = !_showMore),
+                    icon: Icon(
+                      _showMore ? Icons.expand_less : Icons.expand_more,
+                    ),
+                    label: Text(
+                      t('More Options (Optional)', 'مزید اختیارات (اختیاری)'),
+                    ),
                   ),
                 ),
-                _configSuggestions(
-                  businessConfig.units,
-                  'baseUnit',
-                  t('Suggested units', 'تجویز کردہ پیمائش'),
-                ),
-                if (!_isService)
+                if (_showMore || widget.record != null) ...[
+                  Row(
+                    children: [
+                      if (!ref.watch(cashierModeProvider))
+                        Expanded(
+                          child: _field(
+                            'purchase',
+                            t(
+                              'Purchase Cost (${currencySymbol(profile?.currencyCode)}) *',
+                              'خرید قیمت *',
+                            ),
+                            number: true,
+                          ),
+                        ),
+                      if (!ref.watch(cashierModeProvider))
+                        const SizedBox(width: 10),
+                      Expanded(
+                        child: _field(
+                          'selling',
+                          t('Selling Price *', 'فروخت قیمت *'),
+                          number: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  _field(
+                    'minimumPrice',
+                    t(
+                      'Minimum Selling Price Warning',
+                      'کم از کم فروخت قیمت (روپے)',
+                    ),
+                    number: true,
+                  ),
+                  // Holsale / carton pricing for wholesale buyers.
                   Row(
                     children: [
                       Expanded(
                         child: _field(
-                          'openingStock',
+                          'wholesale',
                           t(
-                            'Opening stock (fixed after creation)',
-                            'ابتدائی اسٹاک',
+                            'Wholesale Price (optional)',
+                            'ہول سیل ریٹ (روپے، اختیاری)',
                           ),
                           number: true,
-                          readOnly: widget.record != null,
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: _field(
-                          'minimumStock',
+                          'packSize',
                           t(
-                            'Low-Stock Alert / کم اسٹاک کی حد',
-                            'کم اسٹاک کی حد',
+                            'Full pack size (units per box)',
+                            'پورے پیک کی مقدار (باکس میں)',
                           ),
                           number: true,
                         ),
                       ),
                     ],
                   ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    t('Additional selling units', 'مزید فروخت کی پیمائش'),
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                for (var i = 0; i < _units.length; i++) _unitFields(i),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => _units.add(_UnitEntry())),
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      t('Add a unit conversion', 'پیمائش کا تناسب شامل کریں'),
+                  _field(
+                    'baseUnit',
+                    t(
+                      'Base unit * (e.g. piece, kg, bag)',
+                      'بنیادی پیمائش * (مثلاً عدد، کلو، بوری)',
                     ),
                   ),
-                ),
+                  _configSuggestions(
+                    businessConfig.units,
+                    'baseUnit',
+                    t('Suggested units', 'تجویز کردہ پیمائش'),
+                  ),
+                  if (!_isService)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _field(
+                            'openingStock',
+                            t(
+                              'Opening stock (fixed after creation)',
+                              'ابتدائی اسٹاک',
+                            ),
+                            number: true,
+                            readOnly: widget.record != null,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _field(
+                            'minimumStock',
+                            t('Low-Stock Alert', 'کم اسٹاک کی حد'),
+                            number: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      t('Additional selling units', 'مزید فروخت کی پیمائش'),
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  for (var i = 0; i < _units.length; i++) _unitFields(i),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _units.add(_UnitEntry())),
+                      icon: const Icon(Icons.add),
+                      label: Text(
+                        t('Add a unit conversion', 'پیمائش کا تناسب شامل کریں'),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1142,9 +1485,9 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         controller: _fields[key],
         maxLines: maxLines,
         readOnly: readOnly,
-        onChanged: key == 'name' || key == 'category'
-            ? (_) => setState(() {})
-            : null,
+        autofocus: key == 'name',
+        textInputAction: TextInputAction.done,
+        onFieldSubmitted: (_) => _save(),
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
@@ -1162,7 +1505,10 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
           }
           if (number && value != null && value.trim().isNotEmpty) {
             final scale =
-                key == 'purchase' || key == 'selling' || key == 'minimumPrice'
+                key == 'purchase' ||
+                    key == 'selling' ||
+                    key == 'minimumPrice' ||
+                    key == 'wholesale'
                 ? 2
                 : 6;
             if (parseScaled(value, scaleDigits: scale) == null) {
@@ -1255,7 +1601,53 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         ),
       );
 
+  Future<void> _pickExpiry() async {
+    final current = DateTime.tryParse(_fields['expiry']!.text.trim());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? DateTime.now().add(const Duration(days: 90)),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null) return;
+    setState(() {
+      _fields['expiry']!.text =
+          '${picked.year.toString().padLeft(4, '0')}-'
+          '${picked.month.toString().padLeft(2, '0')}-'
+          '${picked.day.toString().padLeft(2, '0')}';
+    });
+  }
+
+  void _applySimpleDefaults() {
+    if (widget.record != null) return;
+    if (_fields['sku']!.text.trim().isEmpty) {
+      final base = _fields['name']!.text.toUpperCase().replaceAll(
+        RegExp(r'[^A-Z0-9]'),
+        '',
+      );
+      _fields['sku']!.text = (base.isEmpty ? 'ITEM' : base).substring(
+        0,
+        base.length >= 3 ? (base.length > 12 ? 12 : base.length) : 3,
+      );
+    }
+    if (_fields['category']!.text.trim().isEmpty) {
+      _fields['category']!.text = 'General';
+    }
+    if (_fields['baseUnit']!.text.trim().isEmpty) {
+      _fields['baseUnit']!.text = 'pcs';
+    }
+    if (_fields['purchase']!.text.trim().isEmpty) {
+      _fields['purchase']!.text = _fields['selling']!.text.trim().isEmpty
+          ? '0'
+          : _fields['selling']!.text;
+    }
+    if (_fields['minimumStock']!.text.trim().isEmpty) {
+      _fields['minimumStock']!.text = '0';
+    }
+  }
+
   Future<void> _save() async {
+    _applySimpleDefaults();
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
@@ -1275,6 +1667,10 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         minimumSellingPricePaisa: minimumPriceText.isEmpty
             ? null
             : value('minimumPrice', scale: 2),
+        wholesalePricePaisa: _fields['wholesale']!.text.trim().isEmpty
+            ? null
+            : value('wholesale', scale: 2),
+        packSizeMicros: value('packSize'),
         baseUnit: _fields['baseUnit']!.text,
         openingStockMicros: value('openingStock'),
         minimumStockMicros: value('minimumStock'),
@@ -1290,6 +1686,8 @@ class _ProductFormDialogState extends ConsumerState<_ProductFormDialog> {
         isService: _isService,
         customTag: _customTag,
         customFields: _customFieldValues,
+        expiryDate: DateTime.tryParse(_fields['expiry']!.text.trim()),
+        serialOrImei: _fields['serial']!.text,
       );
       await ref
           .read(productRepositoryProvider)

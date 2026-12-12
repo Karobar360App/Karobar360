@@ -18,9 +18,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Shop Identity'), findsOneWidget);
-    expect(find.text('Live Logo, Official Stamp & Theme'), findsOneWidget);
-    expect(find.text('Tailor to Your Business'), findsOneWidget);
+    expect(find.text('Shop Details'), findsOneWidget);
+    expect(find.text('Live Logo, Official Stamp & Brand Color'), findsOneWidget);
+    expect(find.text('Business Type'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('business-name')),
       'Corner Shop',

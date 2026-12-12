@@ -1,295 +1,140 @@
-<h1 align="center">
-  Karobar360
-  <br />
-  <sub>Offline Business, POS &amp; Digital Khata</sub>
-</h1>
+# Karobar360 — Offline-First Enterprise POS & Credit Ledger OS
+
+**A complete business operating system for small and growing shops: sales, credit ledger, payments, stock, purchases, reports and secure backups — fully offline, on any device.**
+
+Karobar360 runs a whole shop counter without internet. It records every cash bill, credit sale, supplier purchase and payment on the device itself. Data stays fast and safe for years, even with millions of records. A shopkeeper needs no account, no server and no monthly fee to start.
 
 <p align="center">
-  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.35.7-02569B?logo=flutter&logoColor=white" />
-  <img alt="Dart" src="https://img.shields.io/badge/Dart-3.9.2-0175C2?logo=dart&logoColor=white" />
-  <img alt="Riverpod" src="https://img.shields.io/badge/State-Riverpod%203.3.2-167D9A" />
-  <img alt="Drift SQLite" src="https://img.shields.io/badge/Storage-Drift%20%2B%20SQLite-003B57" />
-  <img alt="Offline-first" src="https://img.shields.io/badge/Workflows-Offline--first-2E7D32" />
-  <img alt="English and Urdu" src="https://img.shields.io/badge/Language-English%20%26%20Urdu-8A2BE2" />
+  <b>Flutter</b> · <b>Drift SQLite (WAL)</b> · <b>Offline-First</b> · <b>Obsidian Dark UI</b> · <b>Multi-Currency</b> · <b>Multi-Language</b>
 </p>
 
-## Live Web Demo
+---
 
-Try Karobar360 instantly in your browser — install it on any phone in one tap:
+## Highlights
 
-[![Live Web Demo](https://img.shields.io/badge/Live%20Demo-Karobar360-blue?logo=googlechrome&logoColor=white)](https://karobar360.app)
+### Built for 10M+ records and 100-year durability
 
-**Demo URL:** https://karobar360.app
+- **Drift SQLite in WAL mode** — fast reads/writes under heavy daily use, safe recovery after a power cut mid-entry.
+- **29 composite indexes** — dashboard totals, credit balances, low-stock lists and audit queries stay instant at scale.
+- **Designed for 10M+ records** and long-term data durability: append-first ledger design, indexed date/balance queries, and encrypted `.k360vault` backup/restore so a shop's history survives device changes.
+- **Zero server dependency** — the app works in a shop with no internet, no signal and no subscription.
 
-The web demo runs the full offline-first app in your browser using `sqlite3.wasm`. Data is stored in browser-local IndexedDB and persists across reloads. Export your data anytime using the encrypted `.k360vault` backup from Settings &gt; Backup & Data Safety.
+### Executive Obsidian Dark UI
 
+- **Obsidian dark theme** with crisp `1px` borders (`#1E293B`) and surgical **Red / Green financial signals**: red means money out or due, green means money in or profit. A cashier reads the day's position at a glance.
+- **Simple Mode (default)** — six screens only: `Dashboard`, `POS Counter`, `Credit Ledger`, `Payments In`, `Stock & Items`, `Reports & Settings`. Built for non-technical shopkeepers.
+- **Pro Mode** — one switch (`Show All Pro Tools`) expands to all 10 modules: Suppliers, Purchases, Audit Log, and full settings. Same data, more power when needed.
+- **Keyboard-first speed** — `autofocus` on primary inputs, `Enter` to save, `Ctrl+K` Spotlight command search to jump anywhere instantly.
 
-Karobar360 is an offline-first Flutter business and accounting app for shops, wholesalers, and service businesses. It keeps business profiles and day-to-day records in local Drift/SQLite databases, with no hosted backend or account required for core workflows. Network access is only needed when you choose an external action such as opening a WhatsApp reminder.
+### Global: currencies and languages
 
-Tailor the app to a trade, manage cash and credit at the counter, keep an auditable financial history, and print or share branded receipts—all from one bilingual workspace.
+- **8 currencies** built in: `PKR (Rs)`, `INR (₹)`, `BDT (৳)`, `AED (AED)`, `SAR (SAR)`, `USD ($)`, `GBP (£)`, `EUR (€)` — every amount, chip and PDF bill uses the shop's active currency.
+- **3 languages**: pure **English**, pure **Urdu (اردو)** and pure **Hindi (हिन्दी)** — kept strictly separate, never mixed.
+- **Quick amount chips** (`Exact`, `+100`, `+500`, `+1000`, `+5000`) for fast payment entry on any currency.
 
-### Key features at a glance
+### Counter-grade POS
 
-- **3-Second Cash POS** — record walk-in sales in three taps.
-- **Unified Green/Red Udhaar Ledger** — green for money owed to you, red for money you owe suppliers.
-- **1-Tap WhatsApp Active-Dues PDF & Call Dialer** — send overdue reminders or start a call from any ledger account.
-- **5,000+ SKU VIP Inventory** — products, variants, tags, custom fields, and low-stock alerts at any scale.
-- **Multi-Auth & AES-256 `.k360vault` Security** — PIN, fingerprint, and face lock with password-encrypted, SHA-256/HMAC-verified vault backups.
+- **Split-Screen Visual POS Counter** — product grid on one side, live bill on the other; retail/wholesale price toggle, pack-size chips, barcode entry (USB/manual scan dialog) and phonetic product search (type as you speak it).
+- **Hold / Park Bill Queue** — park a bill, serve the next customer, resume instantly. No lost sale, no queue frustration.
+- **Split Payments & Partial Credit** — one bill can be paid in cash + digital (`Digital / UPI / QR Pay`), part cash and part credit, with on-screen payment QR for the customer to scan.
+- **80mm Thermal & A4 Stamped QR PDFs** — print-ready thermal receipts and formal A4 bills with shop stamp details and payment QR, shared via WhatsApp or saved as PDF.
+- **Expiry & Serial tracking** — batch expiry alerts and serial-number capture for electronics and pharma shops.
+- **Cashier Anti-Theft Audit Log** — every price edit, discount, void and return is recorded with who/when, so owners see exactly what happened at the counter.
+- **Daily Cash Closing (Galla)** — one-tap end-of-day cash count: opening cash, payments in, expenses out, expected cash vs counted cash.
 
-## Core features
+### Security and backups
 
-### Offline, isolated business profiles
+- **`.k360vault` encrypted backup** — export the full shop database into a password-protected vault file; restore on a new device in minutes.
+- **PIN lock & cashier mode** — owner PIN with per-cashier unlocking; cashiers see only their counter screens.
+- **Audit trail** — deletions, edits and returns never disappear silently.
 
-- Create and switch between local businesses. Each non-default profile uses its own named local database; the profile registry is also stored locally.
-- Keep products, inventory, purchases, sales, customer and supplier ledgers, and accounting records on the device.
-- Continue using core workflows without an internet connection. Data leaves the device only when you explicitly export or share it.
+---
 
-### Three-card adaptive business customizer
+## Screens (Simple Mode)
 
-Use three setup cards for shop identity, live branding, and trade-specific billing preferences for wholesale and retail, mobile repair, garments, hardware, jewellery, salons and clinics, pharmacy, or another trade.
+| Screen | What it does |
+|---|---|
+| Dashboard | Today's cash, credit due, sales chart, low-stock alerts, 3-Step Quick Start for new shops |
+| POS Counter | Visual grid + live bill, hold bills, split payments, QR pay |
+| Credit Ledger | Customer khata: credit sales, payments in, running balance |
+| Payments In | Receive payments from customers and pay suppliers |
+| Stock & Items | Items, sale/wholesale prices, stock in/out, expiry, low-stock order slip |
+| Reports & Settings | Daily closing, profit reports, shop profile, currency & language |
 
-- Add custom brands, units, bill tags, and up to two extra bill fields (such as IMEI, size, carat, or batch).
-- Enable service billing without stock movements.
-- Choose English or Urdu, a brand color, logo, and optional stamp.
+**Pro Mode adds:** Suppliers, Purchases, full Audit Log, and advanced settings.
 
-### Quick cash POS and credit/Udhaar ledger
+---
 
-- Record walk-in sales with Quick Cash Sale or manage orders and customer invoices.
-- Track customer Udhaar and supplier balances in the local ledgers.
-- Find accounts using local display codes such as `C-1001` (customer) and `S-2001` (supplier).
-- Set invoice due dates, review due reminders, and start a phone call or pre-filled WhatsApp reminder with one tap.
+## Tech Stack
 
-### VIP PDF receipts
+| Layer | Choice |
+|---|---|
+| UI | Flutter (Material 3), Riverpod state, Obsidian dark theme |
+| Database | Drift over SQLite, WAL mode, 29 composite indexes |
+| PDF | `pdf` package — 80mm thermal + A4 stamped bills with QR |
+| QR | On-screen payment QR (`qr` package), scan-to-pay badge |
+| Search | Phonetic matching for Roman Urdu/Hindi product names |
+| Backup | AES-encrypted `.k360vault` export/import |
+| Platforms | Windows desktop, Android, Web (PWA) |
 
-- Create VIP A4 invoices and 80 mm thermal receipts for printing or sharing.
-- Include business branding, customer and item details, tags, custom fields, totals, and a date-marked verification stamp (with optional uploaded stamp artwork).
-- Generate Urdu PDFs offline using the bundled `NotoNaskhArabic` font.
+---
 
-### Financial integrity, access, and recovery
+## Run It
 
-- Store money as integer paisa (100 paisa per rupee) and quantities as scaled integers.
-- Record financial events in local double-entry journals and audit events; correct eligible posted transactions with a linked, one-tap reversal/undo instead of erasing history.
-- Protect a business profile with an optional four-digit owner security PIN.
-- Export and restore `.k360backup` or password-encrypted `.k360vault` files with SHA-256 / HMAC-SHA256 integrity verification.
-- Create rolling daily safety backups on native platforms, retaining the latest five. Local file backup and restore are not available in the web app.
+Prerequisites: [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable), and for Android the Android SDK; for Windows desktop, Visual Studio with the C++ workload.
 
-### Inclusive daily experience
-
-- Use the interface in English or Urdu.
-- Show or hide the optional Hijri calendar date and daily Barkat inspirational card from business preferences.
-
-## Instant Web App & Mobile PWA Install
-
-Karobar360 is a Progressive Web App — install it on any phone in one tap. No Play Store, no risky APK warning, no app-store gatekeeping.
-
-### Android (Chrome)
-
-1. Open https://karobar360.app in Chrome.
-2. Tap the three-dot menu (⋮) → **"Add to Home Screen"** or **"Install App"**.
-3. The Karobar360 icon lands on your home screen and opens full-screen, offline-first.
-
-### iPhone (Safari)
-
-1. Open https://karobar360.app in Safari.
-2. Tap the Share button (↑) → **"Add to Home Screen"**.
-3. Tap "Add" — Karobar360 installs like a native app.
-
-The web app runs entirely offline in your browser via IndexedDB. Nothing leaves your device unless you choose to export or share it.
-
-## Desktop & Android Releases
-
-Pre-built release binaries are published per release in `release-artifacts/` and attached to the GitHub Releases page. Binaries are not committed to the repository.
-
-| Platform | Asset | SHA-256 verification |
-| --- | --- | --- |
-| Windows (x64) | `Karobar360-Windows-x64.zip` | Match against `release-artifacts/SHA256SUMS.txt` |
-| Android | `Karobar360-Android.apk` | Match against `release-artifacts/SHA256SUMS.txt` |
-
-### Verify downloads (SHA-256)
-
-After downloading, verify the file integrity before installing:
-
-```powershell
-# Windows (PowerShell 5.1+)
-Get-FileHash Karobar360-Windows-x64.zip -Algorithm SHA256
-Get-FileHash Karobar360-Android.apk -Algorithm SHA256
-
-# Compare the printed hashes with release-artifacts/SHA256SUMS.txt
-```
-
-Build locally from `frontend/`:
-
-```powershell
-# Web bundle (Cloudflare Pages / Netlify / custom domain)
-flutter build web --release --base-href "/"
-
-# Windows desktop ZIP
-flutter build windows --release
-Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath ..\release-artifacts\Karobar360-Windows-x64.zip
-
-# Android APK (Android SDK required)
-flutter build apk --release
-copy build\app\outputs\flutter-apk\app-release.apk ..\release-artifacts\Karobar360-Android.apk
-```
-
-### Release notes
-
-- Windows: portable build — extract the ZIP and run `Karobar360.exe`, no installer required.
-- Android: requires Android 7.0+ (API 21+). Install the APK directly — no Play Store needed.
-
-## Screenshots
-
-Product screenshots are not currently in the repository. Add captures to `docs/screenshots/` at the paths below to populate this gallery.
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/dashboard.png" alt="Karobar360 dashboard" width="100%" />
-      <br /><strong>Business dashboard</strong><br />A daily overview of business activity and account follow-ups.
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/sales-pos.png" alt="Karobar360 Quick Cash POS" width="100%" />
-      <br /><strong>Quick Cash POS</strong><br />A focused counter flow for recording walk-in sales.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/pdf-receipt.png" alt="Karobar360 PDF receipt" width="100%" />
-      <br /><strong>Branded PDF receipt</strong><br />A4 invoice and 80 mm thermal receipt layouts.
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/udhaar-alerts.png" alt="Karobar360 Udhaar due alerts" width="100%" />
-      <br /><strong>Udhaar and due-date alerts</strong><br />Customer balances, due dates, and follow-up actions.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/settings-customizer.png" alt="Karobar360 business customizer" width="100%" />
-      <br /><strong>Business customizer</strong><br />Personalize branding, units, tags, and service billing.
-    </td>
-    <td width="50%"></td>
-  </tr>
-</table>
-
-## Technology and financial integrity
-
-| Area | Implementation |
-| --- | --- |
-| Application | Flutter, Dart SDK `^3.9.2` |
-| State management | Riverpod `^3.3.2` |
-| Local persistence | Drift `2.28.1`, `drift_flutter` `0.2.4`, SQLite, and versioned schema migrations |
-| Web database runtime | Bundled `sqlite3.wasm` and `drift_worker.js` |
-| Money and quantities | Integer paisa and scaled integer quantities to avoid floating-point rounding in posted totals |
-| Accounting | Transactional local repositories, double-entry journal records, linked reversals, and audit events |
-| PDFs | `pdf` `^3.12.0`, `printing` `^5.14.3`, and bundled `NotoNaskhArabic` font |
-| Backup verification | `crypto` `^3.0.6` SHA-256 checksums |
-| Files, sharing, and reminders | `file_selector` `^1.1.0`, `share_plus` `^12.0.2`, and `url_launcher` `^6.3.2` |
-
-```text
-Flutter screens
-    ↓
-Riverpod providers
-    ↓
-Feature repositories
-    ↓
-Drift ── SQLite (local business data)
-```
-
-### Repository layout
-
-```text
-frontend/
-  assets/
-    branding/            Launcher icon artwork
-    fonts/               Bundled NotoNaskhArabic font
-  lib/
-    app/                 App startup and responsive navigation
-    core/
-      backup/            Local backup and restore
-      business/          Business customization preferences
-      database/          Drift schema, migrations, and providers
-      security/          Local workspace PIN
-    features/            Sales, products, stock, customers, suppliers,
-                         purchases, payments, and settings
-    shared/widgets/      Reusable identity, reminders, and setup widgets
-  test/                  Focused Flutter tests
-  android/ ios/ web/ windows/
-docs/
-  screenshots/           Product screenshot gallery assets
-```
-
-## Getting started
-
-Install Flutter with Dart `^3.9.2` and the platform tools for your target. Run commands from `frontend/`:
-
-```powershell
+```bash
 cd frontend
 flutter pub get
 ```
 
-### Run locally
+**Windows (desktop app):**
 
-```powershell
-# Windows desktop (Visual Studio with Desktop development with C++ required)
+```bash
 flutter run -d windows
-
-# Web in Chrome
-flutter run -d chrome
-
-# Android: connect a device or start an emulator
-flutter devices
-flutter run -d <device-id>
-```
-
-### Build releases
-
-```powershell
-# Web
-flutter build web --release
-
-# Android APK (Android SDK required)
-flutter build apk --release
-
-# Windows desktop (Visual Studio C++ workload and Windows SDK required)
+# Release build:
 flutter build windows --release
 ```
 
-Build outputs are written under `frontend/build/` and should not be committed. iOS builds require macOS and Xcode.
+**Android:**
 
-### Run tests
+```bash
+flutter run -d <device-id>        # or: flutter devices
+flutter build apk --release
+```
 
-```powershell
+**Web PWA:**
+
+```bash
+flutter run -d chrome
+flutter build web --release       # output in build/web — serve over HTTPS for PWA install
+```
+
+**Checks before you ship:**
+
+```bash
+flutter analyze
 flutter test
 ```
 
-## Releases
+Expected: `No issues found!` and all tests passed.
 
-Pre-built release binaries are published per release in `release-artifacts/` and attached to the GitHub Releases page. Binaries are not committed to the repository. Build locally from `frontend/`:
+---
 
-```powershell
-# Windows desktop
-flutter build windows --release
+## First Five Minutes
 
-# Android APK
-flutter build apk --release
-```
+1. Open the app → **Shop Setup**: shop name, currency, language.
+2. Tap **Try Sample Store** on the Dashboard Quick Start card — sample items appear instantly.
+3. Add a real item from **Stock & Items** (name, sale price, opening stock — everything else optional).
+4. Make a cash bill or a credit sale from **POS Counter**.
+5. Receive a payment from **Payments In**, then check **Daily Cash Closing**.
 
-Verify any downloaded binary against `release-artifacts/SHA256SUMS.txt` before installing:
+---
 
-```powershell
-Get-FileHash <filename> -Algorithm SHA256
-```
+## Why Karobar360
 
-## Beta feedback & support
+Most shop software needs internet, a subscription and training. Karobar360 needs none of them. It is built for the real counter: power cuts, no signal, a queue of customers and a shopkeeper who wants the day's cash position in one glance. Offline-first is not a feature here — it is the architecture.
 
-For beta feedback, bug reports, or feature ideas, open an issue on the GitHub repository.
+---
 
-## Project documentation
-
-- [Architecture](docs/ARCHITECTURE.md)
-- [Database design](docs/DATABASE_DESIGN.md)
-- [Accounting rules](docs/ACCOUNTING_RULES.md)
-- [Security and backup policy](docs/SECURITY_AND_BACKUP_POLICY.md)
-- [Software requirements](docs/SRS.md)
-- [Product roadmap](PRODUCT_ROADMAP.md)
-- [Release plan](RELEASE_PLAN.md)
+*Karobar360 — your shop's complete offline business OS.*

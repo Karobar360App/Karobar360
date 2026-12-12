@@ -9,9 +9,17 @@ class LocaleController extends Notifier<Locale> {
   @override
   Locale build() => const Locale('en');
 
+  /// Cycles English -> Urdu -> Hindi -> English. Urdu and Hindi stay
+  /// strictly separate: no mixed-language strings are produced.
   void toggle() {
-    state = state.languageCode == 'en'
-        ? const Locale('ur')
-        : const Locale('en');
+    state = switch (state.languageCode) {
+      'en' => const Locale('ur'),
+      'ur' => const Locale('hi'),
+      _ => const Locale('en'),
+    };
+  }
+
+  void setLanguage(String code) {
+    state = Locale(code == 'ur' || code == 'hi' ? code : 'en');
   }
 }

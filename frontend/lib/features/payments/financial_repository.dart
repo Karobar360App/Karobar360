@@ -9,12 +9,14 @@ import '../../core/database/local_database.dart';
 final financialRepositoryProvider = Provider<FinancialRepository>(
   (ref) => FinancialRepository(ref.watch(localDatabaseProvider)),
 );
-final financialAccountsProvider = StreamProvider<List<FinancialAccount>>(
-  (ref) => ref.watch(financialRepositoryProvider).watchAccounts(),
-);
-final financialEntriesProvider = StreamProvider<List<FinancialEntry>>(
-  (ref) => ref.watch(financialRepositoryProvider).watchEntries(),
-);
+final financialAccountsProvider = StreamProvider<List<FinancialAccount>>((ref) {
+  ref.keepAlive();
+  return ref.watch(financialRepositoryProvider).watchAccounts();
+});
+final financialEntriesProvider = StreamProvider<List<FinancialEntry>>((ref) {
+  ref.keepAlive();
+  return ref.watch(financialRepositoryProvider).watchEntries();
+});
 
 class FinancialRepository {
   FinancialRepository(this.db, {this.failureInjector});
@@ -852,7 +854,8 @@ class FinancialRepository {
     final reversalId = await reverse(
       entryId,
       reason: reasonText,
-      idempotencyKey: 'correct-reverse-$entryId-${DateTime.now().microsecondsSinceEpoch}',
+      idempotencyKey:
+          'correct-reverse-$entryId-${DateTime.now().microsecondsSinceEpoch}',
     );
     await sealEntry(reversalId, deviceSigningSecret: deviceSigningSecret);
     final newId = original.partyType == 'customer'
@@ -877,12 +880,7 @@ class FinancialRepository {
             deviceSigningSecret: deviceSigningSecret,
           );
     await sealEntry(newId, deviceSigningSecret: deviceSigningSecret);
-    await _audit(
-      entryId,
-      'financial_entry',
-      'edited',
-      reasonText,
-    );
+    await _audit(entryId, 'financial_entry', 'edited', reasonText);
     return newId;
   }
 
@@ -1044,7 +1042,10 @@ class FinancialRepository {
 
   /// Publicly seals an existing entry (for example after an external-driven
   /// correction), returning normally when the entry is missing.
-  Future<void> sealEntry(String entryId, {required String deviceSigningSecret}) async {
+  Future<void> sealEntry(
+    String entryId, {
+    required String deviceSigningSecret,
+  }) async {
     final entry = await (db.select(
       db.financialEntries,
     )..where((e) => e.id.equals(entryId))).getSingleOrNull();
@@ -1063,6 +1064,7 @@ class FinancialRepository {
       deviceSigningSecret: deviceSigningSecret,
     );
   }
+
   Future<void> _idempotency(
     String key,
     String operation,

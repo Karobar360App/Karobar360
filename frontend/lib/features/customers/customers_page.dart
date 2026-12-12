@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
+import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/page_header.dart';
+import '../../shared/widgets/udhaar_contact_actions.dart';
 import '../products/product_repository.dart';
 import '../sales/sales_page.dart';
+import '../settings/business_profile_repository.dart';
 import '../account_codes.dart';
 import 'customer_repository.dart';
 
@@ -20,6 +25,9 @@ class CustomersPage extends ConsumerStatefulWidget {
 class _CustomersPageState extends ConsumerState<CustomersPage> {
   final _search = TextEditingController();
   bool _inactive = false;
+  _CustomerStatusFilter _statusFilter = _CustomerStatusFilter.all;
+  static const _pageStep = 50;
+  int _limit = _pageStep;
   String t(String en, String ur) => widget.isUrdu ? ur : en;
 
   @override
@@ -30,50 +38,99 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
 
   @override
   Widget build(BuildContext context) {
-    final customers = ref.watch(customersProvider);
+    final customers = ref.watch(customersPageProvider(_limit));
+    final balances =
+        ref.watch(customerBalancesProvider).value ?? const <String, int>{};
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(context),
-        icon: const Icon(Icons.add),
-        label: Text(t('Add shop', 'دکان شامل کریں')),
-      ),
       body: customers.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
             Center(child: Text(AppStrings.of(context).errorMessage(error))),
         data: (all) {
-          final query = _search.text.trim().toLowerCase();
           final accountCodes = accountCodesById(
             all.map((row) => row.id),
             prefix: 'C',
           );
-          final visible = all.where((customer) {
-            if (customer.isActive == _inactive) return false;
-            return query.isEmpty ||
-                customer.shopName.toLowerCase().contains(query) ||
-                accountCodes[customer.id]!.toLowerCase().contains(query) ||
-                (customer.contactName?.toLowerCase().contains(query) ??
-                    false) ||
-                (customer.phone?.toLowerCase().contains(query) ?? false) ||
-                (customer.market?.toLowerCase().contains(query) ?? false) ||
-                (customer.address?.toLowerCase().contains(query) ?? false);
-          }).toList();
+          final totalDue = balances.values
+              .where((balance) => balance > 0)
+              .fold<int>(0, (sum, balance) => sum + balance);
+          final totalAdvance = balances.values
+              .where((balance) => balance < 0)
+              .fold<int>(0, (sum, balance) => sum + balance.abs());
+          final dueCount = all
+              .where((customer) => (balances[customer.id] ?? 0) > 0)
+              .length;
+          final clearCount = all
+              .where((customer) => (balances[customer.id] ?? 0) <= 0)
+              .length;
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1020),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 84),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      t('Shops / Customers', 'دکانیں / گاہک'),
-                      style: Theme.of(context).textTheme.headlineSmall,
+                    PageHeader(
+                      title: t('Credit Ledger', 'ادھار کھاتہ'),
+                      subtitle: t(
+                        'Every customer, account code and credit due balance.',
+                        'ہر گاہک، اس کا اکاؤنٹ کوڈ اور باقی ادھار۔',
+                      ),
+                      action: FilledButton.icon(
+                        onPressed: () => _edit(context),
+                        icon: const Icon(Icons.add),
+                        label: Text(t('+ Add Customer', '+ نیا گاہک')),
+                      ),
                     ),
                     const SizedBox(height: 16),
+                    _UdhaarSummaryBanner(
+                      totalDuePaisa: totalDue,
+                      totalAdvancePaisa: totalAdvance,
+                      dueCount: dueCount,
+                      isUrdu: widget.isUrdu,
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: Text(
+                            t('All (${all.length})', 'سب (${all.length})'),
+                          ),
+                          selected: _statusFilter == _CustomerStatusFilter.all,
+                          onSelected: (_) => setState(
+                            () => _statusFilter = _CustomerStatusFilter.all,
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: Text(
+                            t(
+                              'Credit Due ($dueCount)',
+                              'ادھار باقی ($dueCount)',
+                            ),
+                          ),
+                          selected: _statusFilter == _CustomerStatusFilter.due,
+                          onSelected: (_) => setState(
+                            () => _statusFilter = _CustomerStatusFilter.due,
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: Text(
+                            t('Clear ($clearCount)', 'صاف ($clearCount)'),
+                          ),
+                          selected:
+                              _statusFilter == _CustomerStatusFilter.clear,
+                          onSelected: (_) => setState(
+                            () => _statusFilter = _CustomerStatusFilter.clear,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: _search,
-                      onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
                         hintText: t(
@@ -99,67 +156,202 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                           setState(() => _inactive = selection.first),
                     ),
                     const SizedBox(height: 10),
+                    // Only the list area rebuilds while the user types, so the
+                    // header, search box and sidebar keep their state.
                     Expanded(
-                      child: visible.isEmpty
-                          ? EmptyState(
+                      child: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _search,
+                        builder: (context, value, _) {
+                          final query = value.text.trim().toLowerCase();
+                          final visible = all.where((customer) {
+                            if (customer.isActive == _inactive) return false;
+                            final balance = balances[customer.id] ?? 0;
+                            if (_statusFilter == _CustomerStatusFilter.due &&
+                                balance <= 0) {
+                              return false;
+                            }
+                            if (_statusFilter == _CustomerStatusFilter.clear &&
+                                balance > 0) {
+                              return false;
+                            }
+                            return query.isEmpty ||
+                                customer.shopName.toLowerCase().contains(
+                                  query,
+                                ) ||
+                                accountCodes[customer.id]!
+                                    .toLowerCase()
+                                    .contains(query) ||
+                                (customer.contactName?.toLowerCase().contains(
+                                      query,
+                                    ) ??
+                                    false) ||
+                                (customer.phone?.toLowerCase().contains(
+                                      query,
+                                    ) ??
+                                    false) ||
+                                (customer.market?.toLowerCase().contains(
+                                      query,
+                                    ) ??
+                                    false) ||
+                                (customer.address?.toLowerCase().contains(
+                                      query,
+                                    ) ??
+                                    false);
+                          }).toList();
+                          if (visible.isEmpty) {
+                            return EmptyState(
                               icon: Icons.storefront_outlined,
                               title: t('No shops found', 'کوئی دکان نہیں ملی'),
                               message: t(
                                 'Add a real shop to start its profile and price list.',
                                 'دکان کا پروفائل اور قیمتوں کی فہرست بنانے کے لیے اصل دکان شامل کریں۔',
                               ),
-                            )
-                          : ListView.separated(
-                              itemCount: visible.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (context, index) {
-                                final customer = visible[index];
-                                return Card(
-                                  child: ListTile(
-                                    leading: const CircleAvatar(
-                                      child: Icon(Icons.storefront_outlined),
-                                    ),
-                                    title: Text(
-                                      '${accountCodes[customer.id]} · ${customer.shopName}',
-                                    ),
-                                    subtitle: Text(
-                                      [
-                                        if ((customer.contactName ?? '')
-                                            .isNotEmpty)
-                                          customer.contactName!,
-                                        if ((customer.phone ?? '').isNotEmpty)
-                                          customer.phone!,
-                                        if ((customer.market ?? '').isNotEmpty)
-                                          customer.market!,
-                                        if (customer.creditLimitPaisa != null)
-                                          '${widget.isUrdu ? 'ادھار کی حد' : 'Credit limit'}: ${widget.isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(customer.creditLimitPaisa!, scaleDigits: 2)}',
-                                      ].join(' · '),
-                                    ),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => CustomerProfilePage(
-                                          customer: customer,
-                                          accountCode:
-                                              accountCodes[customer.id]!,
-                                          isUrdu: widget.isUrdu,
-                                          onEdit: () async {
-                                            if (await _edit(
-                                                  context,
-                                                  customer,
-                                                ) &&
-                                                context.mounted) {
-                                              Navigator.of(context).pop();
-                                            }
-                                          },
-                                        ),
+                            );
+                          }
+                          final showMore = all.length >= _limit;
+                          return ListView.separated(
+                            itemCount: visible.length + (showMore ? 1 : 0),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              if (index >= visible.length) {
+                                return Center(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () =>
+                                        setState(() => _limit += _pageStep),
+                                    icon: const Icon(Icons.expand_more),
+                                    label: Text(
+                                      t(
+                                        'Load 50 more customers',
+                                        'مزید 50 گاہک دکھائیں',
                                       ),
                                     ),
                                   ),
                                 );
-                              },
-                            ),
+                              }
+                              final customer = visible[index];
+                              final balance = balances[customer.id] ?? 0;
+                              final hasPhone =
+                                  customer.phone?.trim().isNotEmpty ?? false;
+                              return Card(
+                                child: ListTile(
+                                  leading: const CircleAvatar(
+                                    child: Icon(Icons.storefront_outlined),
+                                  ),
+                                  title: Text(
+                                    '${accountCodes[customer.id]} · ${customer.shopName}',
+                                  ),
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if ([
+                                        customer.contactName ?? '',
+                                        customer.phone ?? '',
+                                        customer.market ?? '',
+                                      ].any((value) => value.isNotEmpty))
+                                        Text(
+                                          [
+                                            if ((customer.contactName ?? '')
+                                                .isNotEmpty)
+                                              customer.contactName!,
+                                            if ((customer.phone ?? '')
+                                                .isNotEmpty)
+                                              customer.phone!,
+                                            if ((customer.market ?? '')
+                                                .isNotEmpty)
+                                              customer.market!,
+                                          ].join(' · '),
+                                        ),
+                                      const SizedBox(height: 4),
+                                      _CustomerStatusPill(
+                                        balancePaisa: balance,
+                                        isUrdu: widget.isUrdu,
+                                      ),
+                                    ],
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      PopupMenuButton<String>(
+                                        tooltip: t(
+                                          'Call, SMS or WhatsApp',
+                                          'کال، ایس ایم ایس یا واٹس ایپ',
+                                        ),
+                                        enabled: hasPhone,
+                                        icon: const Icon(
+                                          Icons.chat_bubble_outline,
+                                        ),
+                                        onSelected: (action) => _contact(
+                                          context,
+                                          customer,
+                                          balance,
+                                          action,
+                                        ),
+                                        itemBuilder: (_) => [
+                                          PopupMenuItem(
+                                            value: 'call',
+                                            child: ListTile(
+                                              leading: const Icon(
+                                                Icons.call_outlined,
+                                              ),
+                                              title: Text(t('Call', 'کال')),
+                                            ),
+                                          ),
+                                          PopupMenuItem(
+                                            value: 'sms',
+                                            child: ListTile(
+                                              leading: const Icon(
+                                                Icons.sms_outlined,
+                                              ),
+                                              title: Text(
+                                                t(
+                                                  'SMS reminder',
+                                                  'ایس ایم ایس یاددہانی',
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          PopupMenuItem(
+                                            value: 'whatsapp',
+                                            child: ListTile(
+                                              leading: const Icon(
+                                                Icons.chat_outlined,
+                                              ),
+                                              title: Text(
+                                                t(
+                                                  'WhatsApp reminder',
+                                                  'واٹس ایپ یاددہانی',
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const Icon(Icons.chevron_right),
+                                    ],
+                                  ),
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => CustomerProfilePage(
+                                        customer: customer,
+                                        accountCode: accountCodes[customer.id]!,
+                                        isUrdu: widget.isUrdu,
+                                        onEdit: () async {
+                                          if (await _edit(context, customer) &&
+                                              context.mounted) {
+                                            Navigator.of(context).pop();
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
@@ -169,6 +361,69 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         },
       ),
     );
+  }
+
+  /// 1-tap Call, SMS or WhatsApp udhaar reminder for one customer.
+  Future<void> _contact(
+    BuildContext context,
+    Customer customer,
+    int balance,
+    String action,
+  ) async {
+    final phone = customer.phone?.trim() ?? '';
+    if (phone.isEmpty) return;
+    final isUrdu = widget.isUrdu;
+    final businessName =
+        ref.read(activeBusinessProfileProvider).value?.name.trim() ?? '';
+    final amount =
+        '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(balance.abs(), scaleDigits: 2)}';
+    final shop = businessName.isEmpty
+        ? (isUrdu ? 'ہماری دکان' : 'our shop')
+        : businessName;
+    final message = isUrdu
+        ? 'السلام علیکم ${customer.shopName} صاحب، $shop کے کھاتے میں آپ کے $amount باقی ہیں۔ براہِ کرم ادائیگی کی سہولت فرمائیں۔ شکریہ۔'
+        : 'Hello ${customer.shopName}, a balance of $amount is outstanding on your khata at $shop. Please arrange the payment at your convenience. Thank you.';
+    final Uri uri;
+    if (action == 'call') {
+      uri = Uri(scheme: 'tel', path: phone);
+    } else if (action == 'sms') {
+      uri = Uri(scheme: 'sms', path: phone, queryParameters: {'body': message});
+    } else {
+      var number = phone.replaceAll(RegExp(r'\D'), '');
+      if (number.startsWith('00')) number = number.substring(2);
+      if (number.startsWith('0')) number = '92${number.substring(1)}';
+      if (number.length == 10 && number.startsWith('3')) number = '92$number';
+      uri = Uri.https('wa.me', '/$number', {'text': message});
+    }
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isUrdu
+                  ? 'رابطہ ایپ نہیں کھل سکی۔'
+                  : 'Could not open the contact app.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isUrdu
+                  ? 'رابطہ ایپ نہیں کھل سکی۔'
+                  : 'Could not open the contact app.',
+            ),
+          ),
+        );
+      }
+    }
   }
 
   Future<bool> _edit(BuildContext context, [Customer? customer]) async {
@@ -186,7 +441,156 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   }
 }
 
-class CustomerProfilePage extends StatelessWidget {
+enum _CustomerStatusFilter { all, due, clear }
+
+/// Red (Lena Hai) or green (Clear) balance pill for one customer.
+class _CustomerStatusPill extends StatelessWidget {
+  const _CustomerStatusPill({required this.balancePaisa, required this.isUrdu});
+
+  final int balancePaisa;
+  final bool isUrdu;
+
+  @override
+  Widget build(BuildContext context) {
+    final due = balancePaisa > 0;
+    final color = due ? AppTheme.crimson : AppTheme.emerald;
+    final amount =
+        '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(balancePaisa.abs(), scaleDigits: 2)}';
+    final label = due
+        ? '${isUrdu ? 'لینا ہے' : 'Credit Due'} · $amount'
+        : balancePaisa < 0
+        ? '${isUrdu ? 'صاف' : 'Clear'} · ${isUrdu ? 'پیشگی' : 'Advance'} $amount'
+        : (isUrdu ? 'صاف' : 'Clear');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            due ? Icons.arrow_upward : Icons.check_circle_outline,
+            size: 13,
+            color: color,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Top banner: total udhaar the market owes the shop.
+class _UdhaarSummaryBanner extends StatelessWidget {
+  const _UdhaarSummaryBanner({
+    required this.totalDuePaisa,
+    required this.totalAdvancePaisa,
+    required this.dueCount,
+    required this.isUrdu,
+  });
+
+  final int totalDuePaisa;
+  final int totalAdvancePaisa;
+  final int dueCount;
+  final bool isUrdu;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasDue = totalDuePaisa > 0;
+    final color = hasDue ? AppTheme.crimson : AppTheme.emerald;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            color.withValues(alpha: 0.20),
+            color.withValues(alpha: 0.05),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              hasDue
+                  ? Icons.account_balance_wallet_outlined
+                  : Icons.verified_outlined,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isUrdu ? 'کل مارکیٹ ادھار' : 'Total Market Udhaar',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                Text(
+                  '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(totalDuePaisa, scaleDigits: 2)}',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  hasDue
+                      ? (isUrdu
+                            ? '$dueCount گاہکوں سے وصول کرنا ہے'
+                            : 'Receivable from $dueCount customers')
+                      : (isUrdu
+                            ? 'سب کھاتے صاف ہیں'
+                            : 'All khata accounts are clear'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          if (totalAdvancePaisa > 0)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  isUrdu ? 'پیشگی' : 'Advance',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                Text(
+                  '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(totalAdvancePaisa, scaleDigits: 2)}',
+                  style: const TextStyle(
+                    color: AppTheme.emerald,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class CustomerProfilePage extends ConsumerWidget {
   const CustomerProfilePage({
     required this.customer,
     required this.accountCode,
@@ -202,68 +606,113 @@ class CustomerProfilePage extends StatelessWidget {
   String t(String en, String ur) => isUrdu ? ur : en;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(t('Shop profile / Ledger', 'دکان پروفائل / کھاتہ')),
-      actions: [
-        IconButton(
-          tooltip: t('Edit', 'ترمیم'),
-          onPressed: onEdit,
-          icon: const Icon(Icons.edit_outlined),
-        ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          '$accountCode · ${customer.shopName}',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 12),
-        _CustomerDetail(
-          label: t('Owner / contact', 'مالک / رابطہ'),
-          value: customer.contactName,
-        ),
-        _CustomerDetail(label: t('Phone', 'فون'), value: customer.phone),
-        _CustomerDetail(label: t('Address', 'پتہ'), value: customer.address),
-        _CustomerDetail(label: t('Market', 'مارکیٹ'), value: customer.market),
-        _CustomerDetail(
-          label: t('Credit limit', 'ادھار کی حد'),
-          value: customer.creditLimitPaisa == null
-              ? t('Not set', 'مقرر نہیں')
-              : '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(customer.creditLimitPaisa!, scaleDigits: 2)}',
-        ),
-        _CustomerDetail(label: t('Notes', 'نوٹس'), value: customer.notes),
-        _CustomerDetail(
-          label: t('Status', 'حیثیت'),
-          value: t(
-            customer.isActive ? 'Active' : 'Inactive',
-            customer.isActive ? 'فعال' : 'غیر فعال',
+  Widget build(BuildContext context, WidgetRef ref) {
+    final balance =
+        ref.watch(customerBalancesProvider).value?[customer.id] ?? 0;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(t('Shop profile / Ledger', 'دکان پروفائل / کھاتہ')),
+        actions: [
+          IconButton(
+            tooltip: t('Edit', 'ترمیم'),
+            onPressed: onEdit,
+            icon: const Icon(Icons.edit_outlined),
           ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          t('Customer prices', 'گاہک کی قیمتیں'),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        CustomerPricingPanel(customer: customer, isUrdu: isUrdu),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: CustomerSalesHistory(
-              customerId: customer.id,
-              customerName: customer.shopName,
-              customerPhone: customer.phone,
-              isUrdu: isUrdu,
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            '$accountCode · ${customer.shopName}',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 12),
+          _CustomerDetail(
+            label: t('Owner / contact', 'مالک / رابطہ'),
+            value: customer.contactName,
+          ),
+          _CustomerDetail(label: t('Phone', 'فون'), value: customer.phone),
+          _CustomerDetail(label: t('Address', 'پتہ'), value: customer.address),
+          _CustomerDetail(label: t('Market', 'مارکیٹ'), value: customer.market),
+          _CustomerDetail(
+            label: t('Credit limit', 'ادھار کی حد'),
+            value: customer.creditLimitPaisa == null
+                ? t('Not set', 'مقرر نہیں')
+                : '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(customer.creditLimitPaisa!, scaleDigits: 2)}',
+          ),
+          _CustomerDetail(label: t('Notes', 'نوٹس'), value: customer.notes),
+          _CustomerDetail(
+            label: t('Status', 'حیثیت'),
+            value: t(
+              customer.isActive ? 'Active' : 'Inactive',
+              customer.isActive ? 'فعال' : 'غیر فعال',
             ),
           ),
-        ),
-      ],
-    ),
-  );
+          _CustomerDetail(
+            label: t('Open udhaar', 'باقی ادھار'),
+            value:
+                '${isUrdu ? 'روپے' : 'Rs.'} ${formatScaled(balance, scaleDigits: 2)}',
+          ),
+          const SizedBox(height: 12),
+          if (balance > 0)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UdhaarContactActions(
+                name: customer.shopName,
+                phone: customer.phone,
+                balancePaisa: balance,
+                dueDate: null,
+                businessName:
+                    ref.watch(activeBusinessProfileProvider).value?.name ?? '',
+                isUrdu: isUrdu,
+              ),
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: () => printCustomerKhataStatement(
+                context,
+                ref,
+                customerId: customer.id,
+                customerName: customer.shopName,
+                customerPhone: customer.phone,
+                accountCode: accountCode,
+                isUrdu: isUrdu,
+              ),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: Text(
+                t(
+                  'Print / share khata statement',
+                  'کھاتہ گوشوارہ پرنٹ / شیئر کریں',
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            t('Customer prices', 'گاہک کی قیمتیں'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          CustomerPricingPanel(customer: customer, isUrdu: isUrdu),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: CustomerSalesHistory(
+                customerId: customer.id,
+                customerName: customer.shopName,
+                customerPhone: customer.phone,
+                accountCode: accountCode,
+                isUrdu: isUrdu,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _CustomerDetail extends StatelessWidget {
@@ -683,6 +1132,7 @@ class _CustomerForm extends ConsumerStatefulWidget {
 }
 
 class _CustomerFormState extends ConsumerState<_CustomerForm> {
+  bool _showMore = false;
   final _formKey = GlobalKey<FormState>();
   late final Map<String, TextEditingController> _fields;
   late bool _active;
@@ -733,32 +1183,55 @@ class _CustomerFormState extends ConsumerState<_CustomerForm> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _field('shop', t('Shop name *', 'دکان کا نام *'), required: true),
-              _field('contact', t('Owner / contact name', 'مالک / رابطہ نام')),
+              _field(
+                'shop',
+                t('Customer Name *', 'گاہک کا نام *'),
+                required: true,
+                autofocus: true,
+                submitOnEnter: true,
+              ),
               _field(
                 'phone',
-                t('Phone number', 'فون نمبر'),
+                t('Phone Number', 'فون نمبر'),
                 keyboard: TextInputType.phone,
+                submitOnEnter: true,
               ),
-              _field('address', t('Address', 'پتہ'), maxLines: 2),
-              _field('market', t('Market', 'مارکیٹ')),
-              _field(
-                'credit',
-                t(
-                  'Credit limit (Rs., optional)',
-                  'ادھار کی حد (روپے، اختیاری)',
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _showMore = !_showMore),
+                  icon: Icon(_showMore ? Icons.expand_less : Icons.expand_more),
+                  label: Text(
+                    t('More Details (Optional)', 'مزید تفصیل (اختیاری)'),
+                  ),
                 ),
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
-                validator: _creditValidator,
               ),
-              _field('notes', t('Notes', 'نوٹس'), maxLines: 3),
-              const SizedBox(height: 16),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(t('Shop is active', 'دکان فعال ہے')),
-                value: _active,
-                onChanged: (value) => setState(() => _active = value),
-              ),
+              if (_showMore) ...[
+                _field(
+                  'contact',
+                  t('Owner / contact name', 'مالک / رابطہ نام'),
+                ),
+                _field('address', t('Address', 'پتہ'), maxLines: 2),
+                _field('market', t('City', 'شہر')),
+              ],
+              if (_showMore) ...[
+                _field(
+                  'credit',
+                  t('Credit Limit (optional)', 'ادھار کی حد (اختیاری)'),
+                  keyboard: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: _creditValidator,
+                ),
+                _field('notes', t('Notes', 'نوٹس'), maxLines: 3),
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(t('Customer is active', 'گاہک فعال ہے')),
+                  value: _active,
+                  onChanged: (value) => setState(() => _active = value),
+                ),
+              ],
             ],
           ),
         ),
@@ -792,11 +1265,18 @@ class _CustomerFormState extends ConsumerState<_CustomerForm> {
     bool required = false,
     TextInputType? keyboard,
     int maxLines = 1,
+    bool autofocus = false,
+    bool submitOnEnter = false,
     String? Function(String?)? validator,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
       controller: _fields[key],
+      autofocus: autofocus,
+      textInputAction: submitOnEnter
+          ? TextInputAction.done
+          : TextInputAction.next,
+      onFieldSubmitted: submitOnEnter ? (_) => _save() : null,
       keyboardType: keyboard,
       maxLines: maxLines,
       decoration: InputDecoration(labelText: label),

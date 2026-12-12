@@ -16,11 +16,17 @@ final businessProfileRepositoryProvider = Provider<BusinessProfileRepository>(
 );
 
 final businessProfilesProvider = StreamProvider<List<LocalBusinessProfileData>>(
-  (ref) => ref.watch(businessProfileRepositoryProvider).watchProfiles(),
+  (ref) {
+    ref.keepAlive();
+    return ref.watch(businessProfileRepositoryProvider).watchProfiles();
+  },
 );
 
 final activeBusinessProfileProvider = StreamProvider<LocalBusinessProfileData?>(
-  (ref) => ref.watch(businessProfileRepositoryProvider).watchActive(),
+  (ref) {
+    ref.keepAlive();
+    return ref.watch(businessProfileRepositoryProvider).watchActive();
+  },
 );
 
 final businessProfileProvider = activeBusinessProfileProvider;
@@ -64,6 +70,7 @@ class BusinessProfileDraft {
   final String brandTheme;
   final String? pin;
   final bool clearPin;
+
   /// When provided, opts the workspace in or out of device biometric unlock
   /// (fingerprint / face). A PIN/password must exist for biometric to work.
   final bool? biometricEnabled;
@@ -145,8 +152,10 @@ class BusinessProfileRepository {
         'Enter a valid time zone.',
       );
     }
-    if (!{'en', 'ur'}.contains(draft.language)) {
-      throw const BusinessProfileValidationException('Choose English or Urdu.');
+    if (!{'en', 'ur', 'hi'}.contains(draft.language)) {
+      throw const BusinessProfileValidationException(
+        'Choose English, Urdu or Hindi.',
+      );
     }
     if (draft.pin != null &&
         draft.pin!.isNotEmpty &&
@@ -204,6 +213,7 @@ class BusinessProfileRepository {
     if (draft.pin != null && draft.pin!.isNotEmpty) {
       final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
       preferences['pinSalt'] = base64Encode(salt);
+      preferences['pinIterations'] = pinIterations;
       preferences['pinHash'] = base64Encode(await _derivePin(draft.pin!, salt));
       preferences.putIfAbsent(
         _deviceSigningSecretKey,
@@ -219,11 +229,18 @@ class BusinessProfileRepository {
       if (oldPreferences['pinSalt'] != null) {
         preferences['pinSalt'] = oldPreferences['pinSalt'];
         preferences['pinHash'] = oldPreferences['pinHash'];
+        if (oldPreferences['pinIterations'] != null) {
+          preferences['pinIterations'] = oldPreferences['pinIterations'];
+        }
       }
     }
+    // A brand new shop opens unlocked. The owner can still tap Lock later.
+    if (existing == null) preferences[_manualLockedKey] = false;
 
+    // Flattened on purpose: deactivation runs before the single insert
+    // transaction. Nested transaction() calls deadlock on Wasm/IndexedDB.
+    if (active) await _deactivateAll();
     await _database.transaction(() async {
-      if (active) await _deactivateAll();
       await _database
           .into(_database.localBusinessProfile)
           .insertOnConflictUpdate(
@@ -278,10 +295,14 @@ class BusinessProfileRepository {
     final saltValue = values['pinSalt'];
     final hashValue = values['pinHash'];
     if (saltValue is! String || hashValue is! String) return true;
-    final actual = await compute(
-      derivePinForCompute,
-      {'pin': pin, 'salt': base64Decode(saltValue)},
-    );
+    final iterations = values['pinIterations'] is int
+        ? values['pinIterations'] as int
+        : legacyPinIterations;
+    final actual = await compute(derivePinForCompute, {
+      'pin': pin,
+      'salt': base64Decode(saltValue),
+      'iterations': iterations,
+    });
     final expected = base64Decode(hashValue);
     if (actual.length != expected.length) return false;
     var difference = 0;
@@ -299,6 +320,74 @@ class BusinessProfileRepository {
   static bool biometricEnabled(LocalBusinessProfileData profile) {
     final values = _preferences(profile);
     return values['biometricEnabled'] == true;
+  }
+
+  static const _cashierModeKey = 'cashierMode';
+
+  /// True when the counter is in Cashier Counter Mode.
+  static bool cashierMode(LocalBusinessProfileData profile) =>
+      _preferences(profile)[_cashierModeKey] == true;
+
+  Future<void> setCashierMode(String profileId, bool cashier) async {
+    final profile = await (_database.select(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+    if (profile == null) return;
+    final preferences = _preferences(profile)..[_cashierModeKey] = cashier;
+    await (_database.update(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).write(
+      LocalBusinessProfileCompanion(
+        preferencesJson: Value(jsonEncode(preferences)),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  static const _proToolsKey = 'showProTools';
+
+  /// True when the shopkeeper enabled Pro Mode (all screens). Simple Mode
+  /// is the default for a new shop.
+  static bool showProTools(LocalBusinessProfileData profile) =>
+      _preferences(profile)[_proToolsKey] == true;
+
+  Future<void> setShowProTools(String profileId, bool show) async {
+    final profile = await (_database.select(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+    if (profile == null) return;
+    final preferences = _preferences(profile)..[_proToolsKey] = show;
+    await (_database.update(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).write(
+      LocalBusinessProfileCompanion(
+        preferencesJson: Value(jsonEncode(preferences)),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  static const _manualLockedKey = 'manualLocked';
+
+  /// True only when the owner tapped the Lock icon and has not unlocked since.
+  /// The workspace never locks on its own, so this defaults to `false`.
+  static bool manualLocked(LocalBusinessProfileData profile) =>
+      _preferences(profile)[_manualLockedKey] == true;
+
+  Future<void> setManualLocked(String profileId, bool locked) async {
+    final profile = await (_database.select(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).getSingleOrNull();
+    if (profile == null) return;
+    final preferences = _preferences(profile)..[_manualLockedKey] = locked;
+    await (_database.update(
+      _database.localBusinessProfile,
+    )..where((row) => row.id.equals(profileId))).write(
+      LocalBusinessProfileCompanion(
+        preferencesJson: Value(jsonEncode(preferences)),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
   }
 
   /// Workspace-local device signing secret used for SHA-256 tamper seals on
@@ -328,7 +417,8 @@ class BusinessProfileRepository {
     final secret = base64UrlEncode(
       List<int>.generate(32, (_) => Random.secure().nextInt(256)),
     );
-    final preferences = _preferences(profile)..[_deviceSigningSecretKey] = secret;
+    final preferences = _preferences(profile)
+      ..[_deviceSigningSecretKey] = secret;
     await (_database.update(
       _database.localBusinessProfile,
     )..where((row) => row.id.equals(profileId))).write(
@@ -364,15 +454,35 @@ class BusinessProfileRepository {
     }
   }
 
-  static Future<List<int>> derivePinForCompute(Map<String, dynamic> args) async {
-    return _derivePin(args['pin'] as String, args['salt'] as List<int>);
+  /// Fast web-safe key derivation rounds for new PINs. Older profiles keep
+  /// their stored 60,000-round count, so existing PINs still unlock.
+  static const pinIterations = 10000;
+  static const legacyPinIterations = 60000;
+
+  static Future<List<int>> derivePinForCompute(
+    Map<String, dynamic> args,
+  ) async {
+    return _derivePin(
+      args['pin'] as String,
+      args['salt'] as List<int>,
+      iterations: args['iterations'] is int
+          ? args['iterations'] as int
+          : legacyPinIterations,
+    );
   }
 
-  static Future<List<int>> _derivePin(String pin, List<int> salt) async {
+  static Future<List<int>> _derivePin(
+    String pin,
+    List<int> salt, {
+    int iterations = pinIterations,
+  }) async {
+    // Let the button and spinner paint before hashing starts, and yield again
+    // after it ends, so the main thread is never blocked on Web.
+    await Future<void>.delayed(Duration.zero);
     final hmac = Hmac(sha256, utf8.encode(pin));
     var block = hmac.convert([...salt, 0, 0, 0, 1]).bytes;
     final result = List<int>.from(block);
-    for (var round = 1; round < 60000; round++) {
+    for (var round = 1; round < iterations; round++) {
       block = hmac.convert(block).bytes;
       for (var index = 0; index < result.length; index++) {
         result[index] ^= block[index];
@@ -381,8 +491,19 @@ class BusinessProfileRepository {
         await Future<void>.delayed(Duration.zero);
       }
     }
+    await Future<void>.delayed(Duration.zero);
     return result;
   }
+
+  /// Workspace ids unlocked during this app session. Keeping them in memory
+  /// avoids a second PIN prompt right after registration or unlock.
+  static final Set<String> _unlockedSessions = <String>{};
+
+  static void markSessionUnlocked(String profileId) =>
+      _unlockedSessions.add(profileId);
+
+  static bool isSessionUnlocked(String profileId) =>
+      _unlockedSessions.contains(profileId);
 
   static String _newProfileId() {
     final random = Random.secure();

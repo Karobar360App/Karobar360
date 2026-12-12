@@ -101,7 +101,7 @@ class BusinessBrandingPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-    spacing: 20,
+    spacing: 24,
     runSpacing: 16,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [

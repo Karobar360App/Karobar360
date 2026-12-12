@@ -8,9 +8,10 @@ final supplierRepositoryProvider = Provider<SupplierRepository>(
   (ref) => SupplierRepository(ref.watch(localDatabaseProvider)),
 );
 
-final suppliersProvider = StreamProvider<List<Supplier>>(
-  (ref) => ref.watch(supplierRepositoryProvider).watchSuppliers(),
-);
+final suppliersProvider = StreamProvider<List<Supplier>>((ref) {
+  ref.keepAlive();
+  return ref.watch(supplierRepositoryProvider).watchSuppliers();
+});
 
 class SupplierDraft {
   const SupplierDraft({

@@ -98,7 +98,7 @@ class LocalBackupImplementation {
       final path = snapshot.path.replaceAll("'", "''");
       await database.customStatement("VACUUM INTO '$path'");
       final plaintext = await snapshot.readAsBytes();
-      final sealed = VaultCrypto.encryptVault(plaintext, password);
+      final sealed = await VaultCrypto.encryptVaultAsync(plaintext, password);
       await vault.writeAsBytes(sealed, flush: true);
       await _writeLastBackupTime(
         await _backupDirectory(),
@@ -144,7 +144,10 @@ class LocalBackupImplementation {
     }
   }
 
-  Future<void> restoreEncryptedBackup(String backupPath, String password) async {
+  Future<void> restoreEncryptedBackup(
+    String backupPath,
+    String password,
+  ) async {
     _ensureNativePlatform();
     final backup = File(backupPath);
     if (!await backup.exists()) {
@@ -161,7 +164,10 @@ class LocalBackupImplementation {
     try {
       await directory.create(recursive: true);
       final vaultBytes = await backup.readAsBytes();
-      final plaintext = VaultCrypto.decryptVault(vaultBytes, password);
+      final plaintext = await VaultCrypto.decryptVaultAsync(
+        vaultBytes,
+        password,
+      );
       await staged.writeAsBytes(plaintext, flush: true);
       await _validateDatabase(staged);
       await _replaceLiveDatabase(staged, live);

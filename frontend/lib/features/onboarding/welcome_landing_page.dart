@@ -19,9 +19,11 @@ class WelcomeLandingPage extends ConsumerWidget {
   final bool isUrdu;
   final VoidCallback onToggleLanguage;
 
-  static const Color _emerald = Color(0xff047857);
-  static const Color _gold = Color(0xffD4AF37);
-  static const Color _ivory = Color(0xFFFFFDF8);
+  static const Color _emerald = Color(0xFF10B981);
+  static const Color _gold = Color(0xFFF59E0B);
+  static const Color _ivory = Color(0xFF0B111E);
+  static const Color _ink = Color(0xFFF1F5F9);
+  static const Color _muted = Color(0xFF94A3B8);
 
   String get _registerLabel =>
       isUrdu ? 'اپنا کاروبار رجسٹر کریں' : 'Register Your Business';
@@ -82,13 +84,7 @@ class WelcomeLandingPage extends ConsumerWidget {
                             color: _emerald,
                             shape: BoxShape.circle,
                             border: Border.all(color: _gold, width: 3),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _emerald.withValues(alpha: 0.35),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
+                            boxShadow: const [],
                           ),
                           child: const Center(
                             child: Text(
@@ -119,7 +115,7 @@ class WelcomeLandingPage extends ConsumerWidget {
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(
                                 fontWeight: FontWeight.w800,
-                                color: Colors.black87,
+                                color: _ink,
                               ),
                           textAlign: TextAlign.center,
                         ),
@@ -127,7 +123,7 @@ class WelcomeLandingPage extends ConsumerWidget {
                         Text(
                           _subhead,
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: Colors.black54, height: 1.5),
+                              ?.copyWith(color: _muted, height: 1.5),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 40),
@@ -155,7 +151,10 @@ class WelcomeLandingPage extends ConsumerWidget {
                         FilledButton.icon(
                           key: const Key('welcome-register-business'),
                           onPressed: () =>
-                              Navigator.of(context).pushReplacement(
+                              // Push, do not replace: the startup gate stays
+                              // under this route, so a successful save can
+                              // return straight to the new dashboard.
+                              Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => BusinessOnboardingScreen(
                                     isUrdu: isUrdu,
@@ -227,7 +226,7 @@ class WelcomeLandingPage extends ConsumerWidget {
                                 _installSubtitle,
                                 style: const TextStyle(
                                   fontSize: 12,
-                                  color: Colors.black45,
+                                  color: _muted,
                                 ),
                               ),
                             ],
@@ -239,7 +238,7 @@ class WelcomeLandingPage extends ConsumerWidget {
                               ? '۱۰۰٪ آف لائن اور نجی · آپ کا ڈیٹا صرف اسی ڈیوائس پر رہتا ہے'
                               : '100% offline and private. Your data stays on this device.',
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: Colors.black45, height: 1.4),
+                              ?.copyWith(color: _muted, height: 1.4),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 20),
@@ -260,7 +259,9 @@ class WelcomeLandingPage extends ConsumerWidget {
       context: context,
       builder: (_) => AlertDialog(
         title: Text(
-          isUrdu ? 'کاربور360 فون پر انسٹال کریں' : 'Install Karobar360 on Phone',
+          isUrdu
+              ? 'کاربور360 فون پر انسٹال کریں'
+              : 'Install Karobar360 on Phone',
         ),
         content: SingleChildScrollView(
           child: ListBody(
@@ -285,7 +286,7 @@ class WelcomeLandingPage extends ConsumerWidget {
                 isUrdu ? 'مستقیم ڈاؤن لوڈز' : 'Direct downloads',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: Colors.black87,
+                  color: _ink,
                 ),
               ),
               const SizedBox(height: 6),
@@ -325,8 +326,9 @@ class WelcomeLandingPage extends ConsumerWidget {
           Expanded(
             child: Text(
               label,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: Colors.black87, height: 1.4),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: _ink, height: 1.4),
               softWrap: true,
             ),
           ),
@@ -343,7 +345,10 @@ class WelcomeLandingPage extends ConsumerWidget {
         label,
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
       ),
-      subtitle: Text(url, style: const TextStyle(fontSize: 12, color: Colors.blue)),
+      subtitle: Text(
+        url,
+        style: const TextStyle(fontSize: 12, color: Colors.blue),
+      ),
       onTap: () async {
         final uri = Uri.parse(url);
         if (await canLaunchUrl(uri)) {
@@ -362,7 +367,7 @@ class _TrustHighlight extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = const Color(0xff047857);
+    const color = Color(0xFF10B981);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -381,7 +386,7 @@ class _TrustHighlight extends StatelessWidget {
             label,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
-              color: Colors.black87,
+              color: const Color(0xFFF1F5F9),
             ),
             softWrap: true,
           ),

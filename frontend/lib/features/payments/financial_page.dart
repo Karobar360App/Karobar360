@@ -1,46 +1,71 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:drift/drift.dart' show OrderingTerm, Variable;
 
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/security/app_lock_service.dart';
+import '../../shared/widgets/pdf_actions.dart';
+import '../../shared/widgets/udhaar_contact_actions.dart';
+import '../sales/invoice_pdf_service.dart';
 import '../settings/business_profile_repository.dart';
+import '../../core/config/currency.dart';
+import '../../shared/widgets/quick_amount_chips.dart';
 import 'financial_repository.dart';
 
 class FinancialPage extends ConsumerWidget {
-  const FinancialPage({required this.isUrdu, this.initialTab = 0, super.key});
+  const FinancialPage({
+    required this.isUrdu,
+    this.initialTab = 0,
+    this.singleTab = false,
+    super.key,
+  });
   final bool isUrdu;
   final int initialTab;
+
+  /// Renders one book only, with no TabBar and no TabBarView. Standalone
+  /// screens use this so the shell never nests tab sub-screens.
+  final bool singleTab;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => DefaultTabController(
-    length: 4,
-    initialIndex: initialTab,
-    child: Column(
-      children: [
-        TabBar(
-          isScrollable: true,
-          tabs: [
-            Tab(text: isUrdu ? 'وصولی / ادائیگی' : 'Payments'),
-            Tab(text: isUrdu ? 'کھاتہ' : 'Ledger'),
-            Tab(text: isUrdu ? 'نقد کتاب' : 'Cashbook'),
-            Tab(text: isUrdu ? 'خرچ' : 'Expenses'),
-          ],
-        ),
-        Expanded(
-          child: TabBarView(
-            children: [
-              _PaymentsTab(isUrdu: isUrdu),
-              _KhataTab(isUrdu: isUrdu),
-              _CashbookTab(isUrdu: isUrdu),
-              _ExpensesTab(isUrdu: isUrdu),
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (singleTab) {
+      return switch (initialTab) {
+        1 => _KhataTab(isUrdu: isUrdu),
+        2 => _CashbookTab(isUrdu: isUrdu),
+        3 => _ExpensesTab(isUrdu: isUrdu),
+        _ => _PaymentsTab(isUrdu: isUrdu),
+      };
+    }
+    return DefaultTabController(
+      length: 4,
+      initialIndex: initialTab,
+      child: Column(
+        children: [
+          TabBar(
+            isScrollable: true,
+            tabs: [
+              Tab(text: isUrdu ? 'وصولی / ادائیگی' : 'Payments'),
+              Tab(text: isUrdu ? 'کھاتہ' : 'Ledger'),
+              Tab(text: isUrdu ? 'نقد کتاب' : 'Cashbook'),
+              Tab(text: isUrdu ? 'خرچ' : 'Expenses'),
             ],
           ),
-        ),
-      ],
-    ),
-  );
+          Expanded(
+            child: TabBarView(
+              children: [
+                _PaymentsTab(isUrdu: isUrdu),
+                _KhataTab(isUrdu: isUrdu),
+                _CashbookTab(isUrdu: isUrdu),
+                _ExpensesTab(isUrdu: isUrdu),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _PaymentsTab extends ConsumerWidget {
@@ -66,7 +91,7 @@ class _PaymentsTab extends ConsumerWidget {
               children: [
                 FilledButton.icon(
                   onPressed: parties.hasData
-                      ? () => _paymentDialog(
+                      ? () => showPaymentDialog(
                           context,
                           ref,
                           parties.data!,
@@ -76,14 +101,12 @@ class _PaymentsTab extends ConsumerWidget {
                       : null,
                   icon: const Icon(Icons.call_received),
                   label: Text(
-                    isUrdu
-                        ? 'وصولی / نقد وصولی'
-                        : 'Wasooli / Cash Received / وصول شدہ رقم',
+                    isUrdu ? 'وصولی / نقد وصولی' : 'Payment Received',
                   ),
                 ),
                 OutlinedButton.icon(
                   onPressed: parties.hasData
-                      ? () => _paymentDialog(
+                      ? () => showPaymentDialog(
                           context,
                           ref,
                           parties.data!,
@@ -96,7 +119,7 @@ class _PaymentsTab extends ConsumerWidget {
                 ),
                 OutlinedButton.icon(
                   onPressed: parties.hasData
-                      ? () => _openingDialog(
+                      ? () => showOpeningBalanceDialog(
                           context,
                           ref,
                           parties.data!,
@@ -125,7 +148,7 @@ class _PaymentsTab extends ConsumerWidget {
                         itemCount: rows.length,
                         itemBuilder: (context, index) {
                           final row = rows[index];
-                          return _entryTile(context, ref, row, isUrdu);
+                          return paymentEntryTile(context, ref, row, isUrdu);
                         },
                       ),
                 error: (e, _) => _error(e, isUrdu),
@@ -565,7 +588,7 @@ class _ExpensesTab extends ConsumerWidget {
                     : ListView(
                         children: [
                           for (final e in expenses)
-                            _entryTile(context, ref, e, isUrdu),
+                            paymentEntryTile(context, ref, e, isUrdu),
                         ],
                       );
               },
@@ -579,7 +602,7 @@ class _ExpensesTab extends ConsumerWidget {
   }
 }
 
-Future<void> _paymentDialog(
+Future<void> showPaymentDialog(
   BuildContext context,
   WidgetRef ref,
   (List<Customer>, List<Supplier>) parties,
@@ -588,11 +611,14 @@ Future<void> _paymentDialog(
 }) async {
   final db = ref.read(localDatabaseProvider);
   final repo = ref.read(financialRepositoryProvider);
-  final accounts = await db.select(db.financialAccounts).get();
+  final currencyCode = ref
+      .read(activeBusinessProfileProvider)
+      .value
+      ?.currencyCode;
   final list = type == 'customer'
       ? parties.$1.map((p) => (id: p.id, name: p.shopName)).toList()
       : parties.$2.map((p) => (id: p.id, name: p.name)).toList();
-  if (list.isEmpty || accounts.isEmpty) {
+  if (list.isEmpty) {
     if (!context.mounted) return;
     _message(
       context,
@@ -603,11 +629,16 @@ Future<void> _paymentDialog(
     return;
   }
   if (!context.mounted) return;
+  // Accounts load after the dialog opens. The dialog shows them at once
+  // when ready and keeps the first account selected by default.
+  final accountsFuture = db.select(db.financialAccounts).get();
+  var accounts = <FinancialAccount>[];
+  accountsFuture.then((rows) => accounts = rows);
   final form = GlobalKey<FormState>();
   final amount = TextEditingController();
   final note = TextEditingController();
   String? party = list.first.id;
-  String account = accounts.first.id;
+  String account = '';
   String method = 'cash';
   Future<int> balanceFor(String partyId) async {
     if (type == 'customer') {
@@ -630,9 +661,7 @@ Future<void> _paymentDialog(
         title: Text(
           isUrdu
               ? (type == 'customer' ? 'وصولی / نقد وصولی' : 'سپلائر کو ادائیگی')
-              : (type == 'customer'
-                    ? 'Wasooli / Cash Received / وصول شدہ رقم'
-                    : 'Pay supplier'),
+              : (type == 'customer' ? 'Payment Received' : 'Pay supplier'),
         ),
         content: SingleChildScrollView(
           child: Form(
@@ -646,7 +675,7 @@ Future<void> _paymentDialog(
                   decoration: InputDecoration(
                     labelText: isUrdu
                         ? (type == 'customer' ? 'گاہک' : 'سپلائر')
-                        : (type == 'customer' ? 'Customer / گاہک' : 'Supplier'),
+                        : (type == 'customer' ? 'Customer' : 'Supplier'),
                   ),
                   items: [
                     for (final p in list)
@@ -676,7 +705,7 @@ Future<void> _paymentDialog(
                                   ? (isUrdu
                                         ? 'موجودہ بقایا: …'
                                         : 'Current Balance: …')
-                                  : '${isUrdu ? 'موجودہ بقایا' : 'Current Balance / موجودہ بقایا'}: ${_moneyLabel(balance, isUrdu)}',
+                                  : '${isUrdu ? 'موجودہ بقایا' : 'Current Balance'}: ${_moneyLabel(balance, isUrdu)}',
                               style: TextStyle(
                                 color: balance > 0
                                     ? const Color(0xffb71c1c)
@@ -691,9 +720,7 @@ Future<void> _paymentDialog(
                                 alignment: AlignmentDirectional.centerStart,
                                 child: ActionChip(
                                   label: Text(
-                                    isUrdu
-                                        ? 'پوری رقم'
-                                        : 'Full amount / پوری رقم',
+                                    isUrdu ? 'پوری رقم' : 'Full amount',
                                   ),
                                   onPressed: () =>
                                       set(() => amount.text = _money(balance)),
@@ -713,10 +740,16 @@ Future<void> _paymentDialog(
                     decimal: true,
                   ),
                   autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) {
+                    if (form.currentState!.validate()) {
+                      Navigator.pop(context, true);
+                    }
+                  },
                   decoration: InputDecoration(
                     labelText: isUrdu
                         ? 'وصول شدہ رقم (روپے)'
-                        : 'Cash Received / وصول شدہ رقم (Rs)',
+                        : 'Payment Received (${currencySymbol(currencyCode)})',
                   ),
                   validator: (v) => _parseMoney(v) == null
                       ? (isUrdu
@@ -724,23 +757,42 @@ Future<void> _paymentDialog(
                             : 'Enter a valid positive amount')
                       : null,
                 ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: account,
-                  decoration: InputDecoration(
-                    labelText: isUrdu ? 'اکاؤنٹ' : 'Account / اکاؤنٹ',
+                const SizedBox(height: 8),
+                FutureBuilder<int>(
+                  future: balanceFuture,
+                  builder: (context, snapshot) => QuickAmountChips(
+                    controller: amount,
+                    language: isUrdu ? 'ur' : 'en',
+                    currencyCode: currencyCode,
+                    exactPaisa: (snapshot.data ?? 0) > 0 ? snapshot.data : null,
                   ),
-                  items: [
-                    for (final a in accounts)
-                      DropdownMenuItem(value: a.id, child: Text(a.name)),
-                  ],
-                  onChanged: (v) => set(() => account = v!),
+                ),
+                const SizedBox(height: 16),
+                FutureBuilder<List<FinancialAccount>>(
+                  future: accountsFuture,
+                  builder: (context, snapshot) {
+                    final rows = snapshot.data ?? accounts;
+                    if (account.isEmpty && rows.isNotEmpty) {
+                      account = rows.first.id;
+                    }
+                    return DropdownButtonFormField<String>(
+                      initialValue: account.isEmpty ? null : account,
+                      decoration: InputDecoration(
+                        labelText: isUrdu ? 'اکاؤنٹ' : 'Account',
+                      ),
+                      items: [
+                        for (final a in rows)
+                          DropdownMenuItem(value: a.id, child: Text(a.name)),
+                      ],
+                      onChanged: (v) => set(() => account = v!),
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: method,
                   decoration: InputDecoration(
-                    labelText: isUrdu ? 'طریقہ' : 'Method / طریقہ',
+                    labelText: isUrdu ? 'طریقہ' : 'Method',
                   ),
                   items: [
                     for (final m in [
@@ -780,7 +832,7 @@ Future<void> _paymentDialog(
             child: Text(
               isUrdu
                   ? 'وصولی محفوظ کریں'
-                  : (type == 'customer' ? 'Save Wasooli / وصولی کریں' : 'Post'),
+                  : (type == 'customer' ? 'Save Payment' : 'Post'),
             ),
           ),
         ],
@@ -788,6 +840,22 @@ Future<void> _paymentDialog(
     ),
   );
   if (ok != true) return;
+  // Accounts may have finished loading while the dialog was open.
+  if (account.isEmpty) {
+    final rows = await accountsFuture;
+    if (rows.isEmpty) {
+      if (context.mounted) {
+        _message(
+          context,
+          isUrdu
+              ? 'پہلے فعال مالی اکاؤنٹ شامل کریں۔'
+              : 'Add an active financial account first.',
+        );
+      }
+      return;
+    }
+    account = rows.first.id;
+  }
   try {
     final paisa = _parseMoney(amount.text)!;
     late final String entryId;
@@ -826,7 +894,7 @@ Future<void> _paymentDialog(
   }
 }
 
-Future<void> _openingDialog(
+Future<void> showOpeningBalanceDialog(
   BuildContext context,
   WidgetRef ref,
   (List<Customer>, List<Supplier>) parties, {
@@ -1290,9 +1358,7 @@ Future<void> _quickEditPayment(
   final value = await showDialog<({int amountPaisa, String reason})>(
     context: context,
     builder: (c) => AlertDialog(
-      title: Text(
-        urdu ? 'ادا کی فوری درستگی' : 'Quick Edit Payment / فوری درستگی',
-      ),
+      title: Text(urdu ? 'ادا کی فوری درستگی' : 'Quick Edit Payment'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1309,9 +1375,7 @@ Future<void> _quickEditPayment(
             const SizedBox(height: 16),
             TextField(
               controller: reason,
-              decoration: InputDecoration(
-                labelText: urdu ? 'وجہ' : 'Reason',
-              ),
+              decoration: InputDecoration(labelText: urdu ? 'وجہ' : 'Reason'),
             ),
           ],
         ),
@@ -1325,10 +1389,7 @@ Future<void> _quickEditPayment(
           onPressed: () {
             final parsed = _parseMoney(amount.text);
             if (parsed == null || parsed <= 0) return;
-            Navigator.pop(
-              c,
-              (amountPaisa: parsed, reason: reason.text),
-            );
+            Navigator.pop(c, (amountPaisa: parsed, reason: reason.text));
           },
           child: Text(urdu ? 'محفوظ کریں' : 'Save'),
         ),
@@ -1347,7 +1408,9 @@ Future<void> _quickEditPayment(
     final secret = await ref
         .read(businessProfileRepositoryProvider)
         .ensureDeviceSigningSecret(profile.id);
-    await ref.read(financialRepositoryProvider).correctFinancialEntry(
+    await ref
+        .read(financialRepositoryProvider)
+        .correctFinancialEntry(
           entryId: entry.id,
           amountPaisa: value.amountPaisa,
           reason: value.reason,
@@ -1373,12 +1436,109 @@ Future<void> _quickEditPayment(
   }
 }
 
-Widget _entryTile(
+/// Builds the official stamped Wasooli receipt for one payment entry and
+/// opens the 1-tap Print / Share sheet.
+Future<void> printWasooliReceipt(
+  BuildContext context,
+  WidgetRef ref,
+  FinancialEntry entry,
+  bool urdu,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final strings = AppStrings.of(context);
+  try {
+    final profile = await ref.read(activeBusinessProfileProvider.future);
+    if (profile == null) throw StateError('No active business profile found.');
+    final db = ref.read(localDatabaseProvider);
+    final customerId = entry.partyId;
+    Customer? customer;
+    if (customerId != null) {
+      customer = await (db.select(
+        db.customers,
+      )..where((row) => row.id.equals(customerId))).getSingleOrNull();
+    }
+    final allocations = await (db.select(
+      db.paymentAllocations,
+    )..where((row) => row.entryId.equals(entry.id))).get();
+    final invoiceIds = allocations
+        .map((row) => row.invoiceId)
+        .whereType<String>()
+        .toList();
+    final numbers = <String, String>{};
+    if (invoiceIds.isNotEmpty) {
+      final invoices = await (db.select(
+        db.salesInvoices,
+      )..where((row) => row.id.isIn(invoiceIds))).get();
+      for (final invoice in invoices) {
+        numbers[invoice.id] = invoice.number;
+      }
+    }
+    var previous = 0;
+    if (customerId != null) {
+      final row = await db
+          .customSelect(
+            'SELECT COALESCE(SUM(receivable_delta_paisa), 0) AS balance '
+            'FROM customer_ledger_entries '
+            'WHERE customer_id = ? AND occurred_at < ?',
+            variables: [
+              Variable<String>(customerId),
+              Variable<DateTime>(entry.occurredAt),
+            ],
+          )
+          .getSingle();
+      previous = row.read<int>('balance');
+    }
+    final bytes = await const InvoicePdfService().generateReceipt(
+      profile,
+      PaymentReceiptDocument(
+        number:
+            'WR-${entry.id.length > 8 ? entry.id.substring(0, 8) : entry.id}',
+        receivedAt: entry.occurredAt,
+        customerName: customer?.shopName ?? (urdu ? 'گاہک' : 'Customer'),
+        customerPhone: customer?.phone,
+        amountPaisa: entry.amountPaisa,
+        method: entry.method,
+        reference: entry.reference,
+        allocations: [
+          for (final allocation in allocations)
+            if (allocation.invoiceId != null)
+              ReceiptAllocationLine(
+                invoiceNumber:
+                    numbers[allocation.invoiceId] ?? allocation.invoiceId!,
+                amountPaisa: allocation.amountPaisa,
+              ),
+        ],
+        previousBalancePaisa: previous,
+        remainingBalancePaisa: previous - entry.amountPaisa,
+        isUrdu: urdu,
+      ),
+    );
+    if (!context.mounted) return;
+    await printOrSharePdf(
+      context,
+      bytes: bytes,
+      filename: 'wasooli-${entry.id}.pdf',
+      isUrdu: urdu,
+    );
+  } catch (error) {
+    if (messenger.mounted) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.errorMessage(error))),
+      );
+    }
+  }
+}
+
+Widget paymentEntryTile(
   BuildContext context,
   WidgetRef ref,
   FinancialEntry row,
-  bool urdu,
-) {
+  bool urdu, {
+  String? partyName,
+  String? partyPhone,
+  int balancePaisa = 0,
+}) {
+  final hasPhone = (partyPhone ?? '').trim().isNotEmpty;
   final settlement =
       row.kind == 'customer_payment' || row.kind == 'supplier_payment'
       ? urdu
@@ -1393,7 +1553,11 @@ Widget _entryTile(
           ? Icons.receipt_long
           : Icons.account_balance_wallet_outlined,
     ),
-    title: Text(_title(row, urdu)),
+    title: Text(
+      partyName == null
+          ? _title(row, urdu)
+          : '${_title(row, urdu)} · $partyName',
+    ),
     subtitle: Text(
       '${_day(row.occurredAt)} · ${urdu ? _methodLabel(row.method, true) : row.method ?? row.category ?? ''}$settlement · ${urdu ? 'اس آلے میں محفوظ' : 'Saved on this device'}',
     ),
@@ -1401,9 +1565,47 @@ Widget _entryTile(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(_moneyLabel(row.amountPaisa, urdu)),
+        if (row.kind == 'customer_payment' && hasPhone)
+          IconButton(
+            tooltip: urdu
+                ? 'کال، ایس ایم ایس یا واٹس ایپ'
+                : 'Call, SMS or WhatsApp',
+            icon: const Icon(Icons.chat_bubble_outline, size: 20),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              builder: (sheetContext) => Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      partyName ?? _title(row, urdu),
+                      style: Theme.of(sheetContext).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    UdhaarContactActions(
+                      name: partyName ?? _title(row, urdu),
+                      phone: partyPhone,
+                      balancePaisa: balancePaisa,
+                      dueDate: null,
+                      businessName: '',
+                      isUrdu: urdu,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (row.kind == 'customer_payment')
+          IconButton(
+            tooltip: urdu ? 'مہر والی وصولی رسید' : 'Stamped Payment receipt',
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
+            onPressed: () => printWasooliReceipt(context, ref, row, urdu),
+          ),
         if (row.kind.contains('payment'))
           IconButton(
-            tooltip: urdu ? 'فوری درستگی' : 'Quick Edit / فوری درستگی',
+            tooltip: urdu ? 'فوری درستگی' : 'Quick Edit',
             icon: const Icon(Icons.edit_outlined, size: 20),
             onPressed: () => _quickEditPayment(context, ref, row, urdu),
           ),
@@ -1445,7 +1647,12 @@ void _message(BuildContext context, String text) =>
 String _moneyLabel(int paisa, bool urdu, {bool loading = false}) =>
     loading ? '…' : '${urdu ? 'روپے' : 'Rs'} ${_money(paisa)}';
 String _kindLabel(String kind, bool urdu) {
-  if (!urdu) return kind;
+  if (!urdu) {
+    return switch (kind) {
+      'jazzcash' || 'easypaisa' => 'Digital / UPI / QR Pay',
+      _ => kind,
+    };
+  }
   return switch (kind) {
     'cash' => 'نقد',
     'bank' => 'بینک',

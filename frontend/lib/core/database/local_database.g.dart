@@ -981,6 +981,28 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _wholesalePricePaisaMeta =
+      const VerificationMeta('wholesalePricePaisa');
+  @override
+  late final GeneratedColumn<int> wholesalePricePaisa = GeneratedColumn<int>(
+    'wholesale_price_paisa',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _packSizeMicrosMeta = const VerificationMeta(
+    'packSizeMicros',
+  );
+  @override
+  late final GeneratedColumn<int> packSizeMicros = GeneratedColumn<int>(
+    'pack_size_micros',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _minimumSellingPricePaisaMeta =
       const VerificationMeta('minimumSellingPricePaisa');
   @override
@@ -1028,6 +1050,28 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _expiryDateMeta = const VerificationMeta(
+    'expiryDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiryDate = GeneratedColumn<DateTime>(
+    'expiry_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serialOrImeiMeta = const VerificationMeta(
+    'serialOrImei',
+  );
+  @override
+  late final GeneratedColumn<String> serialOrImei = GeneratedColumn<String>(
+    'serial_or_imei',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _isActiveMeta = const VerificationMeta(
     'isActive',
@@ -1081,10 +1125,14 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     customFieldsJson,
     purchasePricePaisa,
     sellingPricePaisa,
+    wholesalePricePaisa,
+    packSizeMicros,
     minimumSellingPricePaisa,
     baseUnit,
     openingStockMicros,
     minimumStockMicros,
+    expiryDate,
+    serialOrImei,
     isActive,
     createdAt,
     updatedAt,
@@ -1198,6 +1246,24 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
     } else if (isInserting) {
       context.missing(_sellingPricePaisaMeta);
     }
+    if (data.containsKey('wholesale_price_paisa')) {
+      context.handle(
+        _wholesalePricePaisaMeta,
+        wholesalePricePaisa.isAcceptableOrUnknown(
+          data['wholesale_price_paisa']!,
+          _wholesalePricePaisaMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pack_size_micros')) {
+      context.handle(
+        _packSizeMicrosMeta,
+        packSizeMicros.isAcceptableOrUnknown(
+          data['pack_size_micros']!,
+          _packSizeMicrosMeta,
+        ),
+      );
+    }
     if (data.containsKey('minimum_selling_price_paisa')) {
       context.handle(
         _minimumSellingPricePaisaMeta,
@@ -1230,6 +1296,21 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         minimumStockMicros.isAcceptableOrUnknown(
           data['minimum_stock_micros']!,
           _minimumStockMicrosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('expiry_date')) {
+      context.handle(
+        _expiryDateMeta,
+        expiryDate.isAcceptableOrUnknown(data['expiry_date']!, _expiryDateMeta),
+      );
+    }
+    if (data.containsKey('serial_or_imei')) {
+      context.handle(
+        _serialOrImeiMeta,
+        serialOrImei.isAcceptableOrUnknown(
+          data['serial_or_imei']!,
+          _serialOrImeiMeta,
         ),
       );
     }
@@ -1316,6 +1397,14 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         DriftSqlType.int,
         data['${effectivePrefix}selling_price_paisa'],
       )!,
+      wholesalePricePaisa: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}wholesale_price_paisa'],
+      ),
+      packSizeMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pack_size_micros'],
+      )!,
       minimumSellingPricePaisa: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}minimum_selling_price_paisa'],
@@ -1332,6 +1421,14 @@ class $ProductsTable extends Products with TableInfo<$ProductsTable, Product> {
         DriftSqlType.int,
         data['${effectivePrefix}minimum_stock_micros'],
       )!,
+      expiryDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expiry_date'],
+      ),
+      serialOrImei: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}serial_or_imei'],
+      ),
       isActive: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
@@ -1367,10 +1464,22 @@ class Product extends DataClass implements Insertable<Product> {
   final String customFieldsJson;
   final int purchasePricePaisa;
   final int sellingPricePaisa;
+
+  /// Optional wholesale rate per base unit for Holsale / carton buyers.
+  final int? wholesalePricePaisa;
+
+  /// Base units inside one full pack or carton. 0 disables pack selling.
+  final int packSizeMicros;
   final int? minimumSellingPricePaisa;
   final String baseUnit;
   final int openingStockMicros;
   final int minimumStockMicros;
+
+  /// Optional shelf life for Kiryana, pharmacy and electronics batches.
+  final DateTime? expiryDate;
+
+  /// Optional serial number / IMEI for serial-tracked items.
+  final String? serialOrImei;
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -1388,10 +1497,14 @@ class Product extends DataClass implements Insertable<Product> {
     required this.customFieldsJson,
     required this.purchasePricePaisa,
     required this.sellingPricePaisa,
+    this.wholesalePricePaisa,
+    required this.packSizeMicros,
     this.minimumSellingPricePaisa,
     required this.baseUnit,
     required this.openingStockMicros,
     required this.minimumStockMicros,
+    this.expiryDate,
+    this.serialOrImei,
     required this.isActive,
     required this.createdAt,
     required this.updatedAt,
@@ -1424,6 +1537,10 @@ class Product extends DataClass implements Insertable<Product> {
     map['custom_fields_json'] = Variable<String>(customFieldsJson);
     map['purchase_price_paisa'] = Variable<int>(purchasePricePaisa);
     map['selling_price_paisa'] = Variable<int>(sellingPricePaisa);
+    if (!nullToAbsent || wholesalePricePaisa != null) {
+      map['wholesale_price_paisa'] = Variable<int>(wholesalePricePaisa);
+    }
+    map['pack_size_micros'] = Variable<int>(packSizeMicros);
     if (!nullToAbsent || minimumSellingPricePaisa != null) {
       map['minimum_selling_price_paisa'] = Variable<int>(
         minimumSellingPricePaisa,
@@ -1432,6 +1549,12 @@ class Product extends DataClass implements Insertable<Product> {
     map['base_unit'] = Variable<String>(baseUnit);
     map['opening_stock_micros'] = Variable<int>(openingStockMicros);
     map['minimum_stock_micros'] = Variable<int>(minimumStockMicros);
+    if (!nullToAbsent || expiryDate != null) {
+      map['expiry_date'] = Variable<DateTime>(expiryDate);
+    }
+    if (!nullToAbsent || serialOrImei != null) {
+      map['serial_or_imei'] = Variable<String>(serialOrImei);
+    }
     map['is_active'] = Variable<bool>(isActive);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -1465,12 +1588,22 @@ class Product extends DataClass implements Insertable<Product> {
       customFieldsJson: Value(customFieldsJson),
       purchasePricePaisa: Value(purchasePricePaisa),
       sellingPricePaisa: Value(sellingPricePaisa),
+      wholesalePricePaisa: wholesalePricePaisa == null && nullToAbsent
+          ? const Value.absent()
+          : Value(wholesalePricePaisa),
+      packSizeMicros: Value(packSizeMicros),
       minimumSellingPricePaisa: minimumSellingPricePaisa == null && nullToAbsent
           ? const Value.absent()
           : Value(minimumSellingPricePaisa),
       baseUnit: Value(baseUnit),
       openingStockMicros: Value(openingStockMicros),
       minimumStockMicros: Value(minimumStockMicros),
+      expiryDate: expiryDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiryDate),
+      serialOrImei: serialOrImei == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serialOrImei),
       isActive: Value(isActive),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -1496,12 +1629,18 @@ class Product extends DataClass implements Insertable<Product> {
       customFieldsJson: serializer.fromJson<String>(json['customFieldsJson']),
       purchasePricePaisa: serializer.fromJson<int>(json['purchasePricePaisa']),
       sellingPricePaisa: serializer.fromJson<int>(json['sellingPricePaisa']),
+      wholesalePricePaisa: serializer.fromJson<int?>(
+        json['wholesalePricePaisa'],
+      ),
+      packSizeMicros: serializer.fromJson<int>(json['packSizeMicros']),
       minimumSellingPricePaisa: serializer.fromJson<int?>(
         json['minimumSellingPricePaisa'],
       ),
       baseUnit: serializer.fromJson<String>(json['baseUnit']),
       openingStockMicros: serializer.fromJson<int>(json['openingStockMicros']),
       minimumStockMicros: serializer.fromJson<int>(json['minimumStockMicros']),
+      expiryDate: serializer.fromJson<DateTime?>(json['expiryDate']),
+      serialOrImei: serializer.fromJson<String?>(json['serialOrImei']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1524,12 +1663,16 @@ class Product extends DataClass implements Insertable<Product> {
       'customFieldsJson': serializer.toJson<String>(customFieldsJson),
       'purchasePricePaisa': serializer.toJson<int>(purchasePricePaisa),
       'sellingPricePaisa': serializer.toJson<int>(sellingPricePaisa),
+      'wholesalePricePaisa': serializer.toJson<int?>(wholesalePricePaisa),
+      'packSizeMicros': serializer.toJson<int>(packSizeMicros),
       'minimumSellingPricePaisa': serializer.toJson<int?>(
         minimumSellingPricePaisa,
       ),
       'baseUnit': serializer.toJson<String>(baseUnit),
       'openingStockMicros': serializer.toJson<int>(openingStockMicros),
       'minimumStockMicros': serializer.toJson<int>(minimumStockMicros),
+      'expiryDate': serializer.toJson<DateTime?>(expiryDate),
+      'serialOrImei': serializer.toJson<String?>(serialOrImei),
       'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1550,10 +1693,14 @@ class Product extends DataClass implements Insertable<Product> {
     String? customFieldsJson,
     int? purchasePricePaisa,
     int? sellingPricePaisa,
+    Value<int?> wholesalePricePaisa = const Value.absent(),
+    int? packSizeMicros,
     Value<int?> minimumSellingPricePaisa = const Value.absent(),
     String? baseUnit,
     int? openingStockMicros,
     int? minimumStockMicros,
+    Value<DateTime?> expiryDate = const Value.absent(),
+    Value<String?> serialOrImei = const Value.absent(),
     bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -1571,12 +1718,18 @@ class Product extends DataClass implements Insertable<Product> {
     customFieldsJson: customFieldsJson ?? this.customFieldsJson,
     purchasePricePaisa: purchasePricePaisa ?? this.purchasePricePaisa,
     sellingPricePaisa: sellingPricePaisa ?? this.sellingPricePaisa,
+    wholesalePricePaisa: wholesalePricePaisa.present
+        ? wholesalePricePaisa.value
+        : this.wholesalePricePaisa,
+    packSizeMicros: packSizeMicros ?? this.packSizeMicros,
     minimumSellingPricePaisa: minimumSellingPricePaisa.present
         ? minimumSellingPricePaisa.value
         : this.minimumSellingPricePaisa,
     baseUnit: baseUnit ?? this.baseUnit,
     openingStockMicros: openingStockMicros ?? this.openingStockMicros,
     minimumStockMicros: minimumStockMicros ?? this.minimumStockMicros,
+    expiryDate: expiryDate.present ? expiryDate.value : this.expiryDate,
+    serialOrImei: serialOrImei.present ? serialOrImei.value : this.serialOrImei,
     isActive: isActive ?? this.isActive,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1604,6 +1757,12 @@ class Product extends DataClass implements Insertable<Product> {
       sellingPricePaisa: data.sellingPricePaisa.present
           ? data.sellingPricePaisa.value
           : this.sellingPricePaisa,
+      wholesalePricePaisa: data.wholesalePricePaisa.present
+          ? data.wholesalePricePaisa.value
+          : this.wholesalePricePaisa,
+      packSizeMicros: data.packSizeMicros.present
+          ? data.packSizeMicros.value
+          : this.packSizeMicros,
       minimumSellingPricePaisa: data.minimumSellingPricePaisa.present
           ? data.minimumSellingPricePaisa.value
           : this.minimumSellingPricePaisa,
@@ -1614,6 +1773,12 @@ class Product extends DataClass implements Insertable<Product> {
       minimumStockMicros: data.minimumStockMicros.present
           ? data.minimumStockMicros.value
           : this.minimumStockMicros,
+      expiryDate: data.expiryDate.present
+          ? data.expiryDate.value
+          : this.expiryDate,
+      serialOrImei: data.serialOrImei.present
+          ? data.serialOrImei.value
+          : this.serialOrImei,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -1636,10 +1801,14 @@ class Product extends DataClass implements Insertable<Product> {
           ..write('customFieldsJson: $customFieldsJson, ')
           ..write('purchasePricePaisa: $purchasePricePaisa, ')
           ..write('sellingPricePaisa: $sellingPricePaisa, ')
+          ..write('wholesalePricePaisa: $wholesalePricePaisa, ')
+          ..write('packSizeMicros: $packSizeMicros, ')
           ..write('minimumSellingPricePaisa: $minimumSellingPricePaisa, ')
           ..write('baseUnit: $baseUnit, ')
           ..write('openingStockMicros: $openingStockMicros, ')
           ..write('minimumStockMicros: $minimumStockMicros, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('serialOrImei: $serialOrImei, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -1648,7 +1817,7 @@ class Product extends DataClass implements Insertable<Product> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     name,
     sku,
@@ -1662,14 +1831,18 @@ class Product extends DataClass implements Insertable<Product> {
     customFieldsJson,
     purchasePricePaisa,
     sellingPricePaisa,
+    wholesalePricePaisa,
+    packSizeMicros,
     minimumSellingPricePaisa,
     baseUnit,
     openingStockMicros,
     minimumStockMicros,
+    expiryDate,
+    serialOrImei,
     isActive,
     createdAt,
     updatedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1687,10 +1860,14 @@ class Product extends DataClass implements Insertable<Product> {
           other.customFieldsJson == this.customFieldsJson &&
           other.purchasePricePaisa == this.purchasePricePaisa &&
           other.sellingPricePaisa == this.sellingPricePaisa &&
+          other.wholesalePricePaisa == this.wholesalePricePaisa &&
+          other.packSizeMicros == this.packSizeMicros &&
           other.minimumSellingPricePaisa == this.minimumSellingPricePaisa &&
           other.baseUnit == this.baseUnit &&
           other.openingStockMicros == this.openingStockMicros &&
           other.minimumStockMicros == this.minimumStockMicros &&
+          other.expiryDate == this.expiryDate &&
+          other.serialOrImei == this.serialOrImei &&
           other.isActive == this.isActive &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -1710,10 +1887,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
   final Value<String> customFieldsJson;
   final Value<int> purchasePricePaisa;
   final Value<int> sellingPricePaisa;
+  final Value<int?> wholesalePricePaisa;
+  final Value<int> packSizeMicros;
   final Value<int?> minimumSellingPricePaisa;
   final Value<String> baseUnit;
   final Value<int> openingStockMicros;
   final Value<int> minimumStockMicros;
+  final Value<DateTime?> expiryDate;
+  final Value<String?> serialOrImei;
   final Value<bool> isActive;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -1732,10 +1913,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.customFieldsJson = const Value.absent(),
     this.purchasePricePaisa = const Value.absent(),
     this.sellingPricePaisa = const Value.absent(),
+    this.wholesalePricePaisa = const Value.absent(),
+    this.packSizeMicros = const Value.absent(),
     this.minimumSellingPricePaisa = const Value.absent(),
     this.baseUnit = const Value.absent(),
     this.openingStockMicros = const Value.absent(),
     this.minimumStockMicros = const Value.absent(),
+    this.expiryDate = const Value.absent(),
+    this.serialOrImei = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -1755,10 +1940,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     this.customFieldsJson = const Value.absent(),
     required int purchasePricePaisa,
     required int sellingPricePaisa,
+    this.wholesalePricePaisa = const Value.absent(),
+    this.packSizeMicros = const Value.absent(),
     this.minimumSellingPricePaisa = const Value.absent(),
     required String baseUnit,
     this.openingStockMicros = const Value.absent(),
     this.minimumStockMicros = const Value.absent(),
+    this.expiryDate = const Value.absent(),
+    this.serialOrImei = const Value.absent(),
     this.isActive = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -1785,10 +1974,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Expression<String>? customFieldsJson,
     Expression<int>? purchasePricePaisa,
     Expression<int>? sellingPricePaisa,
+    Expression<int>? wholesalePricePaisa,
+    Expression<int>? packSizeMicros,
     Expression<int>? minimumSellingPricePaisa,
     Expression<String>? baseUnit,
     Expression<int>? openingStockMicros,
     Expression<int>? minimumStockMicros,
+    Expression<DateTime>? expiryDate,
+    Expression<String>? serialOrImei,
     Expression<bool>? isActive,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -1809,6 +2002,9 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       if (purchasePricePaisa != null)
         'purchase_price_paisa': purchasePricePaisa,
       if (sellingPricePaisa != null) 'selling_price_paisa': sellingPricePaisa,
+      if (wholesalePricePaisa != null)
+        'wholesale_price_paisa': wholesalePricePaisa,
+      if (packSizeMicros != null) 'pack_size_micros': packSizeMicros,
       if (minimumSellingPricePaisa != null)
         'minimum_selling_price_paisa': minimumSellingPricePaisa,
       if (baseUnit != null) 'base_unit': baseUnit,
@@ -1816,6 +2012,8 @@ class ProductsCompanion extends UpdateCompanion<Product> {
         'opening_stock_micros': openingStockMicros,
       if (minimumStockMicros != null)
         'minimum_stock_micros': minimumStockMicros,
+      if (expiryDate != null) 'expiry_date': expiryDate,
+      if (serialOrImei != null) 'serial_or_imei': serialOrImei,
       if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -1837,10 +2035,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     Value<String>? customFieldsJson,
     Value<int>? purchasePricePaisa,
     Value<int>? sellingPricePaisa,
+    Value<int?>? wholesalePricePaisa,
+    Value<int>? packSizeMicros,
     Value<int?>? minimumSellingPricePaisa,
     Value<String>? baseUnit,
     Value<int>? openingStockMicros,
     Value<int>? minimumStockMicros,
+    Value<DateTime?>? expiryDate,
+    Value<String?>? serialOrImei,
     Value<bool>? isActive,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -1860,11 +2062,15 @@ class ProductsCompanion extends UpdateCompanion<Product> {
       customFieldsJson: customFieldsJson ?? this.customFieldsJson,
       purchasePricePaisa: purchasePricePaisa ?? this.purchasePricePaisa,
       sellingPricePaisa: sellingPricePaisa ?? this.sellingPricePaisa,
+      wholesalePricePaisa: wholesalePricePaisa ?? this.wholesalePricePaisa,
+      packSizeMicros: packSizeMicros ?? this.packSizeMicros,
       minimumSellingPricePaisa:
           minimumSellingPricePaisa ?? this.minimumSellingPricePaisa,
       baseUnit: baseUnit ?? this.baseUnit,
       openingStockMicros: openingStockMicros ?? this.openingStockMicros,
       minimumStockMicros: minimumStockMicros ?? this.minimumStockMicros,
+      expiryDate: expiryDate ?? this.expiryDate,
+      serialOrImei: serialOrImei ?? this.serialOrImei,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -1914,6 +2120,12 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     if (sellingPricePaisa.present) {
       map['selling_price_paisa'] = Variable<int>(sellingPricePaisa.value);
     }
+    if (wholesalePricePaisa.present) {
+      map['wholesale_price_paisa'] = Variable<int>(wholesalePricePaisa.value);
+    }
+    if (packSizeMicros.present) {
+      map['pack_size_micros'] = Variable<int>(packSizeMicros.value);
+    }
     if (minimumSellingPricePaisa.present) {
       map['minimum_selling_price_paisa'] = Variable<int>(
         minimumSellingPricePaisa.value,
@@ -1927,6 +2139,12 @@ class ProductsCompanion extends UpdateCompanion<Product> {
     }
     if (minimumStockMicros.present) {
       map['minimum_stock_micros'] = Variable<int>(minimumStockMicros.value);
+    }
+    if (expiryDate.present) {
+      map['expiry_date'] = Variable<DateTime>(expiryDate.value);
+    }
+    if (serialOrImei.present) {
+      map['serial_or_imei'] = Variable<String>(serialOrImei.value);
     }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
@@ -1959,10 +2177,14 @@ class ProductsCompanion extends UpdateCompanion<Product> {
           ..write('customFieldsJson: $customFieldsJson, ')
           ..write('purchasePricePaisa: $purchasePricePaisa, ')
           ..write('sellingPricePaisa: $sellingPricePaisa, ')
+          ..write('wholesalePricePaisa: $wholesalePricePaisa, ')
+          ..write('packSizeMicros: $packSizeMicros, ')
           ..write('minimumSellingPricePaisa: $minimumSellingPricePaisa, ')
           ..write('baseUnit: $baseUnit, ')
           ..write('openingStockMicros: $openingStockMicros, ')
           ..write('minimumStockMicros: $minimumStockMicros, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('serialOrImei: $serialOrImei, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -12103,6 +12325,17 @@ class $SalesOrderItemsTable extends SalesOrderItems
     requiredDuringInsert: false,
     defaultValue: const Constant('{}'),
   );
+  static const VerificationMeta _serialOrImeiMeta = const VerificationMeta(
+    'serialOrImei',
+  );
+  @override
+  late final GeneratedColumn<String> serialOrImei = GeneratedColumn<String>(
+    'serial_or_imei',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -12117,6 +12350,7 @@ class $SalesOrderItemsTable extends SalesOrderItems
     minimumPricePaisa,
     customTag,
     customFieldsJson,
+    serialOrImei,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -12231,6 +12465,15 @@ class $SalesOrderItemsTable extends SalesOrderItems
         ),
       );
     }
+    if (data.containsKey('serial_or_imei')) {
+      context.handle(
+        _serialOrImeiMeta,
+        serialOrImei.isAcceptableOrUnknown(
+          data['serial_or_imei']!,
+          _serialOrImeiMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -12288,6 +12531,10 @@ class $SalesOrderItemsTable extends SalesOrderItems
         DriftSqlType.string,
         data['${effectivePrefix}custom_fields_json'],
       )!,
+      serialOrImei: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}serial_or_imei'],
+      ),
     );
   }
 
@@ -12310,6 +12557,9 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
   final int? minimumPricePaisa;
   final String? customTag;
   final String customFieldsJson;
+
+  /// Serial number / IMEI captured on this sale line.
+  final String? serialOrImei;
   const SalesOrderItem({
     required this.id,
     required this.orderId,
@@ -12323,6 +12573,7 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
     this.minimumPricePaisa,
     this.customTag,
     required this.customFieldsJson,
+    this.serialOrImei,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -12343,6 +12594,9 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
       map['custom_tag'] = Variable<String>(customTag);
     }
     map['custom_fields_json'] = Variable<String>(customFieldsJson);
+    if (!nullToAbsent || serialOrImei != null) {
+      map['serial_or_imei'] = Variable<String>(serialOrImei);
+    }
     return map;
   }
 
@@ -12364,6 +12618,9 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
           ? const Value.absent()
           : Value(customTag),
       customFieldsJson: Value(customFieldsJson),
+      serialOrImei: serialOrImei == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serialOrImei),
     );
   }
 
@@ -12387,6 +12644,7 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
       minimumPricePaisa: serializer.fromJson<int?>(json['minimumPricePaisa']),
       customTag: serializer.fromJson<String?>(json['customTag']),
       customFieldsJson: serializer.fromJson<String>(json['customFieldsJson']),
+      serialOrImei: serializer.fromJson<String?>(json['serialOrImei']),
     );
   }
   @override
@@ -12407,6 +12665,7 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
       'minimumPricePaisa': serializer.toJson<int?>(minimumPricePaisa),
       'customTag': serializer.toJson<String?>(customTag),
       'customFieldsJson': serializer.toJson<String>(customFieldsJson),
+      'serialOrImei': serializer.toJson<String?>(serialOrImei),
     };
   }
 
@@ -12423,6 +12682,7 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
     Value<int?> minimumPricePaisa = const Value.absent(),
     Value<String?> customTag = const Value.absent(),
     String? customFieldsJson,
+    Value<String?> serialOrImei = const Value.absent(),
   }) => SalesOrderItem(
     id: id ?? this.id,
     orderId: orderId ?? this.orderId,
@@ -12439,6 +12699,7 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
         : this.minimumPricePaisa,
     customTag: customTag.present ? customTag.value : this.customTag,
     customFieldsJson: customFieldsJson ?? this.customFieldsJson,
+    serialOrImei: serialOrImei.present ? serialOrImei.value : this.serialOrImei,
   );
   SalesOrderItem copyWithCompanion(SalesOrderItemsCompanion data) {
     return SalesOrderItem(
@@ -12466,6 +12727,9 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
       customFieldsJson: data.customFieldsJson.present
           ? data.customFieldsJson.value
           : this.customFieldsJson,
+      serialOrImei: data.serialOrImei.present
+          ? data.serialOrImei.value
+          : this.serialOrImei,
     );
   }
 
@@ -12483,7 +12747,8 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
           ..write('discountPaisa: $discountPaisa, ')
           ..write('minimumPricePaisa: $minimumPricePaisa, ')
           ..write('customTag: $customTag, ')
-          ..write('customFieldsJson: $customFieldsJson')
+          ..write('customFieldsJson: $customFieldsJson, ')
+          ..write('serialOrImei: $serialOrImei')
           ..write(')'))
         .toString();
   }
@@ -12502,6 +12767,7 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
     minimumPricePaisa,
     customTag,
     customFieldsJson,
+    serialOrImei,
   );
   @override
   bool operator ==(Object other) =>
@@ -12518,7 +12784,8 @@ class SalesOrderItem extends DataClass implements Insertable<SalesOrderItem> {
           other.discountPaisa == this.discountPaisa &&
           other.minimumPricePaisa == this.minimumPricePaisa &&
           other.customTag == this.customTag &&
-          other.customFieldsJson == this.customFieldsJson);
+          other.customFieldsJson == this.customFieldsJson &&
+          other.serialOrImei == this.serialOrImei);
 }
 
 class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
@@ -12534,6 +12801,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
   final Value<int?> minimumPricePaisa;
   final Value<String?> customTag;
   final Value<String> customFieldsJson;
+  final Value<String?> serialOrImei;
   final Value<int> rowid;
   const SalesOrderItemsCompanion({
     this.id = const Value.absent(),
@@ -12548,6 +12816,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
     this.minimumPricePaisa = const Value.absent(),
     this.customTag = const Value.absent(),
     this.customFieldsJson = const Value.absent(),
+    this.serialOrImei = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SalesOrderItemsCompanion.insert({
@@ -12563,6 +12832,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
     this.minimumPricePaisa = const Value.absent(),
     this.customTag = const Value.absent(),
     this.customFieldsJson = const Value.absent(),
+    this.serialOrImei = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        orderId = Value(orderId),
@@ -12584,6 +12854,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
     Expression<int>? minimumPricePaisa,
     Expression<String>? customTag,
     Expression<String>? customFieldsJson,
+    Expression<String>? serialOrImei,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -12600,6 +12871,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
       if (minimumPricePaisa != null) 'minimum_price_paisa': minimumPricePaisa,
       if (customTag != null) 'custom_tag': customTag,
       if (customFieldsJson != null) 'custom_fields_json': customFieldsJson,
+      if (serialOrImei != null) 'serial_or_imei': serialOrImei,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -12617,6 +12889,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
     Value<int?>? minimumPricePaisa,
     Value<String?>? customTag,
     Value<String>? customFieldsJson,
+    Value<String?>? serialOrImei,
     Value<int>? rowid,
   }) {
     return SalesOrderItemsCompanion(
@@ -12633,6 +12906,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
       minimumPricePaisa: minimumPricePaisa ?? this.minimumPricePaisa,
       customTag: customTag ?? this.customTag,
       customFieldsJson: customFieldsJson ?? this.customFieldsJson,
+      serialOrImei: serialOrImei ?? this.serialOrImei,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -12678,6 +12952,9 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
     if (customFieldsJson.present) {
       map['custom_fields_json'] = Variable<String>(customFieldsJson.value);
     }
+    if (serialOrImei.present) {
+      map['serial_or_imei'] = Variable<String>(serialOrImei.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -12699,6 +12976,7 @@ class SalesOrderItemsCompanion extends UpdateCompanion<SalesOrderItem> {
           ..write('minimumPricePaisa: $minimumPricePaisa, ')
           ..write('customTag: $customTag, ')
           ..write('customFieldsJson: $customFieldsJson, ')
+          ..write('serialOrImei: $serialOrImei, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -14189,6 +14467,17 @@ class $SalesInvoiceItemsTable extends SalesInvoiceItems
     requiredDuringInsert: false,
     defaultValue: const Constant('{}'),
   );
+  static const VerificationMeta _serialOrImeiMeta = const VerificationMeta(
+    'serialOrImei',
+  );
+  @override
+  late final GeneratedColumn<String> serialOrImei = GeneratedColumn<String>(
+    'serial_or_imei',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -14204,6 +14493,7 @@ class $SalesInvoiceItemsTable extends SalesInvoiceItems
     costSnapshotPaisa,
     customTag,
     customFieldsJson,
+    serialOrImei,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -14335,6 +14625,15 @@ class $SalesInvoiceItemsTable extends SalesInvoiceItems
         ),
       );
     }
+    if (data.containsKey('serial_or_imei')) {
+      context.handle(
+        _serialOrImeiMeta,
+        serialOrImei.isAcceptableOrUnknown(
+          data['serial_or_imei']!,
+          _serialOrImeiMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -14396,6 +14695,10 @@ class $SalesInvoiceItemsTable extends SalesInvoiceItems
         DriftSqlType.string,
         data['${effectivePrefix}custom_fields_json'],
       )!,
+      serialOrImei: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}serial_or_imei'],
+      ),
     );
   }
 
@@ -14420,6 +14723,9 @@ class SalesInvoiceItem extends DataClass
   final int costSnapshotPaisa;
   final String? customTag;
   final String customFieldsJson;
+
+  /// Serial number / IMEI copied from the delivered sale line.
+  final String? serialOrImei;
   const SalesInvoiceItem({
     required this.id,
     required this.invoiceId,
@@ -14434,6 +14740,7 @@ class SalesInvoiceItem extends DataClass
     required this.costSnapshotPaisa,
     this.customTag,
     required this.customFieldsJson,
+    this.serialOrImei,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -14453,6 +14760,9 @@ class SalesInvoiceItem extends DataClass
       map['custom_tag'] = Variable<String>(customTag);
     }
     map['custom_fields_json'] = Variable<String>(customFieldsJson);
+    if (!nullToAbsent || serialOrImei != null) {
+      map['serial_or_imei'] = Variable<String>(serialOrImei);
+    }
     return map;
   }
 
@@ -14473,6 +14783,9 @@ class SalesInvoiceItem extends DataClass
           ? const Value.absent()
           : Value(customTag),
       customFieldsJson: Value(customFieldsJson),
+      serialOrImei: serialOrImei == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serialOrImei),
     );
   }
 
@@ -14495,6 +14808,7 @@ class SalesInvoiceItem extends DataClass
       costSnapshotPaisa: serializer.fromJson<int>(json['costSnapshotPaisa']),
       customTag: serializer.fromJson<String?>(json['customTag']),
       customFieldsJson: serializer.fromJson<String>(json['customFieldsJson']),
+      serialOrImei: serializer.fromJson<String?>(json['serialOrImei']),
     );
   }
   @override
@@ -14514,6 +14828,7 @@ class SalesInvoiceItem extends DataClass
       'costSnapshotPaisa': serializer.toJson<int>(costSnapshotPaisa),
       'customTag': serializer.toJson<String?>(customTag),
       'customFieldsJson': serializer.toJson<String>(customFieldsJson),
+      'serialOrImei': serializer.toJson<String?>(serialOrImei),
     };
   }
 
@@ -14531,6 +14846,7 @@ class SalesInvoiceItem extends DataClass
     int? costSnapshotPaisa,
     Value<String?> customTag = const Value.absent(),
     String? customFieldsJson,
+    Value<String?> serialOrImei = const Value.absent(),
   }) => SalesInvoiceItem(
     id: id ?? this.id,
     invoiceId: invoiceId ?? this.invoiceId,
@@ -14545,6 +14861,7 @@ class SalesInvoiceItem extends DataClass
     costSnapshotPaisa: costSnapshotPaisa ?? this.costSnapshotPaisa,
     customTag: customTag.present ? customTag.value : this.customTag,
     customFieldsJson: customFieldsJson ?? this.customFieldsJson,
+    serialOrImei: serialOrImei.present ? serialOrImei.value : this.serialOrImei,
   );
   SalesInvoiceItem copyWithCompanion(SalesInvoiceItemsCompanion data) {
     return SalesInvoiceItem(
@@ -14575,6 +14892,9 @@ class SalesInvoiceItem extends DataClass
       customFieldsJson: data.customFieldsJson.present
           ? data.customFieldsJson.value
           : this.customFieldsJson,
+      serialOrImei: data.serialOrImei.present
+          ? data.serialOrImei.value
+          : this.serialOrImei,
     );
   }
 
@@ -14593,7 +14913,8 @@ class SalesInvoiceItem extends DataClass
           ..write('discountPaisa: $discountPaisa, ')
           ..write('costSnapshotPaisa: $costSnapshotPaisa, ')
           ..write('customTag: $customTag, ')
-          ..write('customFieldsJson: $customFieldsJson')
+          ..write('customFieldsJson: $customFieldsJson, ')
+          ..write('serialOrImei: $serialOrImei')
           ..write(')'))
         .toString();
   }
@@ -14613,6 +14934,7 @@ class SalesInvoiceItem extends DataClass
     costSnapshotPaisa,
     customTag,
     customFieldsJson,
+    serialOrImei,
   );
   @override
   bool operator ==(Object other) =>
@@ -14630,7 +14952,8 @@ class SalesInvoiceItem extends DataClass
           other.discountPaisa == this.discountPaisa &&
           other.costSnapshotPaisa == this.costSnapshotPaisa &&
           other.customTag == this.customTag &&
-          other.customFieldsJson == this.customFieldsJson);
+          other.customFieldsJson == this.customFieldsJson &&
+          other.serialOrImei == this.serialOrImei);
 }
 
 class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
@@ -14647,6 +14970,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
   final Value<int> costSnapshotPaisa;
   final Value<String?> customTag;
   final Value<String> customFieldsJson;
+  final Value<String?> serialOrImei;
   final Value<int> rowid;
   const SalesInvoiceItemsCompanion({
     this.id = const Value.absent(),
@@ -14662,6 +14986,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
     this.costSnapshotPaisa = const Value.absent(),
     this.customTag = const Value.absent(),
     this.customFieldsJson = const Value.absent(),
+    this.serialOrImei = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SalesInvoiceItemsCompanion.insert({
@@ -14678,6 +15003,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
     required int costSnapshotPaisa,
     this.customTag = const Value.absent(),
     this.customFieldsJson = const Value.absent(),
+    this.serialOrImei = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        invoiceId = Value(invoiceId),
@@ -14704,6 +15030,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
     Expression<int>? costSnapshotPaisa,
     Expression<String>? customTag,
     Expression<String>? customFieldsJson,
+    Expression<String>? serialOrImei,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -14721,6 +15048,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
       if (costSnapshotPaisa != null) 'cost_snapshot_paisa': costSnapshotPaisa,
       if (customTag != null) 'custom_tag': customTag,
       if (customFieldsJson != null) 'custom_fields_json': customFieldsJson,
+      if (serialOrImei != null) 'serial_or_imei': serialOrImei,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -14739,6 +15067,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
     Value<int>? costSnapshotPaisa,
     Value<String?>? customTag,
     Value<String>? customFieldsJson,
+    Value<String?>? serialOrImei,
     Value<int>? rowid,
   }) {
     return SalesInvoiceItemsCompanion(
@@ -14755,6 +15084,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
       costSnapshotPaisa: costSnapshotPaisa ?? this.costSnapshotPaisa,
       customTag: customTag ?? this.customTag,
       customFieldsJson: customFieldsJson ?? this.customFieldsJson,
+      serialOrImei: serialOrImei ?? this.serialOrImei,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -14801,6 +15131,9 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
     if (customFieldsJson.present) {
       map['custom_fields_json'] = Variable<String>(customFieldsJson.value);
     }
+    if (serialOrImei.present) {
+      map['serial_or_imei'] = Variable<String>(serialOrImei.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -14823,6 +15156,7 @@ class SalesInvoiceItemsCompanion extends UpdateCompanion<SalesInvoiceItem> {
           ..write('costSnapshotPaisa: $costSnapshotPaisa, ')
           ..write('customTag: $customTag, ')
           ..write('customFieldsJson: $customFieldsJson, ')
+          ..write('serialOrImei: $serialOrImei, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -18707,10 +19041,14 @@ typedef $$ProductsTableCreateCompanionBuilder =
       Value<String> customFieldsJson,
       required int purchasePricePaisa,
       required int sellingPricePaisa,
+      Value<int?> wholesalePricePaisa,
+      Value<int> packSizeMicros,
       Value<int?> minimumSellingPricePaisa,
       required String baseUnit,
       Value<int> openingStockMicros,
       Value<int> minimumStockMicros,
+      Value<DateTime?> expiryDate,
+      Value<String?> serialOrImei,
       Value<bool> isActive,
       required DateTime createdAt,
       required DateTime updatedAt,
@@ -18731,10 +19069,14 @@ typedef $$ProductsTableUpdateCompanionBuilder =
       Value<String> customFieldsJson,
       Value<int> purchasePricePaisa,
       Value<int> sellingPricePaisa,
+      Value<int?> wholesalePricePaisa,
+      Value<int> packSizeMicros,
       Value<int?> minimumSellingPricePaisa,
       Value<String> baseUnit,
       Value<int> openingStockMicros,
       Value<int> minimumStockMicros,
+      Value<DateTime?> expiryDate,
+      Value<String?> serialOrImei,
       Value<bool> isActive,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -19066,6 +19408,16 @@ class $$ProductsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get wholesalePricePaisa => $composableBuilder(
+    column: $table.wholesalePricePaisa,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get packSizeMicros => $composableBuilder(
+    column: $table.packSizeMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get minimumSellingPricePaisa => $composableBuilder(
     column: $table.minimumSellingPricePaisa,
     builder: (column) => ColumnFilters(column),
@@ -19083,6 +19435,16 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<int> get minimumStockMicros => $composableBuilder(
     column: $table.minimumStockMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19427,6 +19789,16 @@ class $$ProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get wholesalePricePaisa => $composableBuilder(
+    column: $table.wholesalePricePaisa,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get packSizeMicros => $composableBuilder(
+    column: $table.packSizeMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get minimumSellingPricePaisa => $composableBuilder(
     column: $table.minimumSellingPricePaisa,
     builder: (column) => ColumnOrderings(column),
@@ -19444,6 +19816,16 @@ class $$ProductsTableOrderingComposer
 
   ColumnOrderings<int> get minimumStockMicros => $composableBuilder(
     column: $table.minimumStockMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -19519,6 +19901,16 @@ class $$ProductsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get wholesalePricePaisa => $composableBuilder(
+    column: $table.wholesalePricePaisa,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get packSizeMicros => $composableBuilder(
+    column: $table.packSizeMicros,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get minimumSellingPricePaisa => $composableBuilder(
     column: $table.minimumSellingPricePaisa,
     builder: (column) => column,
@@ -19534,6 +19926,16 @@ class $$ProductsTableAnnotationComposer
 
   GeneratedColumn<int> get minimumStockMicros => $composableBuilder(
     column: $table.minimumStockMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
     builder: (column) => column,
   );
 
@@ -19855,10 +20257,14 @@ class $$ProductsTableTableManager
                 Value<String> customFieldsJson = const Value.absent(),
                 Value<int> purchasePricePaisa = const Value.absent(),
                 Value<int> sellingPricePaisa = const Value.absent(),
+                Value<int?> wholesalePricePaisa = const Value.absent(),
+                Value<int> packSizeMicros = const Value.absent(),
                 Value<int?> minimumSellingPricePaisa = const Value.absent(),
                 Value<String> baseUnit = const Value.absent(),
                 Value<int> openingStockMicros = const Value.absent(),
                 Value<int> minimumStockMicros = const Value.absent(),
+                Value<DateTime?> expiryDate = const Value.absent(),
+                Value<String?> serialOrImei = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -19877,10 +20283,14 @@ class $$ProductsTableTableManager
                 customFieldsJson: customFieldsJson,
                 purchasePricePaisa: purchasePricePaisa,
                 sellingPricePaisa: sellingPricePaisa,
+                wholesalePricePaisa: wholesalePricePaisa,
+                packSizeMicros: packSizeMicros,
                 minimumSellingPricePaisa: minimumSellingPricePaisa,
                 baseUnit: baseUnit,
                 openingStockMicros: openingStockMicros,
                 minimumStockMicros: minimumStockMicros,
+                expiryDate: expiryDate,
+                serialOrImei: serialOrImei,
                 isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -19901,10 +20311,14 @@ class $$ProductsTableTableManager
                 Value<String> customFieldsJson = const Value.absent(),
                 required int purchasePricePaisa,
                 required int sellingPricePaisa,
+                Value<int?> wholesalePricePaisa = const Value.absent(),
+                Value<int> packSizeMicros = const Value.absent(),
                 Value<int?> minimumSellingPricePaisa = const Value.absent(),
                 required String baseUnit,
                 Value<int> openingStockMicros = const Value.absent(),
                 Value<int> minimumStockMicros = const Value.absent(),
+                Value<DateTime?> expiryDate = const Value.absent(),
+                Value<String?> serialOrImei = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -19923,10 +20337,14 @@ class $$ProductsTableTableManager
                 customFieldsJson: customFieldsJson,
                 purchasePricePaisa: purchasePricePaisa,
                 sellingPricePaisa: sellingPricePaisa,
+                wholesalePricePaisa: wholesalePricePaisa,
+                packSizeMicros: packSizeMicros,
                 minimumSellingPricePaisa: minimumSellingPricePaisa,
                 baseUnit: baseUnit,
                 openingStockMicros: openingStockMicros,
                 minimumStockMicros: minimumStockMicros,
+                expiryDate: expiryDate,
+                serialOrImei: serialOrImei,
                 isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -30184,6 +30602,7 @@ typedef $$SalesOrderItemsTableCreateCompanionBuilder =
       Value<int?> minimumPricePaisa,
       Value<String?> customTag,
       Value<String> customFieldsJson,
+      Value<String?> serialOrImei,
       Value<int> rowid,
     });
 typedef $$SalesOrderItemsTableUpdateCompanionBuilder =
@@ -30200,6 +30619,7 @@ typedef $$SalesOrderItemsTableUpdateCompanionBuilder =
       Value<int?> minimumPricePaisa,
       Value<String?> customTag,
       Value<String> customFieldsJson,
+      Value<String?> serialOrImei,
       Value<int> rowid,
     });
 
@@ -30334,6 +30754,11 @@ class $$SalesOrderItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SalesOrdersTableFilterComposer get orderId {
     final $$SalesOrdersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -30465,6 +30890,11 @@ class $$SalesOrderItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SalesOrdersTableOrderingComposer get orderId {
     final $$SalesOrdersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -30560,6 +30990,11 @@ class $$SalesOrderItemsTableAnnotationComposer
 
   GeneratedColumn<String> get customFieldsJson => $composableBuilder(
     column: $table.customFieldsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
     builder: (column) => column,
   );
 
@@ -30682,6 +31117,7 @@ class $$SalesOrderItemsTableTableManager
                 Value<int?> minimumPricePaisa = const Value.absent(),
                 Value<String?> customTag = const Value.absent(),
                 Value<String> customFieldsJson = const Value.absent(),
+                Value<String?> serialOrImei = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalesOrderItemsCompanion(
                 id: id,
@@ -30696,6 +31132,7 @@ class $$SalesOrderItemsTableTableManager
                 minimumPricePaisa: minimumPricePaisa,
                 customTag: customTag,
                 customFieldsJson: customFieldsJson,
+                serialOrImei: serialOrImei,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -30712,6 +31149,7 @@ class $$SalesOrderItemsTableTableManager
                 Value<int?> minimumPricePaisa = const Value.absent(),
                 Value<String?> customTag = const Value.absent(),
                 Value<String> customFieldsJson = const Value.absent(),
+                Value<String?> serialOrImei = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalesOrderItemsCompanion.insert(
                 id: id,
@@ -30726,6 +31164,7 @@ class $$SalesOrderItemsTableTableManager
                 minimumPricePaisa: minimumPricePaisa,
                 customTag: customTag,
                 customFieldsJson: customFieldsJson,
+                serialOrImei: serialOrImei,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -32436,6 +32875,7 @@ typedef $$SalesInvoiceItemsTableCreateCompanionBuilder =
       required int costSnapshotPaisa,
       Value<String?> customTag,
       Value<String> customFieldsJson,
+      Value<String?> serialOrImei,
       Value<int> rowid,
     });
 typedef $$SalesInvoiceItemsTableUpdateCompanionBuilder =
@@ -32453,6 +32893,7 @@ typedef $$SalesInvoiceItemsTableUpdateCompanionBuilder =
       Value<int> costSnapshotPaisa,
       Value<String?> customTag,
       Value<String> customFieldsJson,
+      Value<String?> serialOrImei,
       Value<int> rowid,
     });
 
@@ -32616,6 +33057,11 @@ class $$SalesInvoiceItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$SalesInvoicesTableFilterComposer get invoiceId {
     final $$SalesInvoicesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -32770,6 +33216,11 @@ class $$SalesInvoiceItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SalesInvoicesTableOrderingComposer get invoiceId {
     final $$SalesInvoicesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -32888,6 +33339,11 @@ class $$SalesInvoiceItemsTableAnnotationComposer
 
   GeneratedColumn<String> get customFieldsJson => $composableBuilder(
     column: $table.customFieldsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get serialOrImei => $composableBuilder(
+    column: $table.serialOrImei,
     builder: (column) => column,
   );
 
@@ -33037,6 +33493,7 @@ class $$SalesInvoiceItemsTableTableManager
                 Value<int> costSnapshotPaisa = const Value.absent(),
                 Value<String?> customTag = const Value.absent(),
                 Value<String> customFieldsJson = const Value.absent(),
+                Value<String?> serialOrImei = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalesInvoiceItemsCompanion(
                 id: id,
@@ -33052,6 +33509,7 @@ class $$SalesInvoiceItemsTableTableManager
                 costSnapshotPaisa: costSnapshotPaisa,
                 customTag: customTag,
                 customFieldsJson: customFieldsJson,
+                serialOrImei: serialOrImei,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -33069,6 +33527,7 @@ class $$SalesInvoiceItemsTableTableManager
                 required int costSnapshotPaisa,
                 Value<String?> customTag = const Value.absent(),
                 Value<String> customFieldsJson = const Value.absent(),
+                Value<String?> serialOrImei = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalesInvoiceItemsCompanion.insert(
                 id: id,
@@ -33084,6 +33543,7 @@ class $$SalesInvoiceItemsTableTableManager
                 costSnapshotPaisa: costSnapshotPaisa,
                 customTag: customTag,
                 customFieldsJson: customFieldsJson,
+                serialOrImei: serialOrImei,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

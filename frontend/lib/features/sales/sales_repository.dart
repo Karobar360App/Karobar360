@@ -10,18 +10,29 @@ import '../customers/customer_repository.dart';
 final salesRepositoryProvider = Provider<SalesRepository>(
   (ref) => SalesRepository(ref.watch(localDatabaseProvider)),
 );
-final salesOrdersProvider = StreamProvider<List<SalesOrder>>(
-  (ref) => ref.watch(salesRepositoryProvider).watchOrders(),
-);
-final salesInvoicesProvider = StreamProvider<List<SalesInvoice>>(
-  (ref) => ref.watch(salesRepositoryProvider).watchInvoices(),
-);
+final salesOrdersProvider = StreamProvider<List<SalesOrder>>((ref) {
+  ref.keepAlive();
+  return ref.watch(salesRepositoryProvider).watchOrders();
+});
+final salesInvoicesProvider = StreamProvider<List<SalesInvoice>>((ref) {
+  ref.keepAlive();
+  return ref.watch(salesRepositoryProvider).watchInvoices();
+});
+
+/// Paged invoice list for list screens. `limit` grows by 50 on scroll so a
+/// 10M+ row workspace never loads the whole invoice table into memory.
+final salesInvoicesPageProvider =
+    StreamProvider.family<List<SalesInvoice>, int>(
+      (ref, limit) =>
+          ref.watch(salesRepositoryProvider).watchInvoices(limit: limit),
+    );
 final customerSalesLedgerProvider =
     StreamProvider.family<List<CustomerLedgerEntry>, String>(
       (ref, id) => ref.watch(salesRepositoryProvider).watchCustomerLedger(id),
     );
 
 final reversedSalesInvoiceIdsProvider = StreamProvider<Set<String>>((ref) {
+  ref.keepAlive();
   final database = ref.watch(localDatabaseProvider);
   return (database.select(database.auditEvents)..where(
         (event) =>
@@ -42,6 +53,7 @@ class SalesLineDraft {
     this.discountPaisa = 0,
     this.customTag,
     this.customFields = const {},
+    this.serialOrImei,
   });
   final String productId;
   final String unitName;
@@ -51,6 +63,9 @@ class SalesLineDraft {
   final int discountPaisa;
   final String? customTag;
   final Map<String, String> customFields;
+
+  /// Serial number / IMEI captured for this sale line (Mobile / Electronics).
+  final String? serialOrImei;
 }
 
 class SalesOrderDraft {
@@ -75,13 +90,23 @@ class DeliveryDraft {
     required this.orderId,
     required this.quantitiesByOrderItem,
     this.cashReceivedPaisa = 0,
+    this.digitalReceivedPaisa = 0,
+    this.digitalMethod,
     this.deliveryPerson,
     this.notes,
     this.dueDate,
   });
   final String orderId;
   final Map<String, int> quantitiesByOrderItem;
+
+  /// Physical cash handed over at the counter.
   final int cashReceivedPaisa;
+
+  /// Split-payment part received on JazzCash / EasyPaisa / bank.
+  final int digitalReceivedPaisa;
+
+  /// `jazzcash`, `easypaisa` or `bank` when [digitalReceivedPaisa] is set.
+  final String? digitalMethod;
   final String? deliveryPerson;
   final String? notes;
   final DateTime? dueDate;
@@ -108,17 +133,31 @@ class SalesRepository {
   final LocalDatabase db;
   static const _moneyScale = 1000000000000;
 
-  Stream<List<SalesOrder>> watchOrders() => (db.select(
-    db.salesOrders,
-  )..orderBy([(o) => OrderingTerm.desc(o.orderedAt)])).watch();
-  Stream<List<SalesInvoice>> watchInvoices() => (db.select(
-    db.salesInvoices,
-  )..orderBy([(i) => OrderingTerm.desc(i.invoicedAt)])).watch();
-  Stream<List<CustomerLedgerEntry>> watchCustomerLedger(String customerId) =>
-      (db.select(db.customerLedgerEntries)
-            ..where((row) => row.customerId.equals(customerId))
-            ..orderBy([(row) => OrderingTerm.desc(row.occurredAt)]))
-          .watch();
+  Stream<List<SalesOrder>> watchOrders({int? limit}) {
+    final query = db.select(db.salesOrders)
+      ..orderBy([(o) => OrderingTerm.desc(o.orderedAt)]);
+    if (limit != null) query.limit(limit);
+    return query.watch();
+  }
+
+  Stream<List<CustomerLedgerEntry>> watchCustomerLedger(
+    String customerId, {
+    int? limit,
+  }) {
+    final query = db.select(db.customerLedgerEntries)
+      ..where((entry) => entry.customerId.equals(customerId))
+      ..orderBy([(entry) => OrderingTerm.desc(entry.occurredAt)]);
+    if (limit != null) query.limit(limit);
+    return query.watch();
+  }
+
+  Stream<List<SalesInvoice>> watchInvoices({int? limit}) {
+    final query = db.select(db.salesInvoices)
+      ..orderBy([(i) => OrderingTerm.desc(i.invoicedAt)]);
+    if (limit != null) query.limit(limit);
+    return query.watch();
+  }
+
   Future<List<SalesOrderItem>> orderItems(String orderId) => (db.select(
     db.salesOrderItems,
   )..where((i) => i.orderId.equals(orderId))).get();
@@ -339,6 +378,9 @@ class SalesRepository {
                         : line.customFields,
                   ),
                 ),
+                serialOrImei: Value(
+                  _clean(line.serialOrImei) ?? product.serialOrImei,
+                ),
               ),
             );
       }
@@ -447,15 +489,28 @@ class SalesRepository {
     required String idempotencyKey,
     String? deviceSigningSecret,
   }) async {
-    if (draft.quantitiesByOrderItem.isEmpty || draft.cashReceivedPaisa < 0) {
+    if (draft.quantitiesByOrderItem.isEmpty ||
+        draft.cashReceivedPaisa < 0 ||
+        draft.digitalReceivedPaisa < 0) {
       throw const SalesValidationException(
         'Add delivery quantities and valid payment.',
       );
     }
+    final digitalMethod = (draft.digitalMethod ?? '').trim().toLowerCase();
+    if (draft.digitalReceivedPaisa > 0 &&
+        !const {'jazzcash', 'easypaisa', 'bank'}.contains(digitalMethod)) {
+      throw const SalesValidationException(
+        'Choose a valid digital payment method.',
+      );
+    }
+    final receivedPaisa =
+        draft.cashReceivedPaisa + draft.digitalReceivedPaisa;
     final fingerprint = jsonEncode({
       'order': draft.orderId,
       'quantities': draft.quantitiesByOrderItem,
       'cash': draft.cashReceivedPaisa,
+      'digital': draft.digitalReceivedPaisa,
+      'digitalMethod': digitalMethod,
       'person': draft.deliveryPerson,
       'dueDate': draft.dueDate?.toIso8601String(),
     });
@@ -610,23 +665,23 @@ class SalesRepository {
         ));
       }
       final total = subtotal - totalDiscount;
-      if (draft.cashReceivedPaisa > total) {
+      if (receivedPaisa > total) {
         throw const SalesValidationException(
-          'Cash received cannot exceed the invoice total.',
+          'Received payment cannot exceed the invoice total.',
         );
       }
       final advanceAvailable = await _customerAdvance(customer.id);
-      final advanceApplied = advanceAvailable < total - draft.cashReceivedPaisa
+      final advanceApplied = advanceAvailable < total - receivedPaisa
           ? advanceAvailable
-          : total - draft.cashReceivedPaisa;
-      if (draft.cashReceivedPaisa + advanceApplied > total) {
+          : total - receivedPaisa;
+      if (receivedPaisa + advanceApplied > total) {
         throw const SalesValidationException(
-          'Received cash and advance exceed the invoice total.',
+          'Received payment and advance exceed the invoice total.',
         );
       }
       final currentReceivable = await _customerReceivable(customer.id);
       final remainingReceivable =
-          currentReceivable + total - draft.cashReceivedPaisa - advanceApplied;
+          currentReceivable + total - receivedPaisa - advanceApplied;
       if (customer.creditLimitPaisa != null &&
           remainingReceivable > customer.creditLimitPaisa!) {
         throw const SalesValidationException(
@@ -650,14 +705,11 @@ class SalesRepository {
               advanceAppliedPaisa: advanceApplied,
               invoicedAt: deliveryAt,
               dueDate: Value(
-                total > draft.cashReceivedPaisa + advanceApplied
-                    ? draft.dueDate
-                    : null,
+                total > receivedPaisa + advanceApplied ? draft.dueDate : null,
               ),
             ),
           );
-      if (deviceSigningSecret != null &&
-          deviceSigningSecret.isNotEmpty) {
+      if (deviceSigningSecret != null && deviceSigningSecret.isNotEmpty) {
         final seal = computeTamperSeal(
           deviceSigningSecret: deviceSigningSecret,
           fields: {
@@ -697,6 +749,7 @@ class SalesRepository {
                 costSnapshotPaisa: row.cost,
                 customTag: Value(row.item.customTag),
                 customFieldsJson: Value(row.item.customFieldsJson),
+                serialOrImei: Value(row.item.serialOrImei),
               ),
             );
         final remainingQty =
@@ -751,22 +804,24 @@ class SalesRepository {
         invoiceId,
         receivable: total,
       );
-      if (draft.cashReceivedPaisa > 0 || advanceApplied > 0) {
+      if (receivedPaisa > 0 || advanceApplied > 0) {
         await _journal(_id('j'), 'sales_settlement', invoiceId, [
           if (draft.cashReceivedPaisa > 0)
             _entry('cash', debit: draft.cashReceivedPaisa),
+          if (draft.digitalReceivedPaisa > 0)
+            _entry(
+              'digital:$digitalMethod',
+              debit: draft.digitalReceivedPaisa,
+            ),
           if (advanceApplied > 0)
             _entry('customer_advances', debit: advanceApplied),
-          _entry(
-            'accounts_receivable',
-            credit: draft.cashReceivedPaisa + advanceApplied,
-          ),
+          _entry('accounts_receivable', credit: receivedPaisa + advanceApplied),
         ]);
         await _customerLedger(
           customer.id,
           'sales_settlement',
           invoiceId,
-          receivable: -(draft.cashReceivedPaisa + advanceApplied),
+          receivable: -(receivedPaisa + advanceApplied),
           advance: -advanceApplied,
         );
       }
@@ -828,8 +883,9 @@ class SalesRepository {
         'invoiced_at_ms': invoice.invoicedAt.millisecondsSinceEpoch,
         'due_date_ms': invoice.dueDate?.millisecondsSinceEpoch,
       };
-      await (db.update(db.salesInvoices)..where((row) => row.id.equals(invoiceId)))
-          .write(
+      await (db.update(
+        db.salesInvoices,
+      )..where((row) => row.id.equals(invoiceId))).write(
         SalesInvoicesCompanion(cashReceivedPaisa: Value(cashReceivedPaisa)),
       );
       final after = Map<String, dynamic>.from(before)
@@ -1680,21 +1736,25 @@ class SalesRepository {
     }
   }
 
-  Future<void> _audit(String type, String id, String action, String? reason,
-      {String? snapshot}) async =>
-      db
-          .into(db.auditEvents)
-          .insert(
-            AuditEventsCompanion.insert(
-              id: _id('audit'),
-              entityType: type,
-              entityId: id,
-              action: action,
-              reason: Value(_clean(reason)),
-              snapshotJson: Value(snapshot),
-              occurredAt: DateTime.now().toUtc(),
-            ),
-          );
+  Future<void> _audit(
+    String type,
+    String id,
+    String action,
+    String? reason, {
+    String? snapshot,
+  }) async => db
+      .into(db.auditEvents)
+      .insert(
+        AuditEventsCompanion.insert(
+          id: _id('audit'),
+          entityType: type,
+          entityId: id,
+          action: action,
+          reason: Value(_clean(reason)),
+          snapshotJson: Value(snapshot),
+          occurredAt: DateTime.now().toUtc(),
+        ),
+      );
   void _validateLines(List<SalesLineDraft> lines) {
     if (lines.isEmpty) {
       throw const SalesValidationException('Add at least one product.');

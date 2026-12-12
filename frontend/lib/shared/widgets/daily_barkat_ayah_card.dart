@@ -9,6 +9,7 @@ class DailyBarkatAyahCard extends StatefulWidget {
     required this.showIslamicContent,
     required this.onHide,
     this.onShow,
+    this.compact = false,
     super.key,
   });
 
@@ -16,6 +17,9 @@ class DailyBarkatAyahCard extends StatefulWidget {
   final bool showIslamicContent;
   final VoidCallback onHide;
   final VoidCallback? onShow;
+
+  /// Short calendar card with the daily ayah on the bottom.
+  final bool compact;
 
   @override
   State<DailyBarkatAyahCard> createState() => _DailyBarkatAyahCardState();
@@ -76,108 +80,266 @@ class _DailyBarkatAyahCardState extends State<DailyBarkatAyahCard>
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final isUrdu = widget.isUrdu;
-      final showIslamicContent = widget.showIslamicContent;
-      final entry = _dailyBarkatEntries[_selectedIndex];
-      final wide = constraints.maxWidth >= 620;
-      final calendar = _CalendarPanel(
-        date: _displayedDay,
-        isUrdu: isUrdu,
-        showIslamicContent: showIslamicContent,
-      );
-      final barkat = _BarkatPanel(
-        entry: entry,
-        isUrdu: isUrdu,
-        onNext: () => setState(
-          () => _previewOffset =
-              (_previewOffset + 1) % _dailyBarkatEntries.length,
-        ),
-      );
+  Widget build(BuildContext context) {
+    if (widget.compact) return _buildCompact(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isUrdu = widget.isUrdu;
+        final showIslamicContent = widget.showIslamicContent;
+        final entry = _dailyBarkatEntries[_selectedIndex];
+        final wide = constraints.maxWidth >= 620;
+        final calendar = _CalendarPanel(
+          date: _displayedDay,
+          isUrdu: isUrdu,
+          showIslamicContent: showIslamicContent,
+        );
+        final barkat = _BarkatPanel(
+          entry: entry,
+          isUrdu: isUrdu,
+          onNext: () => setState(
+            () => _previewOffset =
+                (_previewOffset + 1) % _dailyBarkatEntries.length,
+          ),
+        );
 
-      return Stack(
-        children: [
-          Card(
-            margin: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
-            child: Container(
-              decoration: showIslamicContent
-                  ? const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Color(0xff102f28),
-                          Color(0xff174b3a),
-                          Color(0xff102f28),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    )
-                  : null,
-              padding: const EdgeInsets.all(14),
-              child: showIslamicContent
-                  ? Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 42),
-                      child: wide
-                          ? SizedBox(
-                              height: 108,
-                              child: Row(
+        return Stack(
+          children: [
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Container(
+                decoration: showIslamicContent
+                    ? const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Color(0xff102f28),
+                            Color(0xff174b3a),
+                            Color(0xff102f28),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      )
+                    : null,
+                padding: const EdgeInsets.all(14),
+                child: showIslamicContent
+                    ? Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 42),
+                        child: wide
+                            ? SizedBox(
+                                height: 108,
+                                child: Row(
+                                  children: [
+                                    Expanded(flex: 4, child: calendar),
+                                    const SizedBox(width: 14),
+                                    Container(width: 1, color: Colors.white24),
+                                    const SizedBox(width: 14),
+                                    Expanded(flex: 8, child: barkat),
+                                  ],
+                                ),
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Expanded(flex: 4, child: calendar),
-                                  const SizedBox(width: 14),
-                                  Container(width: 1, color: Colors.white24),
-                                  const SizedBox(width: 14),
-                                  Expanded(flex: 8, child: barkat),
+                                  calendar,
+                                  const SizedBox(height: 10),
+                                  const Divider(
+                                    color: Colors.white24,
+                                    height: 1,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  barkat,
                                 ],
                               ),
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                      )
+                    : (widget.onShow == null
+                          ? calendar
+                          : Row(
                               children: [
-                                calendar,
-                                const SizedBox(height: 10),
-                                const Divider(color: Colors.white24, height: 1),
-                                const SizedBox(height: 8),
-                                barkat,
+                                Expanded(child: calendar),
+                                const SizedBox(width: 8),
+                                FilledButton.tonalIcon(
+                                  onPressed: widget.onShow,
+                                  icon: const Icon(Icons.visibility_outlined),
+                                  label: Text(
+                                    isUrdu ? 'آیت دکھائیں' : 'Show Daily Ayah',
+                                  ),
+                                ),
                               ],
-                            ),
-                    )
-                  : (widget.onShow == null
-                      ? calendar
-                      : Row(
-                          children: [
-                            Expanded(child: calendar),
-                            const SizedBox(width: 8),
-                            FilledButton.tonalIcon(
-                              onPressed: widget.onShow,
-                              icon: const Icon(Icons.visibility_outlined),
-                              label: Text(
-                                isUrdu ? 'آیت دکھائیں' : 'Show Daily Ayah',
-                              ),
-                            ),
-                          ],
-                        )),
-            ),
-          ),
-          if (showIslamicContent)
-            PositionedDirectional(
-              top: 2,
-              end: 2,
-              child: IconButton(
-                tooltip: isUrdu ? 'چھپائیں' : 'Hide',
-                onPressed: widget.onHide,
-                style: IconButton.styleFrom(
-                  foregroundColor: Colors.white70,
-                  backgroundColor: Colors.black.withValues(alpha: 0.12),
-                ),
-                icon: const Icon(Icons.visibility_off),
+                            )),
               ),
             ),
+            if (showIslamicContent)
+              PositionedDirectional(
+                top: 2,
+                end: 2,
+                child: IconButton(
+                  tooltip: isUrdu ? 'چھپائیں' : 'Hide',
+                  onPressed: widget.onHide,
+                  style: IconButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    backgroundColor: Colors.black.withValues(alpha: 0.12),
+                  ),
+                  icon: const Icon(Icons.visibility_off),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCompact(BuildContext context) {
+    final isUrdu = widget.isUrdu;
+    final showIslamicContent = widget.showIslamicContent;
+    final entry = _dailyBarkatEntries[_selectedIndex];
+    final date = _displayedDay;
+    final hijri = _toHijri(date);
+    final day = isUrdu
+        ? _urduWeekdays[date.weekday - 1]
+        : _weekdays[date.weekday - 1];
+    final gregorian = isUrdu
+        ? '${_urduDigits(date.day)} ${_urduGregorianMonths[date.month - 1]} ${_urduDigits(date.year)}'
+        : '${date.day} ${_gregorianMonths[date.month - 1]} ${date.year}';
+    final hijriDate = isUrdu
+        ? '${_urduDigits(hijri.day)} ${_urduHijriMonths[hijri.month - 1]} ${_urduDigits(hijri.year)} ہجری'
+        : '${hijri.day} ${_hijriMonths[hijri.month - 1]} ${hijri.year} AH';
+    const gold = Color(0xffe6c77a);
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xff102f28), Color(0xff174b3a)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 6, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$day, $gregorian',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    if (showIslamicContent)
+                      Text(
+                        hijriDate,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: isUrdu
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: gold,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: showIslamicContent
+                    ? (isUrdu ? 'چھپائیں' : 'Hide ayah')
+                    : (isUrdu ? 'دکھائیں' : 'Show ayah'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 34,
+                  height: 34,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: showIslamicContent ? widget.onHide : widget.onShow,
+                icon: Icon(
+                  showIslamicContent
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: Colors.white70,
+                  size: 19,
+                ),
+              ),
+            ],
+          ),
+          if (showIslamicContent) ...[
+            const SizedBox(height: 8),
+            Container(height: 1, color: Colors.white24),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Column(
+                      key: ValueKey(entry.arabic),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: Text(
+                            entry.arabic,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontFamily: 'NotoNaskhArabic',
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          entry.urduTranslation,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.rtl,
+                          textAlign: TextAlign.right,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: isUrdu ? 'اگلا' : 'Next',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 30,
+                    height: 30,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => setState(
+                    () => _previewOffset =
+                        (_previewOffset + 1) % _dailyBarkatEntries.length,
+                  ),
+                  icon: Icon(
+                    isUrdu ? Icons.navigate_before : Icons.navigate_next,
+                    color: gold,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class _CalendarPanel extends StatelessWidget {
@@ -350,6 +512,33 @@ class _HijriDate {
   final int day;
   final int month;
   final int year;
+}
+
+/// Weekday and Gregorian date, for example `Friday, 11 Dec 2026`.
+String weekdayDateLabel(DateTime date, {required bool isUrdu}) {
+  final day = isUrdu
+      ? _urduWeekdays[date.weekday - 1]
+      : _weekdays[date.weekday - 1];
+  final gregorian = isUrdu
+      ? '${_urduDigits(date.day)} ${_urduGregorianMonths[date.month - 1]} ${_urduDigits(date.year)}'
+      : '${date.day} ${_gregorianMonths[date.month - 1]} ${date.year}';
+  return '$day, $gregorian';
+}
+
+/// Hijri date, for example `1 Rajab 1448 AH`.
+String hijriDateLabel(DateTime date, {required bool isUrdu}) {
+  final hijri = _toHijri(date);
+  return isUrdu
+      ? '${_urduDigits(hijri.day)} ${_urduHijriMonths[hijri.month - 1]} ${_urduDigits(hijri.year)} ہجری'
+      : '${hijri.day} ${_hijriMonths[hijri.month - 1]} ${hijri.year} AH';
+}
+
+/// Arabic text and Urdu meaning for the daily ayah.
+({String arabic, String translation}) dailyAyahFor(DateTime date) {
+  final day = DateUtils.dateOnly(date);
+  final dayOfYear = day.difference(DateTime(day.year)).inDays;
+  final entry = _dailyBarkatEntries[dayOfYear % _dailyBarkatEntries.length];
+  return (arabic: entry.arabic, translation: entry.urduTranslation);
 }
 
 _HijriDate _toHijri(DateTime date) {

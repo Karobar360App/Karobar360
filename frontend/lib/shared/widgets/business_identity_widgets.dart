@@ -53,13 +53,7 @@ class AutoBusinessLogo extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.8),
         width: 1.5,
       ),
-      boxShadow: [
-        BoxShadow(
-          color: color.withValues(alpha: 0.24),
-          blurRadius: 12,
-          offset: const Offset(0, 5),
-        ),
-      ],
+      boxShadow: const [],
     ),
     child: DecoratedBox(
       decoration: BoxDecoration(

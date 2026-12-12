@@ -15,6 +15,7 @@ class InvoicePdfLine {
     this.discountPaisa = 0,
     this.customTag,
     this.customFields = const {},
+    this.serialOrImei,
   });
 
   final String productName;
@@ -25,10 +26,15 @@ class InvoicePdfLine {
   final String? customTag;
   final Map<String, String> customFields;
 
+  /// Serial number / IMEI printed under the item on Mobile / Electronics bills.
+  final String? serialOrImei;
+
   int get totalPaisa => _roundMoney(quantityMicros, ratePaisa) - discountPaisa;
   String get description => [
     productName,
     if (customTag != null && customTag!.trim().isNotEmpty) customTag!.trim(),
+    if (serialOrImei != null && serialOrImei!.trim().isNotEmpty)
+      'Serial/IMEI: ${serialOrImei!.trim()}',
     for (final entry in customFields.entries)
       if (entry.value.trim().isNotEmpty) '${entry.key}: ${entry.value.trim()}',
   ].join('\n');
@@ -72,6 +78,48 @@ class InvoicePdfDocument {
   final bool? isUrdu;
 }
 
+/// One invoice line covered by a Wasooli (customer payment) receipt.
+class ReceiptAllocationLine {
+  const ReceiptAllocationLine({
+    required this.invoiceNumber,
+    required this.amountPaisa,
+  });
+
+  final String invoiceNumber;
+  final int amountPaisa;
+}
+
+/// Official stamped receipt for a Wasooli (customer payment) entry.
+class PaymentReceiptDocument {
+  const PaymentReceiptDocument({
+    required this.number,
+    required this.receivedAt,
+    required this.customerName,
+    this.customerAccountCode = '',
+    required this.customerPhone,
+    required this.amountPaisa,
+    this.method,
+    this.reference,
+    this.allocations = const [],
+    required this.previousBalancePaisa,
+    required this.remainingBalancePaisa,
+    this.isUrdu,
+  });
+
+  final String number;
+  final DateTime receivedAt;
+  final String customerName;
+  final String customerAccountCode;
+  final String? customerPhone;
+  final int amountPaisa;
+  final String? method;
+  final String? reference;
+  final List<ReceiptAllocationLine> allocations;
+  final int previousBalancePaisa;
+  final int remainingBalancePaisa;
+  final bool? isUrdu;
+}
+
 class InvoicePdfService {
   const InvoicePdfService();
 
@@ -93,7 +141,9 @@ class InvoicePdfService {
     final logo = profile.logoData == null
         ? null
         : pw.MemoryImage(profile.logoData!);
-    final stampImage = profile.stampData == null
+    // The shop owner can hide the official stamp in business settings.
+    final stampEnabled = details['showOfficialStamp'] != false;
+    final stampImage = (!stampEnabled || profile.stampData == null)
         ? null
         : pw.MemoryImage(profile.stampData!);
     final format = thermal
@@ -128,29 +178,32 @@ class InvoicePdfService {
           thermal: thermal,
           isUrdu: isUrdu,
         ),
-        footer: (_) => pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 10),
-          child: pw.Center(
-            child: _stamp(
-              profile: profile,
-              stampImage: stampImage,
-              invoice: invoice,
-              city: city is String ? city : null,
-              phone: phone is String ? phone : null,
-              status:
-                  invoice.isInvoice && invoice.paidPaisa >= invoice.totalPaisa
-                  ? isUrdu
-                        ? 'ادا شدہ'
-                        : 'PAID'
-                  : isUrdu
-                  ? 'تصدیق شدہ'
-                  : 'VERIFIED',
-              color: color,
-              thermal: thermal,
-              isUrdu: isUrdu,
-            ),
-          ),
-        ),
+        footer: (_) => !stampEnabled
+            ? pw.SizedBox()
+            : pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 10),
+                child: pw.Center(
+                  child: _stamp(
+                    profile: profile,
+                    stampImage: stampImage,
+                    invoice: invoice,
+                    city: city is String ? city : null,
+                    phone: phone is String ? phone : null,
+                    status:
+                        invoice.isInvoice &&
+                            invoice.paidPaisa >= invoice.totalPaisa
+                        ? isUrdu
+                              ? 'ادا شدہ'
+                              : 'PAID'
+                        : isUrdu
+                        ? 'تصدیق شدہ'
+                        : 'VERIFIED',
+                    color: color,
+                    thermal: thermal,
+                    isUrdu: isUrdu,
+                  ),
+                ),
+              ),
         build: (_) => [
           pw.Divider(color: color, thickness: 1.2),
           _documentHeading(invoice, color, thermal, isUrdu),
@@ -162,11 +215,100 @@ class InvoicePdfService {
           _invoiceTotals(invoice, color, profile.currencyCode, thermal, isUrdu),
           pw.SizedBox(height: 12),
           _khataSummary(invoice, color, profile.currencyCode, thermal, isUrdu),
+          pw.SizedBox(height: 12),
+          _verificationBlock(invoice, profile, color, thermal, isUrdu),
         ],
       ),
     );
 
     return Uint8List.fromList(await document.save());
+  }
+
+  /// Real QR code for 1-tap verification of the printed bill.
+  /// Payload: `Invoice# | ShopName | DateTime | GrandTotal`.
+  pw.Widget _verificationBlock(
+    InvoicePdfDocument invoice,
+    LocalBusinessProfileData profile,
+    PdfColor color,
+    bool thermal,
+    bool isUrdu,
+  ) {
+    final payload =
+        '${invoice.number} | ${profile.name.trim()} | '
+        '${_verificationDate(invoice.issuedAt)} | '
+        '${(invoice.totalPaisa / 100).toStringAsFixed(2)}';
+    final details = _profileDetails(profile);
+    final paymentQr = (details['paymentQrValue'] as String? ?? '').trim();
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.end,
+      children: [
+        pw.Expanded(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                isUrdu
+                    ? 'بل کی تصدیق کے لیے کیو آر کوڈ اسکین کریں۔'
+                    : 'Scan the QR code to verify this bill.',
+                style: pw.TextStyle(
+                  fontSize: thermal ? 7 : 9,
+                  color: PdfColors.grey600,
+                ),
+              ),
+              if (paymentQr.isNotEmpty) ...[
+                pw.SizedBox(height: 8),
+                pw.Text(
+                  isUrdu ? 'ادائیگی کے لیے اسکین کریں' : 'Scan to Pay',
+                  style: pw.TextStyle(
+                    fontSize: thermal ? 8 : 10,
+                    fontWeight: pw.FontWeight.bold,
+                    color: color,
+                  ),
+                ),
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  paymentQr,
+                  style: pw.TextStyle(
+                    fontSize: thermal ? 7 : 9,
+                    color: PdfColors.grey700,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        pw.SizedBox(width: 8),
+        pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          children: [
+            pw.BarcodeWidget(
+              barcode: pw.Barcode.qrCode(),
+              data: payload,
+              width: thermal ? 44 : 56,
+              height: thermal ? 44 : 56,
+              color: color,
+            ),
+            if (paymentQr.isNotEmpty) ...[
+              pw.SizedBox(height: 4),
+              pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: paymentQr,
+                width: thermal ? 40 : 48,
+                height: thermal ? 40 : 48,
+                color: PdfColors.black,
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _verificationDate(DateTime value) {
+    final local = value.toLocal();
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${two(local.day)}-${two(local.month)}-${local.year} '
+        '${two(local.hour)}:${two(local.minute)}';
   }
 
   Future<Uint8List> generateActiveDuesStatementPdf(
@@ -185,6 +327,14 @@ class InvoicePdfService {
     final urduFont = pw.Font.ttf(
       await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'),
     );
+    final details = _profileDetails(profile);
+    final logo = profile.logoData == null
+        ? null
+        : pw.MemoryImage(profile.logoData!);
+    final stampEnabled = details['showOfficialStamp'] != false;
+    final stampImage = (!stampEnabled || profile.stampData == null)
+        ? null
+        : pw.MemoryImage(profile.stampData!);
     final doc = pw.Document(
       theme: pw.ThemeData.withFont(
         base: urduFont,
@@ -199,6 +349,28 @@ class InvoicePdfService {
         build: (_) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
+            _header(
+              profile: profile,
+              logo: logo,
+              urduName: details['nameUrdu'] is String
+                  ? details['nameUrdu'] as String
+                  : null,
+              urduFont: urduFont,
+              tagline: details['tagline'] is String
+                  ? details['tagline'] as String
+                  : null,
+              phone: details['phone'] is String
+                  ? details['phone'] as String
+                  : null,
+              city: details['city'] is String
+                  ? details['city'] as String
+                  : null,
+              color: color,
+              thermal: false,
+              isUrdu: urdu,
+            ),
+            pw.SizedBox(height: 10),
+            pw.Divider(color: color, thickness: 1.2),
             pw.Text(
               urdu ? 'بقایا بل اسٹیٹمنٹ' : 'ACTIVE DUES STATEMENT',
               style: pw.TextStyle(
@@ -206,6 +378,10 @@ class InvoicePdfService {
                 fontSize: 18,
                 fontWeight: pw.FontWeight.bold,
               ),
+            ),
+            pw.Text(
+              _dateTime(DateTime.now()),
+              style: pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
             ),
             pw.SizedBox(height: 8),
             pw.Text('$accountCode · $customerName'),
@@ -269,11 +445,313 @@ class InvoicePdfService {
               '${urdu ? 'کل بقایا' : 'Total Outstanding'}: ${(totalBalancePaisa / 100).toStringAsFixed(2)}',
               style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
             ),
+            if (stampEnabled) ...[
+              pw.SizedBox(height: 18),
+              pw.Center(
+                child: _stamp(
+                  profile: profile,
+                  stampImage: stampImage,
+                  invoice: InvoicePdfDocument(
+                    title: urdu ? 'کھاتہ گوشوارہ' : 'KHATA STATEMENT',
+                    number: accountCode,
+                    issuedAt: DateTime.now(),
+                    customerName: customerName,
+                    customerAccountCode: accountCode,
+                    customerPhone: phone,
+                    lines: const [],
+                    subtotalPaisa: totalBalancePaisa,
+                    discountPaisa: 0,
+                    totalPaisa: totalBalancePaisa,
+                    paidPaisa: 0,
+                    previousBalancePaisa: totalBalancePaisa,
+                    remainingReceivablePaisa: totalBalancePaisa,
+                    isUrdu: urdu,
+                  ),
+                  city: details['city'] is String
+                      ? details['city'] as String
+                      : null,
+                  phone: details['phone'] is String
+                      ? details['phone'] as String
+                      : null,
+                  status: urdu ? 'کھاتہ تصدیق شدہ' : 'KHATA VERIFIED',
+                  color: color,
+                  thermal: false,
+                  isUrdu: urdu,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
     return Uint8List.fromList(await doc.save());
+  }
+
+  /// Official stamped Wasooli receipt: letterhead, logo, exact date and time,
+  /// the paid invoice lines and the remaining khata balance.
+  Future<Uint8List> generateReceipt(
+    LocalBusinessProfileData profile,
+    PaymentReceiptDocument receipt,
+  ) async {
+    final isUrdu = receipt.isUrdu ?? profile.language == 'ur';
+    final details = _profileDetails(profile);
+    final color = PdfColor.fromInt(profile.brandColorArgb ?? 0xff047857);
+    final urduFont = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'),
+    );
+    final logo = profile.logoData == null
+        ? null
+        : pw.MemoryImage(profile.logoData!);
+    final stampEnabled = details['showOfficialStamp'] != false;
+    final stampImage = (!stampEnabled || profile.stampData == null)
+        ? null
+        : pw.MemoryImage(profile.stampData!);
+    final document = pw.Document(
+      theme: pw.ThemeData.withFont(
+        base: urduFont,
+        bold: urduFont,
+        italic: urduFont,
+        boldItalic: urduFont,
+      ),
+    );
+    final stampInvoice = InvoicePdfDocument(
+      title: isUrdu ? 'وصولی رسید' : 'WASOOLI RECEIPT',
+      number: receipt.number,
+      issuedAt: receipt.receivedAt,
+      customerName: receipt.customerName,
+      customerAccountCode: receipt.customerAccountCode,
+      customerPhone: receipt.customerPhone,
+      lines: const [],
+      subtotalPaisa: receipt.amountPaisa,
+      discountPaisa: 0,
+      totalPaisa: receipt.amountPaisa,
+      paidPaisa: receipt.amountPaisa,
+      previousBalancePaisa: receipt.previousBalancePaisa,
+      remainingReceivablePaisa: receipt.remainingBalancePaisa,
+      isUrdu: isUrdu,
+    );
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: pw.EdgeInsets.all(34),
+        header: (_) => _header(
+          profile: profile,
+          logo: logo,
+          urduName: details['nameUrdu'] is String
+              ? details['nameUrdu'] as String
+              : null,
+          urduFont: urduFont,
+          tagline: details['tagline'] is String
+              ? details['tagline'] as String
+              : null,
+          phone: details['phone'] is String ? details['phone'] as String : null,
+          city: details['city'] is String ? details['city'] as String : null,
+          color: color,
+          thermal: false,
+          isUrdu: isUrdu,
+        ),
+        footer: (_) => !stampEnabled
+            ? pw.SizedBox()
+            : pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 10),
+                child: pw.Center(
+                  child: _stamp(
+                    profile: profile,
+                    stampImage: stampImage,
+                    invoice: stampInvoice,
+                    city: details['city'] is String
+                        ? details['city'] as String
+                        : null,
+                    phone: details['phone'] is String
+                        ? details['phone'] as String
+                        : null,
+                    status: isUrdu ? 'رقم موصول' : 'AMOUNT RECEIVED',
+                    color: color,
+                    thermal: false,
+                    isUrdu: isUrdu,
+                  ),
+                ),
+              ),
+        build: (_) => [
+          pw.Divider(color: color, thickness: 1.2),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                isUrdu ? 'وصولی رسید' : 'WASOOLI RECEIPT',
+                style: pw.TextStyle(
+                  color: color,
+                  fontSize: 16,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text(
+                    receipt.number,
+                    style: pw.TextStyle(
+                      fontSize: 11,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text(
+                    _dateTime(receipt.receivedAt),
+                    style: pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 10),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.grey100,
+              borderRadius: pw.BorderRadius.circular(5),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  isUrdu ? 'گاہک' : 'RECEIVED FROM',
+                  style: pw.TextStyle(
+                    fontSize: 8,
+                    color: PdfColors.grey700,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                pw.Text(
+                  receipt.customerAccountCode.isEmpty
+                      ? receipt.customerName
+                      : '${receipt.customerAccountCode} · ${receipt.customerName}',
+                  style: pw.TextStyle(
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+                if (receipt.customerPhone?.trim().isNotEmpty == true)
+                  pw.Text(
+                    receipt.customerPhone!.trim(),
+                    style: pw.TextStyle(fontSize: 9),
+                  ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 12),
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.6),
+            children: [
+              pw.TableRow(
+                decoration: pw.BoxDecoration(color: color),
+                children: [
+                  _cell(isUrdu ? 'تفصیل' : 'Description', 9, false),
+                  _cell(
+                    isUrdu ? 'رقم' : 'Amount',
+                    9,
+                    false,
+                    align: pw.TextAlign.right,
+                  ),
+                ],
+              ),
+              for (final line in receipt.allocations)
+                pw.TableRow(
+                  children: [
+                    _cell(
+                      isUrdu
+                          ? 'انوائس ${line.invoiceNumber}'
+                          : 'Invoice ${line.invoiceNumber}',
+                      9,
+                      false,
+                    ),
+                    _cell(
+                      _money(
+                        line.amountPaisa,
+                        profile.currencyCode,
+                        isUrdu: isUrdu,
+                      ),
+                      9,
+                      false,
+                      align: pw.TextAlign.right,
+                    ),
+                  ],
+                ),
+              if (receipt.allocations.isEmpty)
+                pw.TableRow(
+                  children: [
+                    _cell(
+                      isUrdu ? 'کھاتے میں وصولی' : 'Khata payment',
+                      9,
+                      false,
+                    ),
+                    _cell(
+                      _money(
+                        receipt.amountPaisa,
+                        profile.currencyCode,
+                        isUrdu: isUrdu,
+                      ),
+                      9,
+                      false,
+                      align: pw.TextAlign.right,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          pw.SizedBox(height: 12),
+          _amountRow(
+            isUrdu ? 'کل موصول' : 'TOTAL RECEIVED',
+            receipt.amountPaisa,
+            profile.currencyCode,
+            false,
+            isUrdu,
+            bold: true,
+            color: color,
+          ),
+          if ((receipt.method ?? '').trim().isNotEmpty)
+            pw.Text(
+              '${isUrdu ? 'طریقہ' : 'Method'}: ${receipt.method!.trim()}',
+              style: pw.TextStyle(fontSize: 9),
+            ),
+          if ((receipt.reference ?? '').trim().isNotEmpty)
+            pw.Text(
+              '${isUrdu ? 'حوالہ' : 'Reference'}: ${receipt.reference!.trim()}',
+              style: pw.TextStyle(fontSize: 9),
+            ),
+          pw.SizedBox(height: 10),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: color, width: 1),
+              borderRadius: pw.BorderRadius.circular(6),
+            ),
+            child: pw.Column(
+              children: [
+                _amountRow(
+                  isUrdu ? 'پچھلا بقایا' : 'Previous balance',
+                  receipt.previousBalancePaisa,
+                  profile.currencyCode,
+                  false,
+                  isUrdu,
+                ),
+                _amountRow(
+                  isUrdu ? 'باقی ادھار' : 'Remaining receivable',
+                  receipt.remainingBalancePaisa,
+                  profile.currencyCode,
+                  false,
+                  isUrdu,
+                  bold: true,
+                  color: color,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Uint8List.fromList(await document.save());
   }
 
   pw.Widget _header({

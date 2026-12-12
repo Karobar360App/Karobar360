@@ -55,6 +55,19 @@ class UdhaarContactActions extends StatelessWidget {
     await _launchExternal(context, Uri(scheme: 'tel', path: number));
   }
 
+  Future<void> _sms(BuildContext context) async {
+    final number = phone?.trim() ?? '';
+    if (number.isEmpty) return;
+    await _launchExternal(
+      context,
+      Uri(
+        scheme: 'sms',
+        path: number,
+        queryParameters: {'body': _whatsAppMessage()},
+      ),
+    );
+  }
+
   Future<void> _whatsApp(BuildContext context) async {
     var number = (phone ?? '').replaceAll(RegExp(r'\D'), '');
     if (number.startsWith('00')) number = number.substring(2);
@@ -104,6 +117,13 @@ class UdhaarContactActions extends StatelessWidget {
             : null,
         icon: const Icon(Icons.call_outlined),
         label: Text(isUrdu ? 'کال کریں' : 'Call'),
+      ),
+      FilledButton.tonalIcon(
+        onPressed: (phone?.trim().isNotEmpty ?? false)
+            ? () => _sms(context)
+            : null,
+        icon: const Icon(Icons.sms_outlined),
+        label: Text(isUrdu ? 'ایس ایم ایس' : 'SMS'),
       ),
       FilledButton.tonalIcon(
         onPressed: (phone?.trim().isNotEmpty ?? false)

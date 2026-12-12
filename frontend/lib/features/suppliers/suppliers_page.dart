@@ -1,13 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/app_strings.dart';
 import '../../core/database/local_database.dart';
 import '../../core/database/database_providers.dart';
-import '../../core/security/app_lock_service.dart';
 import '../purchases/purchase_repository.dart';
-import '../settings/business_profile_repository.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/udhaar_contact_actions.dart';
 import '../account_codes.dart';
 import 'supplier_repository.dart';
@@ -23,10 +24,12 @@ class SuppliersPage extends ConsumerStatefulWidget {
 class _SuppliersPageState extends ConsumerState<SuppliersPage> {
   final _search = TextEditingController();
   bool _inactive = false;
+  Timer? _searchDebounce;
   String t(String en, String ur) => widget.isUrdu ? ur : en;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -35,11 +38,6 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
   Widget build(BuildContext context) {
     final suppliers = ref.watch(suppliersProvider);
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(context),
-        icon: const Icon(Icons.add),
-        label: Text(t('Add supplier', 'سپلائر شامل کریں')),
-      ),
       body: suppliers.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
@@ -65,18 +63,34 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 980),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 84),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      t('Suppliers', 'سپلائرز'),
-                      style: Theme.of(context).textTheme.headlineSmall,
+                    PageHeader(
+                      title: t('Suppliers', 'سپلائر'),
+                      subtitle: t(
+                        'Every supplier, its account code and its payable balance.',
+                        'ہر سپلائر، اس کا اکاؤنٹ کوڈ اور واجب الادا رقم۔',
+                      ),
+                      action: FilledButton.icon(
+                        onPressed: () => _edit(context),
+                        icon: const Icon(Icons.add),
+                        label: Text(t('+ Add Supplier', '+ نیا سپلائر')),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _search,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) {
+                        _searchDebounce?.cancel();
+                        _searchDebounce = Timer(
+                          const Duration(milliseconds: 200),
+                          () {
+                            if (mounted) setState(() {});
+                          },
+                        );
+                      },
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
                         hintText: t(
@@ -489,18 +503,6 @@ class SupplierProfilePage extends ConsumerWidget {
     String entryId,
   ) async {
     try {
-      final profile = await ref.read(activeBusinessProfileProvider.future);
-      if (!context.mounted) return;
-      if (profile == null) {
-        throw StateError('No active business profile found.');
-      }
-      final authorized = await AppLockService.authorize(
-        context,
-        repository: ref.read(businessProfileRepositoryProvider),
-        profile: profile,
-        isUrdu: isUrdu,
-      );
-      if (!authorized || !context.mounted) return;
       await ref
           .read(purchaseRepositoryProvider)
           .reverseSupplierPayment(

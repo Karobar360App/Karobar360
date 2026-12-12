@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart';
 
+import '../../core/business/business_type.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/local_database.dart';
 
@@ -10,9 +11,10 @@ final productRepositoryProvider = Provider<ProductRepository>(
   (ref) => ProductRepository(ref.watch(localDatabaseProvider)),
 );
 
-final productsProvider = StreamProvider<List<ProductRecord>>(
-  (ref) => ref.watch(productRepositoryProvider).watchProducts(),
-);
+final productsProvider = StreamProvider<List<ProductRecord>>((ref) {
+  ref.keepAlive();
+  return ref.watch(productRepositoryProvider).watchProducts();
+});
 
 class ProductUnitValue {
   const ProductUnitValue({required this.name, required this.baseUnitsMicros});
@@ -40,6 +42,8 @@ class ProductDraft {
     required this.purchasePricePaisa,
     required this.sellingPricePaisa,
     required this.minimumSellingPricePaisa,
+    this.wholesalePricePaisa,
+    this.packSizeMicros = 0,
     required this.baseUnit,
     required this.openingStockMicros,
     required this.minimumStockMicros,
@@ -48,6 +52,8 @@ class ProductDraft {
     this.isService = false,
     this.customTag,
     this.customFields = const {},
+    this.expiryDate,
+    this.serialOrImei,
   });
 
   final String name;
@@ -60,6 +66,10 @@ class ProductDraft {
   final int purchasePricePaisa;
   final int sellingPricePaisa;
   final int? minimumSellingPricePaisa;
+  /// Wholesale (Holsale) rate per base unit, or null when not offered.
+  final int? wholesalePricePaisa;
+  /// Base units in one full pack / carton. 0 means no pack selling.
+  final int packSizeMicros;
   final String baseUnit;
   final int openingStockMicros;
   final int minimumStockMicros;
@@ -68,6 +78,12 @@ class ProductDraft {
   final bool isService;
   final String? customTag;
   final Map<String, String> customFields;
+
+  /// Optional batch expiry date (Kiryana, pharmacy, electronics).
+  final DateTime? expiryDate;
+
+  /// Optional serial number / IMEI for serial-tracked products.
+  final String? serialOrImei;
 }
 
 class ProductRepository {
@@ -104,6 +120,51 @@ class ProductRepository {
               ),
           ];
         });
+  }
+
+  /// Seeds the starter sample items for a business type. Existing names are
+  /// skipped, so running this twice never creates duplicates.
+  Future<int> seedStarterProducts(List<StarterProduct> starters) async {
+    final existing = await (_database.select(_database.products)).get();
+    final names = existing
+        .map((product) => product.name.trim().toLowerCase())
+        .toSet();
+    final skus = existing.map((product) => product.sku.toLowerCase()).toSet();
+    var inserted = 0;
+    for (final item in starters) {
+      if (names.contains(item.name.trim().toLowerCase())) continue;
+      var sku = item.name.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      if (sku.length > 12) sku = sku.substring(0, 12);
+      if (sku.length < 3) sku = 'ITEM'.substring(0, 3);
+      var suffix = 1;
+      var candidate = sku;
+      while (skus.contains(candidate.toLowerCase())) {
+        candidate = '$sku-$suffix';
+        suffix++;
+      }
+      skus.add(candidate.toLowerCase());
+      await save(
+        ProductDraft(
+          name: item.name,
+          sku: candidate,
+          barcode: null,
+          category: item.category,
+          brand: null,
+          description: null,
+          purchasePricePaisa: item.costPaisa,
+          sellingPricePaisa: item.pricePaisa,
+          minimumSellingPricePaisa: null,
+          baseUnit: item.unit,
+          openingStockMicros: item.stock * quantityScale,
+          minimumStockMicros: 3 * quantityScale,
+          isActive: true,
+          units: const [],
+          isService: item.stock == 0,
+        ),
+      );
+      inserted++;
+    }
+    return inserted;
   }
 
   Future<void> save(ProductDraft draft, {String? id}) async {
@@ -181,8 +242,12 @@ class ProductRepository {
               isService: Value(draft.isService),
               customTag: Value(_optional(draft.customTag)),
               customFieldsJson: Value(jsonEncode(draft.customFields)),
+              expiryDate: Value(draft.expiryDate),
+              serialOrImei: Value(_optional(draft.serialOrImei)),
               purchasePricePaisa: draft.purchasePricePaisa,
               sellingPricePaisa: draft.sellingPricePaisa,
+              wholesalePricePaisa: Value(draft.wholesalePricePaisa),
+              packSizeMicros: Value(draft.packSizeMicros),
               minimumSellingPricePaisa: Value(draft.minimumSellingPricePaisa),
               baseUnit: draft.baseUnit.trim(),
               openingStockMicros: Value(draft.openingStockMicros),
@@ -304,6 +369,8 @@ class ProductRepository {
     }
     if (draft.purchasePricePaisa < 0 ||
         draft.sellingPricePaisa < 0 ||
+        (draft.wholesalePricePaisa != null && draft.wholesalePricePaisa! < 0) ||
+        draft.packSizeMicros < 0 ||
         (draft.minimumSellingPricePaisa != null &&
             draft.minimumSellingPricePaisa! < 0) ||
         draft.openingStockMicros < 0 ||

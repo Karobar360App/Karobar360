@@ -16,9 +16,10 @@ final purchaseRepositoryProvider = Provider<PurchaseRepository>(
   (ref) => PurchaseRepository(ref.watch(localDatabaseProvider)),
 );
 
-final inventorySummaryProvider = StreamProvider<List<InventoryBalance>>(
-  (ref) => ref.watch(purchaseRepositoryProvider).watchInventory(),
-);
+final inventorySummaryProvider = StreamProvider<List<InventoryBalance>>((ref) {
+  ref.keepAlive();
+  return ref.watch(purchaseRepositoryProvider).watchInventory();
+});
 
 class PurchaseLineDraft {
   const PurchaseLineDraft({

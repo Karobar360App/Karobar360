@@ -8,9 +8,40 @@ final customerRepositoryProvider = Provider<CustomerRepository>(
   (ref) => CustomerRepository(ref.watch(localDatabaseProvider)),
 );
 
-final customersProvider = StreamProvider<List<Customer>>(
-  (ref) => ref.watch(customerRepositoryProvider).watchCustomers(),
+final customersProvider = StreamProvider<List<Customer>>((ref) {
+  ref.keepAlive();
+  return ref.watch(customerRepositoryProvider).watchCustomers();
+});
+
+/// Paged customer list for list screens. `limit` grows in steps of 50 while
+/// the user scrolls, so a 10M+ row workspace never loads every shop at once.
+final customersPageProvider = StreamProvider.family<List<Customer>, int>(
+  (ref, limit) =>
+      ref.watch(customerRepositoryProvider).watchCustomers(limit: limit),
 );
+
+/// Open udhaar per customer, computed in SQLite with GROUP BY so the list
+/// screen reads a small summary map instead of every ledger row.
+final customerBalancesProvider = StreamProvider<Map<String, int>>((ref) {
+  ref.keepAlive();
+  final database = ref.watch(localDatabaseProvider);
+  return database
+      .customSelect(
+        '''
+        SELECT customer_id, SUM(receivable_delta_paisa) AS balance
+        FROM customer_ledger_entries
+        GROUP BY customer_id
+        ''',
+        readsFrom: {database.customerLedgerEntries},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            row.read<String>('customer_id'): row.read<int>('balance'),
+        },
+      );
+});
 
 final customerProductPriceVersionsProvider =
     StreamProvider.family<List<CustomerProductPrice>, String>(
@@ -83,9 +114,12 @@ class CustomerRepository {
 
   final LocalDatabase _database;
 
-  Stream<List<Customer>> watchCustomers() => (_database.select(
-    _database.customers,
-  )..orderBy([(customer) => OrderingTerm.asc(customer.shopName)])).watch();
+  Stream<List<Customer>> watchCustomers({int? limit}) {
+    final query = _database.select(_database.customers)
+      ..orderBy([(customer) => OrderingTerm.asc(customer.shopName)]);
+    if (limit != null) query.limit(limit);
+    return query.watch();
+  }
 
   Future<Customer?> getById(String id) => (_database.select(
     _database.customers,
